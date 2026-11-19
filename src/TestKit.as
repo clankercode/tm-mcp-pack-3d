@@ -167,6 +167,21 @@ namespace Tests {
         Reg("Callout_SetupFaultRestoresSave", Callout_SetupFaultRestoresSave);
         Reg("Callout_RevisionKeepsAnimation", Callout_RevisionKeepsAnimation);
         Reg("Callout_AnimationReleasedWithObject", Callout_AnimationReleasedWithObject);
+        Reg("Renderer_ReasonsFollowSetting", Renderer_ReasonsFollowSetting);
+        Reg("Renderer_RebindQueuesAndCoalesces", Renderer_RebindQueuesAndCoalesces);
+        Reg("Renderer_StatusJsonIsDetached", Renderer_StatusJsonIsDetached);
+        Reg("Schemas_DescriptionsAndFacts", Schemas_DescriptionsAndFacts);
+        Reg("Api_InternalAndSizeCheck", Api_InternalAndSizeCheck);
+        Reg("Api_StatusShape", Api_StatusShape);
+        Reg("Demo_PlacementScaleAndYaw", Demo_PlacementScaleAndYaw);
+        Reg("Demo_YawMatchesBoxRotation", Demo_YawMatchesBoxRotation);
+        Reg("Demo_MetricsScaleAndClamp", Demo_MetricsScaleAndClamp);
+        Reg("Demo_ReplaceOnlyOwnAndNoCamera", Demo_ReplaceOnlyOwnAndNoCamera);
+        Reg("Inspect_SuggestedViewFitsBothAxes", Inspect_SuggestedViewFitsBothAxes);
+        Reg("Inspect_StatesAndCallouts", Inspect_StatesAndCallouts);
+        Reg("Project_ScreenAndBehind", Project_ScreenAndBehind);
+        Reg("SamplePath_FormsAndSelectors", SamplePath_FormsAndSelectors);
+        Reg("Pack_RegistrationFlow", Pack_RegistrationFlow);
     }
 
     Json::Value@ RunAll() {

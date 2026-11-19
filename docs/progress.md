@@ -813,3 +813,11 @@ GREEN: two fresh reloads, each 134/134, with no Draw3D warnings or errors after 
 
 - If the projected trim-to-tip chord is degenerate (at most 0.01 px or non-finite), skip both the arrowhead and its trim; leave the core at its original endpoint. Other arrowheads still use their projected trim points.
 - Added `Arrow_ReversalSkipsBothHeadAndTrim` for a 5 px stroke tracing x = 0 → 40 → 33.5, and the reversed route for the start cap. All 145 tests are registered exactly once. DEV and release `openplanet-lsp check`: 0 errors/warnings. Host `pytest -q`: 58 passed. New regression live run pending; game unavailable, so no in-game RED/GREEN or capture this round.
+
+## 2026-11-20 — Task 9: MCP pack, tools, Status and Demo
+
+Game unavailable (addendum): lease instance 5 crashed at 02:18. Evidence for this task is static checks plus DEV unit tests that are registered but not yet run in game; every live item is listed below as **live run pending**.
+
+- Baseline `fa89bbe`: `openplanet-lsp check --plugins-dir ~/OpenplanetNext/Plugins --plugins-dir ~/src/openplanet/my-plugins` on source, `-D DEV`: `0 errors/warnings (6 info hidden: 3 unused field, 2 unused enum value, 1 unused function)`; release: `0 errors/warnings (31 info hidden: 26 unused function, 3 unused field, 2 unused enum value)`.
+- Bridge readiness probe (the only bridge call allowed): `call.py GetReadiness --port 30500 --timeout 5` gave `Could not reach TM Control MCP at 127.0.0.1:30500: timed out`, `trackmaniaPids: []`. The live suites must therefore skip.
+- Checkpoint 1 (AngelScript): `src/Api.as` (`Api::Call`/`Guarded`, `Status`, `SamplePath`), `src/Schemas.as` (names, descriptions, loose published schemas, `$defs`, annotations, output schemas), `src/Pack.as` (registration state machine behind a `PackBridge` seam), `src/Inspect.as` (Inspect and Project), `src/Demo.as`, `src/RendererState.as` (replaces the stub), `src/StatusUI.as`, with `Main.as` lifecycle wiring. DEV tests: `RendererState_Test.as` (3) and `Api_Test.as` (12), all registered (registry multiset check: 160 tests). LSP after edits, source `-D DEV`: `0 errors/warnings (4 info hidden)`; release: `0 errors/warnings (19 info hidden)`. The 15 new tests have not executed: **live run pending**.

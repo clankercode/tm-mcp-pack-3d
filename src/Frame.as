@@ -737,6 +737,7 @@ namespace Draw3D {
     void PublishLoop() {
         while (true) {
             ReconcileEpoch();
+            TickRenderer();
             @g_snap = BuildSnapshot();
             Publish();
             yield();

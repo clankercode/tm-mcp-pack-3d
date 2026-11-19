@@ -23,15 +23,21 @@ namespace Draw3D {
         uint kind;
     }
 
+    // Toward the light, from the camera's upper left (spec 02 § Colour): normalize(−screenRight + screenUp −
+    // forward), as the DLL derives it from the wire matrix. cam.right is the direction in which clip x
+    // grows; Camera-convention w < 0 makes that screen LEFT, so −screenRight is +cam.right. cam.up is screen
+    // up. Light_UpperLeftThroughWireMatrix re-derives the DLL's light from the wire floats and checks it.
+    vec3 TessLight(CamSnap@ c) {
+        return (c.right + c.up - c.dir).Normalized();
+    }
+
     vec3 TessSide(const vec3 &in n) {
         return Math::Cross(n, Math::Abs(n.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0)).Normalized();
     }
 
-    // Immutable path geometry is replaced on edits. Key by scene and id, check revision AND geometry
-    // identity (a fading old snapshot and a recreated scene must never share incompatible geometry).
+    // Tube frames for one immutable path revision, held by its PathObj (no per-frame keys or lookups).
+    // Edits replace the object; the geometry identity check guards against any reused object.
     class TessCache {
-        uint revision;
-        uint64 seen;
         PathGeom@ geom;
         array<vec3> tangent, side;
 
@@ -85,33 +91,40 @@ namespace Draw3D {
         private array<TessStroke@> strokePool;
         private array<TessRange@> rangePool;
         private array<TessDash@> dashPool;
-        private dictionary paths;
-        private uint64 buildNo;
-        private array<vec3> sphereMesh;
+        private array<vec3> sphereMesh, corners;
         private array<vec2> tubeCircle;
+        private TessCount@ scratchCount = TessCount();
+        private TessRoute@ scratchRoute = TessRoute();
         private CamSnap@ cam;
         private vec3 light;
         private vec4 color, dark;
         private uint8 layer;
         private uint solidCap, transCap, strokeCap;
+        uint degenerate; // drawable objects skipped this build for unusable geometry (a zero ring normal)
 
         void Build(FrameSnapshot@ s, uint &out budgetSkipped) {
             @cam = s.cam;
-            light = (cam.up - cam.right - cam.dir).Normalized();
+            light = TessLight(cam);
             dark = SrgbToLinear(VectorDark(1));
             solid.Resize(0); normals.Resize(0); solidColors.Resize(0);
             trans.Resize(0); transColors.Resize(0);
             strokes.Resize(0); ranges.Resize(0); dashes.Resize(0);
             layer = 0;
             budgetSkipped = 0;
-            buildNo++;
+            degenerate = 0;
+            TessCount@ n = scratchCount;
+            TessRoute@ route = scratchRoute;
             for (uint i = 0; i < s.objs.Length; i++) {
                 auto e = s.objs[i];
                 if (!Drawable(e)) continue;
                 auto path = cast<PathObj>(e.o);
-                TessRoute@ route = path is null ? null : Route(e, path);
-                auto n = CountObject(e, path, route);
-                if (!n.fits) { budgetSkipped = s.objs.Length - i; break; }
+                bool routed = path !is null && Route(e, path, route);
+                CountObject(e, path, routed ? route : null, n);
+                if (!n.fits) {
+                    // Only objects that would have drawn are skipped by the budget (not callouts or culled).
+                    for (uint j = i; j < s.objs.Length; j++) if (Drawable(s.objs[j])) budgetSkipped++;
+                    break;
+                }
 
                 Reserve(n);
                 uint first = trans.Length;
@@ -119,15 +132,16 @@ namespace Draw3D {
                 color.w *= e.alpha;
                 uint flags = 0;
                 if (e.o.kind == "box") flags = Box(e, cast<BoxObj>(e.o));
-                else if (e.o.kind == "sphere") Sphere(e, cast<SphereObj>(e.o));
+                else if (e.o.kind == "sphere") flags = Sphere(e, cast<SphereObj>(e.o));
                 else if (e.o.kind == "ring") Ring(e, cast<RingObj>(e.o));
-                else if (route !is null) flags = Path(e, path, route);
-                if (n.trans > 0) {
+                else if (routed) flags = Path(e, path, route);
+                // The range covers what was emitted, never the pre-count (the writer checks coverage too).
+                if (trans.Length > first) {
                     uint r = ranges.Length;
                     if (r == rangePool.Length) rangePool.InsertLast(TessRange());
                     auto range = rangePool[r];
                     range.first = first;
-                    range.count = n.trans;
+                    range.count = trans.Length - first;
                     range.flags = flags;
                     range.order = i;
                     range.distanceSq = (e.center - cam.pos).LengthSquared();
@@ -136,11 +150,6 @@ namespace Draw3D {
                 }
             }
             ranges.SortAsc();
-            auto keys = paths.GetKeys();
-            for (uint i = 0; i < keys.Length; i++) {
-                auto c = cast<TessCache>(paths[keys[i]]);
-                if (c.seen != buildNo) paths.Delete(keys[i]);
-            }
             @cam = null;
         }
 
@@ -152,24 +161,26 @@ namespace Draw3D {
         // Standalone counting seam; Build uses the same counters against the admitted frame prefix.
         TessCount@ Count(EvalObj@ e, CamSnap@ c) {
             @cam = c;
+            auto n = TessCount();
             auto path = cast<PathObj>(e.o);
-            auto n = Drawable(e) ? CountObject(e, path, path is null ? null : Route(e, path)) : TessCount();
+            auto route = TessRoute();
+            if (Drawable(e)) CountObject(e, path, path !is null && Route(e, path, route) ? route : null, n);
             @cam = null;
             return n;
         }
 
-        private TessCount@ CountObject(EvalObj@ e, PathObj@ path, TessRoute@ route) {
-            auto n = TessCount();
+        private void CountObject(EvalObj@ e, PathObj@ path, TessRoute@ route, TessCount@ n) {
+            n.solid = 0; n.trans = 0; n.strokes = 0; n.dashes = 0;
+            n.fits = true;
             float alpha = e.color.w * e.alpha;
             if (e.o.kind == "box") CountBox(cast<BoxObj>(e.o), alpha, n);
             else if (e.o.kind == "sphere") CountSphere(e, cast<SphereObj>(e.o), alpha, n);
-            else if (e.o.kind == "ring") CountRing(e, alpha, n);
+            else if (e.o.kind == "ring") CountRing(e, cast<RingObj>(e.o), alpha, n);
             else if (route !is null) {
                 if (path.style == "tube") CountTube(path, route, e.dashPhase, alpha, n);
                 else CountScreen(path, route, e.dashPhase, n);
             }
             n.fits = n.fits && Fits(n);
-            return n;
         }
 
         private void CountBox(BoxObj@ o, float alpha, TessCount@ n) {
@@ -182,8 +193,9 @@ namespace Draw3D {
             if (o.outlinePx > 0 && (cam.pos - e.center).Length() > SphereRadius(e, o)) n.strokes = 48;
         }
 
-        private void CountRing(EvalObj@ e, float alpha, TessCount@ n) {
-            if (alpha * e.pulseAlpha > 0) n.strokes = 48;
+        private void CountRing(EvalObj@ e, RingObj@ o, float alpha, TessCount@ n) {
+            vec3 axis;
+            if (alpha * e.pulseAlpha > 0 && RingAxis(o, axis)) n.strokes = 48;
         }
 
         private void CountVerts(TessCount@ n, uint count, float alpha) {
@@ -216,18 +228,12 @@ namespace Draw3D {
             }
         }
 
-        private TessCache@ Cache(EvalObj@ e, PathObj@ p) {
-            string key = SeqKey(e.sceneSeq) + ":" + p.id;
-            auto c = cast<TessCache>(paths[key]);
-            uint revision = e.scene is null ? 0 : e.scene.revision;
-            if (c is null || c.geom !is p.geom || c.revision != revision) {
-                @c = TessCache();
-                @c.geom = p.geom;
-                c.revision = revision;
-                @paths[key] = c;
+        private TessCache@ Cache(PathObj@ p) {
+            if (p.tessCache is null || p.tessCache.geom !is p.geom) {
+                @p.tessCache = TessCache();
+                @p.tessCache.geom = p.geom;
             }
-            c.seen = buildNo;
-            return c;
+            return p.tessCache;
         }
 
         private void Vertex(const vec3 &in p, const vec3 &in n) {
@@ -284,7 +290,7 @@ namespace Draw3D {
             vec3 size = o.oriented ? o.size : o.max - o.min;
             mat4 rot;
             if (o.oriented) rot = BoxRotation(o);
-            array<vec3> corners(8);
+            corners.Resize(8);
             for (uint i = 0; i < 8; i++) {
                 vec3 p = size * vec3((i & 1) == 0 ? -0.5f : 0.5f, (i & 2) == 0 ? -0.5f : 0.5f, (i & 4) == 0 ? -0.5f : 0.5f);
                 corners[i] = e.center + (o.oriented ? VectorDirection(rot, p) : p);
@@ -328,7 +334,8 @@ namespace Draw3D {
             return vec3(Math::Cos(lat) * Math::Cos(lon), Math::Sin(lat), Math::Cos(lat) * Math::Sin(lon));
         }
 
-        private void SphereAt(const vec3 &in center, float radius) {
+        // flip reverses each triangle, so an opaque shell around the camera faces inward (back faces cull).
+        private void SphereAt(const vec3 &in center, float radius, bool flip = false) {
             if (sphereMesh.IsEmpty()) {
                 for (uint j = 0; j < kSphereStacks; j++) {
                     for (uint i = 0; i < kSphereSlices; i++) {
@@ -339,9 +346,11 @@ namespace Draw3D {
                     }
                 }
             }
-            for (uint i = 0; i < sphereMesh.Length; i++) {
-                vec3 n = sphereMesh[i];
-                Vertex(center + n * radius, n);
+            for (uint i = 0; i < sphereMesh.Length; i += 3) {
+                vec3 a = sphereMesh[i], b = sphereMesh[flip ? i + 2 : i + 1], c = sphereMesh[flip ? i + 1 : i + 2];
+                Vertex(center + a * radius, a);
+                Vertex(center + b * radius, b);
+                Vertex(center + c * radius, c);
             }
         }
 
@@ -349,18 +358,22 @@ namespace Draw3D {
             return Math::Max(o.radiusM, o.minRadiusPx * cam.pxScale * Math::Max(0.0f, e.depth) / cam.focalPx);
         }
 
-        private void Sphere(EvalObj@ e, SphereObj@ o) {
+        private uint Sphere(EvalObj@ e, SphereObj@ o) {
             float radius = SphereRadius(e, o);
-            SphereAt(e.center, radius);
-            if (!(o.outlinePx > 0)) return;
             vec3 eye = cam.pos - e.center;
             float d = eye.Length();
-            if (d <= radius) return;
+            // R55: from inside, cull front faces as boxes do, so an enclosing sphere stays visible. A
+            // translucent range sets cullFront; the opaque pipeline always culls back, so reverse its shell.
+            bool inside = !(d > radius);
+            SphereAt(e.center, radius, inside && color.w >= 1);
+            if (inside) return kRangeCullFront;
+            if (!(o.outlinePx > 0)) return 0;
             vec3 n = eye / d;
             float h = radius * radius / d;
             vec4 ink = dark;
             ink.w = color.w;
             Circle(e.center + n * h, n, Math::Sqrt(Math::Max(0.0f, radius * radius - h * h)), o.outlinePx, ink);
+            return 0;
         }
 
         private void Circle(const vec3 &in center, const vec3 &in n, float radius, float width, const vec4 &in ink) {
@@ -380,24 +393,38 @@ namespace Draw3D {
             }
         }
 
-        private void Ring(EvalObj@ e, RingObj@ o) {
-            color.w *= e.pulseAlpha;
-            if (color.w > 0) Circle(e.center, o.normal, o.radiusM * e.pulse, o.widthPx, color);
+        // The ring's unit axis (an unnormalized axis draws an ellipse; a zero one gives NaN). Scale by the
+        // largest component first so tiny normals still normalize; anything left unusable is degenerate.
+        private bool RingAxis(RingObj@ o, vec3 &out axis) {
+            vec3 n = o.normal;
+            float m = Math::Max(Math::Abs(n.x), Math::Max(Math::Abs(n.y), Math::Abs(n.z)));
+            axis = m > 0 && Finite(m) ? n / m : vec3();
+            float len = axis.Length();
+            axis = len > 0 && Finite(len) ? axis / len : vec3();
+            return Finite(axis) && axis.LengthSquared() > 0.5f;
         }
 
-        private TessRoute@ Route(EvalObj@ e, PathObj@ path) {
-            if (!(e.reveal > 0) || path.geom is null) return null;
+        private void Ring(EvalObj@ e, RingObj@ o) {
+            vec3 axis;
+            if (!RingAxis(o, axis)) { degenerate++; return; }
+            color.w *= e.pulseAlpha;
+            if (color.w > 0) Circle(e.center, axis, o.radiusM * e.pulse, o.widthPx, color);
+        }
+
+        private bool Route(EvalObj@ e, PathObj@ path, TessRoute@ route) {
+            if (!(e.reveal > 0) || path.geom is null) return false;
             auto g = path.geom;
-            auto route = TessRoute();
             bool fromEnd = path.reveal !is null && path.reveal.from == "end";
             route.lo = fromEnd ? (1.0 - e.reveal) * g.length : 0.0;
             route.hi = fromEnd ? g.length : e.reveal * g.length;
             route.loop = g.closed && e.reveal >= 1;
+            route.start = 0;
+            route.end = 0;
             if (!route.loop) {
                 route.start = CapOf(path.startCap, g, route.lo);
                 route.end = CapOf(path.endCap, g, route.hi);
             }
-            return route.hi > route.lo ? route : null;
+            return route.hi > route.lo;
         }
 
         private void CountScreen(PathObj@ path, TessRoute@ route, float phase, TessCount@ n) {
@@ -414,7 +441,7 @@ namespace Draw3D {
             bool loop = route.loop;
             uint start = route.start, end = route.end;
             if (path.style == "tube") {
-                Tube(Cache(e, path), path, lo, hi, loop, start, end, e.dashPhase);
+                Tube(Cache(path), path, lo, hi, loop, start, end, e.dashPhase);
                 return kRangeSingle;
             }
             if (path.halo && path.haloOpacity > 0) {
@@ -493,11 +520,10 @@ namespace Draw3D {
         private bool Chevron(PathGeom@ g, double lo, double hi, double on, float onM, float width,
                              float arm, uint rgba, uint flags, TessCount@ n) {
             double end = on + onM, mid = on + double(onM) * 0.5;
-            vec3 a, b, p, t;
-            Sample(g, on > lo ? on : lo, a, t);
-            Sample(g, end < hi ? end : hi, b, t);
-            vec2 x, y, dir, tip;
-            if (!VectorProjectSegment(cam, a, b, x, y) || (y - x).LengthSquared() < 16 * width * width) return false;
+            // The vector renderer's rule: projected length along the path, not the chord (spec 02 parity).
+            if (!PathChevronFits(cam, g, on > lo ? on : lo, end < hi ? end : hi, width)) return false;
+            vec3 p, t;
+            vec2 dir, tip;
             Sample(g, mid, p, t);
             float w;
             if (!ProjectCam(cam, p, tip, w) || w > -cam.nearZ || w < -cam.farZ || !ScreenTangent(cam, p, t, dir)) return false;
@@ -541,7 +567,7 @@ namespace Draw3D {
             for (uint i = SpanAt(g, lo); i + 1 < g.cum.Length && g.cum[i] < hi && (n is null || n.fits); i++) {
                 double sa = g.cum[i], sb = g.cum[i + 1];
                 vec3 a = g.pts[i], b = g.pts[(i + 1) % g.pts.Length];
-                float ta, tb;
+                double ta, tb;
                 if (!VectorDashSpan(cam, a, b, 2.5f * width, ta, tb)) continue;
                 double first = sa + (sb - sa) * ta, last = sa + (sb - sa) * tb;
                 if (first < lo) first = lo;
@@ -614,7 +640,7 @@ namespace Draw3D {
             // Otherwise count the exact clipped intervals, without constructing any vertices.
             double interior = FloorD((hi - first) / period) - 1;
             uint limit = alpha >= 1 ? kMaxSolidVertices - solid.Length : kMaxTranslucentVertices - trans.Length;
-            if (interior * (12 * kTubeSides) > limit) { n.fits = false; return; }
+            if (interior * (12 * kTubeSides) > double(limit)) { n.fits = false; return; }
             for (double on = first; on < hi; on += period) {
                 double a = on > lo ? on : lo, b = on + d.onM < hi ? on + d.onM : hi;
                 if (a >= b) continue;

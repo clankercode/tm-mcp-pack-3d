@@ -66,6 +66,7 @@ namespace Draw3D {
         string endCap = "round";
         RevealSpec@ reveal;
         PathGeom@ geom;
+        TessCache@ tessCache; // native tube frames for this immutable revision (Tessellate.as)
     }
 
     class FollowSpec {

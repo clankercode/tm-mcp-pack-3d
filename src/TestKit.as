@@ -168,6 +168,11 @@ namespace Tests {
         Reg("Bad_ColorDefaultsDashed", Bad_ColorDefaultsDashed);
         Reg("SortBackToFront_TiesByCreatedSeq", SortBackToFront_TiesByCreatedSeq);
         Reg("Colour_ConvertedToLinear", Colour_ConvertedToLinear);
+        Reg("Packet_RangeMismatchWritesNothing", Packet_RangeMismatchWritesNothing);
+        Reg("Light_UpperLeftThroughWireMatrix", Light_UpperLeftThroughWireMatrix);
+        Reg("Ring_NormalNormalized", Ring_NormalNormalized);
+        Reg("Chevron_HairpinIntervalKeepsMark", Chevron_HairpinIntervalKeepsMark);
+        Reg("Sphere_InsideCullsFront", Sphere_InsideCullsFront);
         Reg("Chevron_HairpinKeepsMark", Chevron_HairpinKeepsMark);
         Reg("Arrow_TrimCrossesShortSpans", Arrow_TrimCrossesShortSpans);
         Reg("NearClip_LongSpanDoesNotCancel", NearClip_LongSpanDoesNotCancel);

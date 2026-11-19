@@ -35,7 +35,7 @@ namespace Draw3D {
     class PacketWriter {
         uint64 buf;
         uint cap;
-        private Tessellator tess;
+        Tessellator tess; // the last build; tests may alter it and call Encode
 
         // Call from the owning plugin context (not a GC destructor: Dev allocations have plugin ownership).
         void Release() {
@@ -48,8 +48,26 @@ namespace Draw3D {
             budgetSkipped = 0;
             if (s is null || s.cam is null || !s.cam.ok) return 0;
             tess.Build(s, budgetSkipped);
+            return Encode(s.cam, seq);
+        }
+
+        // The translucent ranges must cover [0, nt) exactly: each in bounds, a multiple of 3, summing to nt.
+        // The vertex copy below is driven by the range counts, so this bounds every write by the section.
+        private bool RangesCover(uint nt) {
+            uint64 total = 0;
+            for (uint i = 0; i < tess.ranges.Length; i++) {
+                auto range = tess.ranges[i];
+                if (range.first > nt || range.count > nt - range.first || range.count % 3 != 0) return false;
+                total += range.count;
+            }
+            return total == nt;
+        }
+
+        // Encodes the current tessellation; returns 0 (nothing written) when it is inconsistent or too large.
+        uint Encode(CamSnap@ cam, uint64 seq) {
             uint ns = tess.solid.Length, nt = tess.trans.Length, nr = tess.ranges.Length;
             uint nl = tess.strokes.Length, nd = tess.dashes.Length;
+            if (cam is null || !cam.ok || !RangesCover(nt)) return 0;
             uint64 size = PacketLength(ns, nt, nr, nl, nd);
             if (size > kPacketMaxBytes) return 0;
             uint bytes = uint(size);
@@ -64,7 +82,6 @@ namespace Draw3D {
                 cap = next;
             }
 
-            auto cam = s.cam;
             Dev::Write(buf, kPacketMagic);
             Dev::Write(buf + 4, kPacketAbi);
             Dev::Write(buf + 8, seq);

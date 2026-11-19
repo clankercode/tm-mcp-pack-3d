@@ -359,6 +359,31 @@ namespace Draw3D {
         return true;
     }
 
+    // Spec 02 § Strokes and caps: a chevron is drawn only if its "on" interval [from, to] projects to at
+    // least 4 × width px ALONG the path (the summed projected, near-clipped sub-spans, not the chord, so a
+    // hairpin keeps its mark). The vector renderer and the native producer share it to skip identically.
+    bool PathChevronFits(CamSnap@ cam, PathGeom@ g, double from, double to, float width) {
+        uint i = 0, last = g.cum.Length - 1;
+        while (last - i > 1) {
+            uint mid = i + (last - i) / 2;
+            if (g.cum[mid] <= from) i = mid;
+            else last = mid;
+        }
+        float length = 0;
+        for (; i + 1 < g.cum.Length && g.cum[i] < to; i++) {
+            double sa = g.cum[i], sb = g.cum[i + 1];
+            vec3 p = g.pts[i], q = g.pts[(i + 1) % g.pts.Length];
+            vec3 a = sa < from ? VectorLerp(p, q, (from - sa) / (sb - sa)) : p;
+            vec3 b = sb > to ? VectorLerp(p, q, (to - sa) / (sb - sa)) : q;
+            vec2 x, y;
+            if (VectorProjectSegment(cam, a, b, x, y)) {
+                length += (y - x).Length();
+                if (length >= 4 * width) return true;
+            }
+        }
+        return false;
+    }
+
     class VectorCap {
         string kind;
         vec2 tip, dir, base;
@@ -468,18 +493,7 @@ namespace Draw3D {
         }
 
         bool ChevronIntervalFits(double from, double to, float width) {
-            float length = 0;
-            for (uint i = SpanAt(from); i + 1 < g.cum.Length && g.cum[i] < to; i++) {
-                double sa, sb;
-                vec3 a, b;
-                vec2 x, y;
-                RouteSpan(i, from, to, sa, sb, a, b);
-                if (VectorProjectSegment(cam, a, b, x, y)) {
-                    length += (y - x).Length();
-                    if (length >= 4 * width) return true;
-                }
-            }
-            return false;
+            return PathChevronFits(cam, g, from, to, width);
         }
 
         // Consume projected spans from that endpoint, then convert the partial span back to metres.

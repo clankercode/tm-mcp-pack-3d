@@ -219,6 +219,36 @@ class BuildToolsTests(unittest.TestCase):
             load_tool("prune-dlls").prune(old.parent, "draw3d_0100_22222222.dll", self.proc)
         self.assertTrue(old.exists())
 
+    def test_prune_retains_candidate_swapped_during_scan(self):
+        old = self.root / "bin/draw3d_0100_11111111.dll"
+        old.parent.mkdir()
+        mapped = self.root / "other/alias.dll"
+        mapped.parent.mkdir()
+        mapped.touch()
+        game = self.proc / "222"
+        game.mkdir()
+        (game / "cmdline").write_bytes(b"Trackmania.exe\0")
+        (game / "maps").write_text(maps_entry(mapped))
+        tool = load_tool("prune-dlls")
+        scan = tool.mapped_images
+        # Atomically replace the candidate after its pre-scan stat: first with a hard
+        # link to a DLL mapped under another basename, then with an unmapped file.
+        swap = old.with_name("swap.tmp")
+        for make_swap in (lambda: os.link(mapped, swap), swap.touch):
+            old.touch()
+
+            def swapping_scan(proc_root):
+                result = scan(proc_root)
+                make_swap()
+                swap.replace(old)
+                return result
+
+            with (patch.object(tool, "mapped_images", swapping_scan),
+                  contextlib.redirect_stdout(io.StringIO())):
+                tool.prune(old.parent, "draw3d_0100_22222222.dll", self.proc)
+            self.assertTrue(old.exists())
+            old.unlink()
+
     def test_prune_keeps_current_mapped_and_unknown_images(self):
         bin_dir = self.root / "Plugins" / SLUG / "bin"
         bin_dir.mkdir(parents=True)

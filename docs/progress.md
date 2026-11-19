@@ -147,3 +147,18 @@ Ran 8 tests in 1.700s
 
 OK
 ```
+
+## 2026-11-19 — Task 1: Fix round 4
+
+- Finding (high): `tools/prune-dlls.py` stored each candidate's device/inode before the `/proc` scan and checked only that stored value before deleting. If the path was replaced during the scan with a hard link to a DLL mapped under a different basename, neither the stale identity nor the basename matched, and `unlink()` deleted the replacement.
+- Change: just before each `unlink`, the script runs `lstat` on the candidate again. The file is deleted only if the new identity equals the identity from before the scan, the new identity is not mapped, and the basename is not mapped. A changed identity or a failed re-stat retains the file. A header comment lists the accepted, deferred limitations: a game started after PID enumeration, and processes hidden by `hidepid`.
+- New fixture `test_prune_retains_candidate_swapped_during_scan`: the candidate is atomically replaced after the scan, first with a hard link to a DLL mapped as `alias.dll` and then with an unmapped new file. Both cases must retain it. Before the fix, the fixture failed (`old.exists()` was False). No AngelScript changed and no live reload was run.
+
+```text
+$ python3 tools/test_build_tools.py
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 3.323s
+
+OK
+```

@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Prune only superseded Draw3D images proven unmapped by Trackmania."""
+# Accepted limitations: a game started after the /proc PID enumeration, and
+# processes hidden by a /proc `hidepid` mount, are not seen by the scan.
 import os
 from pathlib import Path
 import re
@@ -78,7 +80,13 @@ def prune(bin_dir, current, proc_root=Path("/proc")):
         print(f"Keeping superseded Draw3D DLLs: could not establish mapping status ({error})")
         return
     for image, identity in candidates.items():
-        if identity not in files and os.fsencode(image.name) not in names:
+        # Re-stat just before unlink: a path replaced during the scan is retained.
+        try:
+            fresh = file_identity(image.lstat())
+        except OSError as error:
+            print(f"Keeping {image.name}: could not re-check it ({error})")
+            continue
+        if fresh == identity and fresh not in files and os.fsencode(image.name) not in names:
             image.unlink()
             print(f"Pruned unmapped Draw3D DLL: {image.name}")
 

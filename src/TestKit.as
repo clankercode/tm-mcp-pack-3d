@@ -44,6 +44,21 @@ namespace Tests {
         Reg("Vec3_OnlyRequiresPresentWhenRequested", Vec3_OnlyRequiresPresentWhenRequested);
         Reg("V_KeepsFirstErrorAndDefaultsLaterReads", V_KeepsFirstErrorAndDefaultsLaterReads);
         Reg("V_RejectsNonObjectRoot", V_RejectsNonObjectRoot);
+        Reg("Sample_Reversal", Sample_Reversal);
+        Reg("Sample_OpenEnds", Sample_OpenEnds);
+        Reg("Sample_JoinUsesUnitDirections", Sample_JoinUsesUnitDirections);
+        Reg("Sample_PreservesSmallDistanceAtLargeS", Sample_PreservesSmallDistanceAtLargeS);
+        Reg("Sample_ZeroLengthAndNull", Sample_ZeroLengthAndNull);
+        Reg("Closed_RepeatEqualsNoRepeat", Closed_RepeatEqualsNoRepeat);
+        Reg("Dedup_1mm", Dedup_1mm);
+        Reg("Catmull_PassesThroughPoints", Catmull_PassesThroughPoints);
+        Reg("Catmull_ChordError2cm", Catmull_ChordError2cm);
+        Reg("Catmull_SpanSubdivisionCap", Catmull_SpanSubdivisionCap);
+        Reg("Degenerate_AllSamePoint", Degenerate_AllSamePoint);
+        Reg("Limit_16384", Limit_16384);
+        Reg("Clamp_And_Wrap", Clamp_And_Wrap);
+        Reg("SpacedS_GridAndSeam", SpacedS_GridAndSeam);
+        Reg("SpacedS_4096", SpacedS_4096);
     }
 
     Json::Value@ RunAll() {

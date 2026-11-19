@@ -122,7 +122,9 @@ Every write (`CreateScene`, `ApplyScene`, `SetPlayback`, `CloseScene`) is **all 
 
 1. Parse and validate the whole request into a detached candidate: types, ranges, finite numbers, unknown
    keys, id uniqueness, and references against the candidate state.
-2. Check budgets against the candidate (limits, below).
+2. Check budgets against the candidate (limits, below). Cheap count limits (the number of scenes per
+   owner, and the number of objects in the request) may be checked before step 1 as a fail-fast, so a
+   request that is both over a count limit and invalid reports the `limit_*` code.
 3. Precompute derived data (path smoothing, arc-length tables). Failures here (for example a path whose
    total length is 0) also reject the request.
 4. Publish: replace the scene's state in one assignment, with no yield in between, and bump the revision.
@@ -268,7 +270,7 @@ are never subject to those layers.
 
 | Code | Meaning |
 |---|---|
-| `bad_request` | Not an object, or a missing or unknown top-level key. |
+| `bad_request` | Not an object, a missing or unknown top-level key, or an unknown key in any nested object (`path` names it). |
 | `bad_value` | Wrong type, out of range, not finite, or a bad colour or name. |
 | `bad_reference` | Missing, wrong-kind or cyclic reference, or a removed dependency. |
 | `duplicate_id` | Two objects with the same id. |
@@ -276,7 +278,7 @@ are never subject to those layers.
 | `unsupported_visibility` | `visibility:"terrain"` in v1. |
 | `scene_exists` | `CreateScene` with an existing name and without `replace:true`. |
 | `no_such_scene` / `no_such_object` | Not found in the caller's namespace. |
-| `revision_conflict` | `expectRevision` didn't match (output includes `currentRevision`). |
+| `revision_conflict` | `expectRevision` didn't match (the error object carries `currentRevision` at its top level, next to `code`). |
 | `limit_scenes` / `limit_objects` / `limit_points` / `request_too_large` | Budget exceeded. |
 | `owner_unavailable` | Owner-resolving exports only, while Gate G4 has not passed (§ Scenes). |
 | `renderer_unavailable` | Only from `Demo`, when the renderer is `off` (no camera). Scenes are still accepted in every renderer mode. |

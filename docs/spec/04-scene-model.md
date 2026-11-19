@@ -155,8 +155,9 @@ Each scene has one clock: `{state: playing|paused|manual, timeSec, rate}`. Scene
 animated property: `follow` progress, `reveal`, dash scrolling, and ring pulses. Every displayed value is
 a function of scene time, so play, pause, seek and manual mode all show the same thing for the same time.
 
-- **Advancing.** `Update(dt)` receives milliseconds. It converts once, `deltaSec = double(dt) × 0.001`,
-  and advances each `playing` scene by `deltaSec × rate`. Paused and manual scenes don't advance. (Test:
+- **Advancing.** `Update(dt)` receives milliseconds. It converts once, `deltaSec = double(dt) / 1000.0`
+  (`MsToSec`; Openplanet parses the literal `0.001` one ulp high, so never multiply), and
+  `SceneStore.Tick(nowMs, deltaSec)` advances each `playing` scene by `deltaSec × rate`. Paused and manual scenes don't advance. (Test:
   `Update(250)` at rate 2 advances by exactly 0.5 s.)
 - **`follow`**: `{path, durationSec (0.1–3600; default 4 when neither is given) | speedMps (0.01–1000), loop: once|loop|pingpong,
   ease: linear|inOut (default inOut, except linear for loop), startT (0..1, default 0), delaySec (default 0)}`.

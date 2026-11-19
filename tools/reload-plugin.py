@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import re
+import socket
+import struct
 import subprocess
 import sys
 import time
@@ -60,16 +62,23 @@ def wine_path(path, prefix):
 
 def listener(port, proc_root):
     """Resolve the local TCP listener to its Wine prefix and Linux process identity."""
+    # Linux prints the address as native-endian 32-bit words in /proc/net/tcp*.
     sockets = set()
-    for table in ("tcp", "tcp6"):
+    for table, family, host in (("tcp", socket.AF_INET, HOST),
+                                ("tcp6", socket.AF_INET6, f"::ffff:{HOST}")):
+        packed = socket.inet_pton(family, host)
+        address = "".join(f"{word:08X}" for word, in struct.iter_unpack("=I", packed))
+        endpoints = {f"{address}:{port:04X}", f"{'0' * len(address)}:{port:04X}"}
         try:
             rows = (proc_root / "net" / table).read_text().splitlines()[1:]
         except FileNotFoundError:
             continue
         for row in rows:
             fields = row.split()
-            if len(fields) > 9 and fields[3] == "0A" and fields[1].endswith(f":{port:04X}"):
+            if len(fields) > 9 and fields[3] == "0A" and fields[1] in endpoints:
                 sockets.add(f"socket:[{fields[9]}]")
+        if sockets:
+            break  # Prefer IPv4; only fall back to a possible dual-stack listener.
     if not sockets:
         raise RuntimeError(f"No local listener found on port {port}")
     owners = []

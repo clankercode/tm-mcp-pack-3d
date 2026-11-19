@@ -60,3 +60,19 @@ Live commands: `./build.sh dev` and `tools/run-plugin-tests.sh` with `OPENPLANET
 3685:[    ScriptEngine] [ TRAC] [17:41:13.282] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
 3689:[   ScriptRuntime] [  LOG] [17:41:13.282] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 1 passed, 0 failed
 ```
+
+## 2026-11-19 — Task 1: Fix round 2
+
+- DLL pruning matches mapped device and inode, not basename. If a file-backed entry lacks a usable identity, pruning resolves it through the mapper’s `/proc/<pid>/root`; if that fails, it retains all superseded images. The two-prefix fixture proves that mapping the same basename in a different prefix does not protect an unmapped copy.
+- The process scan recognizes `Trackmania` and `Trackmania.exe`. The no-extension fixture proves that the former protects a mapped DLL.
+- Listener lookup matches the IPv4 bridge endpoint (or compatible wildcard/dual-stack bindings), ignoring unrelated IPv4 addresses and `::1` at the same port. The listener fixture includes both unrelated bindings.
+- The three new fixtures failed before the fixes (two assertion failures and one ambiguous-listener error). All six host fixtures passed afterward. No AngelScript changed and no live reload was run for this round.
+
+```text
+$ python3 tools/test_build_tools.py
+......
+----------------------------------------------------------------------
+Ran 6 tests in 1.431s
+
+OK
+```

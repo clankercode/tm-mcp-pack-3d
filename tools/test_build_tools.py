@@ -22,6 +22,11 @@ def load_tool(name):
     return module
 
 
+def maps_entry(path):
+    info = path.stat()
+    return f"1-2 r-xp 00000000 {os.major(info.st_dev):02x}:{os.minor(info.st_dev):02x} {info.st_ino} {path}\n"
+
+
 class BuildToolsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix=".draw3d-host-test.", dir=ROOT)
@@ -142,6 +147,48 @@ class BuildToolsTests(unittest.TestCase):
                          [("load", SLUG), ("load", consumer), ("setEnabled", consumer)])
         self.assertFalse(snapshot.exists())
 
+    def test_listener_ignores_same_port_on_unrelated_addresses(self):
+        self.set_up_bridge()
+        with (self.proc / "net/tcp").open("a") as ipv4:
+            ipv4.write(" 1: 0200007F:7544 00000000:0000 0A 0:0 0:0 0 1000 0 98765\n")
+        (self.proc / "net/tcp6").write_text(
+            "header\n 0: 00000000000000000000000001000000:7544 00000000000000000000000000000000:0000 0A 0:0 0:0 0 1000 0 98766\n"
+        )
+        other = self.proc / "456" / "fd"
+        other.mkdir(parents=True)
+        (other / "10").symlink_to("socket:[98765]")
+        (other / "11").symlink_to("socket:[98766]")
+        prefix, _ = self.reload.listener(30020, self.proc)
+        self.assertEqual(prefix, self.root / "lease-prefix")
+
+    def test_prune_same_basename_in_two_prefixes_by_identity(self):
+        old = self.root / "prefix-1/bin/draw3d_0100_11111111.dll"
+        other_image = self.root / "prefix-2/bin" / old.name
+        for image in (old, other_image):
+            image.parent.mkdir(parents=True)
+            image.touch()
+        self.assertNotEqual(old.stat().st_ino, other_image.stat().st_ino)
+        game = self.proc / "222"
+        game.mkdir()
+        (game / "cmdline").write_bytes(b"C:\\Games\\Trackmania.exe\0")
+        (game / "maps").write_text(maps_entry(other_image))
+        with contextlib.redirect_stdout(io.StringIO()):
+            load_tool("prune-dlls").prune(old.parent, "draw3d_0100_22222222.dll", self.proc)
+        self.assertFalse(old.exists())
+        self.assertTrue(other_image.exists())
+
+    def test_prune_preserves_mapped_image_for_trackmania_without_exe(self):
+        old = self.root / "bin/draw3d_0100_11111111.dll"
+        old.parent.mkdir()
+        old.touch()
+        game = self.proc / "222"
+        game.mkdir()
+        (game / "cmdline").write_bytes(b"C:\\Games\\Trackmania\0")
+        (game / "maps").write_text(maps_entry(old))
+        with contextlib.redirect_stdout(io.StringIO()):
+            load_tool("prune-dlls").prune(old.parent, "draw3d_0100_22222222.dll", self.proc)
+        self.assertTrue(old.exists())
+
     def test_prune_keeps_current_mapped_and_unknown_images(self):
         bin_dir = self.root / "Plugins" / SLUG / "bin"
         bin_dir.mkdir(parents=True)
@@ -162,7 +209,11 @@ class BuildToolsTests(unittest.TestCase):
             (game / "maps").touch()
             prune(bin_dir, current.name, self.proc)
             self.assertTrue(old.exists())
-            (game / "maps").write_text(f"1-2 r-xp 00000000 00:00 0 {mapped}\n")
+            # An unresolved file-backed line cannot prove any image unmapped.
+            (game / "maps").write_text("1-2 r-xp 00000000 00:00 0 /unresolved/image.dll\n")
+            prune(bin_dir, current.name, self.proc)
+            self.assertTrue(old.exists())
+            (game / "maps").write_text(maps_entry(mapped))
             read_bytes = Path.read_bytes
 
             def restricted_read(path):
@@ -177,7 +228,7 @@ class BuildToolsTests(unittest.TestCase):
             other = self.proc / "333"
             other.mkdir()
             (other / "cmdline").write_bytes(b"other.exe\0")
-            (other / "maps").write_text(f"1-2 r-xp 00000000 00:00 0 {old}\n")
+            (other / "maps").write_text(maps_entry(old))
             prune(bin_dir, current.name, self.proc)
         self.assertTrue(current.exists())
         self.assertTrue(mapped.exists())

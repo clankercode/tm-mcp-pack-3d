@@ -14,12 +14,17 @@ def is_trackmania(process):
     argv0 = (process / "cmdline").read_bytes().split(b"\0", 1)[0]
     if not argv0:
         argv0 = (process / "comm").read_bytes().rstrip(b"\n")
-    return argv0.replace(b"\\", b"/").rsplit(b"/", 1)[-1].lower() == b"trackmania.exe"
+    name = argv0.replace(b"\\", b"/").rsplit(b"/", 1)[-1].lower()
+    return name in (b"trackmania", b"trackmania.exe")
+
+
+def file_identity(info):
+    return (os.major(info.st_dev), os.minor(info.st_dev), info.st_ino)
 
 
 def mapped_images(proc_root):
-    """Return mapped file identities and names, or raise if the scan is incomplete."""
-    files, names = set(), set()
+    """Return mapped file identities, or raise if the scan is incomplete."""
+    files = set()
     for process in proc_root.iterdir():
         if not process.name.isdecimal():
             continue
@@ -39,12 +44,17 @@ def mapped_images(proc_root):
                 raise ValueError(f"Invalid maps entry for PID {process.name}")
             major, minor = (int(part, 16) for part in fields[3].split(b":"))
             inode = int(fields[4])
-            if inode:
+            if inode and (major or minor):
                 files.add((major, minor, inode))
-            if len(fields) == 6:
-                path = fields[5].removesuffix(b" (deleted)")
-                names.add(os.path.basename(path).lower())
-    return files, names
+            elif len(fields) == 6 and fields[5].startswith(b"/"):
+                # No usable identity in maps. Resolve any file-backed pathname
+                # in the mapper's filesystem view, or leave pruning disabled.
+                path = fields[5]
+                if path.endswith(b" (deleted)"):
+                    raise ValueError(f"Missing identity for deleted mapping in PID {process.name}")
+                path = os.fsdecode(path.replace(b"\\012", b"\n"))
+                files.add(file_identity((process / "root" / path.lstrip("/")).stat()))
+    return files
 
 
 def prune(bin_dir, current, proc_root=Path("/proc")):
@@ -53,14 +63,12 @@ def prune(bin_dir, current, proc_root=Path("/proc")):
     if not candidates:
         return
     try:
-        files, names = mapped_images(proc_root)
+        files = mapped_images(proc_root)
     except (OSError, ValueError) as error:
         print(f"Keeping superseded Draw3D DLLs: could not establish mapping status ({error})")
         return
     for image in candidates:
-        info = image.stat()
-        key = (os.major(info.st_dev), os.minor(info.st_dev), info.st_ino)
-        if key not in files and os.fsencode(image.name) not in names:
+        if file_identity(image.stat()) not in files:
             image.unlink()
             print(f"Pruned unmapped Draw3D DLL: {image.name}")
 

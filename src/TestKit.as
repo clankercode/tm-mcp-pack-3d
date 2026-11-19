@@ -110,6 +110,15 @@ namespace Tests {
         Reg("RequestTooLarge", RequestTooLarge);
         Reg("WrapText_GreedyAtSpaces", WrapText_GreedyAtSpaces);
         Reg("WrapText_FourLineLimit", WrapText_FourLineLimit);
+        Reg("EditorToTestToEditor_Keeps", EditorToTestToEditor_Keeps);
+        Reg("MenuSameMapReopen_Clears", MenuSameMapReopen_Clears);
+        Reg("SameUidReloadNoMenu_Clears", SameUidReloadNoMenu_Clears);
+        Reg("ReplacementUnsaved_Clears", ReplacementUnsaved_Clears);
+        Reg("SameEditorNewChallenge_Clears", SameEditorNewChallenge_Clears);
+        Reg("TestDriveKeepsLastEditorIdentity", TestDriveKeepsLastEditorIdentity);
+        Reg("NodAddress_MatchesObjectAndKeepsRefCount", NodAddress_MatchesObjectAndKeepsRefCount);
+        Reg("ObserveIdentity_MenuIsSafe", ObserveIdentity_MenuIsSafe);
+        Reg("Update_TicksStore", Update_TicksStore);
     }
 
     Json::Value@ RunAll() {

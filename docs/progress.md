@@ -373,3 +373,62 @@ Staged DEV LSP summary (the source check before and after the edits also reporte
 ```
 
 No compile discrepancy between the game and the LSP.
+
+## 2026-11-19 — Task 6: map epoch
+
+- Files changed:
+  - New `src/MapEpoch.as`: `EpochIdentity`, `EpochTracker` (pure seam), `NodAddress`, `ObserveIdentity`, `ReconcileWith`, `g_epoch`, `ReconcileEpoch`.
+  - New `src/MapEpoch_Test.as`: the six brief tests plus `NodAddress_MatchesObjectAndKeepsRefCount`, `ObserveIdentity_MenuIsSafe` (live) and `Update_TicksStore` (live).
+  - `src/TestKit.as`: 9 `Reg` lines only.
+  - `src/Main.as`: a new `void Update(float dt)` that calls `Draw3D::ReconcileEpoch()` and then `Draw3D::g_store.Tick(Time::Now, Draw3D::MsToSec(dt))`. That is the first driver of the store's TTL and scene clocks (`Time::Now` is uint64 ms; `Tick(double nowMs, double deltaSec)`). Tool and export entries (Tasks 7, 9) and the publish tick (Task 7) still need to call `ReconcileEpoch()` first.
+  - This file.
+- Ran only on leased instance 5 (`TM_MCP_PORT=30500`), in the menu (no map loaded, no editor), Openplanet `1.29.14` (`6fd4200f`), game build `2026-02-03 03:51:19`, Draw3D `0.1.0` (unchanged). No loaded dependents.
+- Design notes, for review:
+  - **Identity.**
+    - `Editor` when `GetApp().Editor` is non-null: `a` is the editor's address, `b` is `cast<CGameCtnEditorCommon>(Editor).Challenge`'s address, and `uid` is its `MapInfo.MapUid`.
+    - Otherwise `Play` when `CurrentPlayground` or `RootMap` is non-null: `a` is `RootMap`'s address, `b` is 0, and `uid` is its MapUid.
+    - Otherwise `Menu`, with everything zero.
+    - Types checked in OpenplanetNext.json: `CGameCtnApp.RootMap/Editor/CurrentPlayground`, `CGameCtnEditorCommon.Challenge/PluginMapType`, `CGameEditorPluginMapMapType.IsSwitchedToPlayground`.
+  - **Editor sub-mode.** `subMode` is set when the editor is not plainly editing: `CurrentPlayground` is non-null, `PluginMapType.IsSwitchedToPlayground` is true, or there is no challenge (for example a non-map `CGameCtnEditor`).
+    - In a sub-mode, while the current identity is an Editor one, `Feed` keeps it, whatever the frame shows. The next plain-editing frame is compared again in full.
+    - A sub-mode frame reached from Menu or Play is a new epoch. It is marked provisional, and the first plain-editing frame in the same editor address adopts its challenge without a new epoch. This covers a plugin reload mid test-drive.
+    - Spec 04 asks for "editor → test → editor kept". I have not verified live that `Editor` stays non-null during a test-drive; that check is G5. If it goes null, the drive would read as `Play` and clear the epoch.
+  - **Nod addresses.**
+    - `Dev::SetOffset(const ?&in, uint, CMwNod@)` exists (OpenplanetCore.json). The handle is written into +0x8 of one scratch `CMwNod` (+0x0 vtable, +0x8 Id, +0x10 refcount, per E++ `research/2026-08-18-MwIds.md`), as in `tm-draw-tests/src/CreateMesh.as`, so no vtable is overwritten.
+    - The slot is zeroed first and cleared through the nod overload with null before the saved word is restored, so refcounts balance whether or not that overload refcounts. The Dev calls are wrapped in try/catch.
+    - `NodAddress_MatchesObjectAndKeepsRefCount` checks three things: `Reflection::GetRefCount` is unchanged over 17 calls, on a fresh nod and on `GetApp()`; `Dev::ReadUInt64(addr)` equals the nod's own vtable word; and two nods differ.
+  - **Never throws.** `ObserveIdentity` returns null if anything throws, and `Feed(null)` changes nothing. `ReconcileWith` also syncs a store whose epoch differs: the store starts at 0 and the tracker at 1, so the first reconcile adopts epoch 1. `ReconcileEpoch` traces each change.
+  - **Address reuse.** A map freed and reallocated at the same address with the same UID, with no intervening frame in another family, would not be detected. The Menu and editor-close transitions in between are what G5 relies on.
+
+RED: tests and registrations against a signature-only stub (`Feed` always false, `NodAddress` 0, an empty family, a no-op `Update`). All 9 new tests failed:
+
+```text
+10109:[   ScriptRuntime] [  LOG] [21:46:23.256] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 97 registered
+10198:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / EditorToTestToEditor_Keeps: Expected opening the editor to start epoch 2
+10199:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / MenuSameMapReopen_Clears: Expected leaving to the menu to start epoch 2
+10200:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / SameUidReloadNoMenu_Clears: same UID reloaded without a menu visit: expected Feed to return true, got false
+10201:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / ReplacementUnsaved_Clears: replacement unsaved map in a new editor: expected Feed to return true, got false
+10202:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / SameEditorNewChallenge_Clears: another challenge with the same UID: expected Feed to return true, got false
+10203:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / TestDriveKeepsLastEditorIdentity: editor returned on another challenge: expected Feed to return true, got false
+10204:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / NodAddress_MatchesObjectAndKeepsRefCount: Expected a non-zero address
+10205:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / ObserveIdentity_MenuIsSafe: Expected family Menu in the menu, got '' (a 0x0000000000000000, b 0x0000000000000000)
+10206:[   ScriptRuntime] [ WARN] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Update_TicksStore: Expected 4 x Update(250) to advance exactly 1 s, got 0
+10207:[   ScriptRuntime] [  LOG] [21:46:25.818] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 88 passed, 9 failed
+```
+
+GREEN: two fresh reloads, each 97/97. There were no Draw3D warnings or errors in the load sections, nor in about 10 s of menu frames after the second reload, with `Update` observing the identity every frame. The staged DEV tree digest (a sorted `sha256sum` listing excluding `bin/`, then SHA-256) is `8d16009f14560af22377a13cf8c2c7d0897bbd2a302ae136cb11a8ba45b0e6a8`.
+
+```text
+10312: [    ScriptEngine] [ TRAC] [21:50:02.827] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+10412: [   ScriptRuntime] [  LOG] [21:50:05.350] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 97 passed, 0 failed
+10461: [    ScriptEngine] [ TRAC] [21:50:21.118] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+10561: [   ScriptRuntime] [  LOG] [21:50:23.554] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 97 passed, 0 failed
+```
+
+Staged DEV LSP summary. The source check before the edits, on the RED stub and after the edits each reported 0 errors/warnings, with no diagnostic in MapEpoch.as or Main.as.
+
+```text
+0 errors/warnings (6 info hidden: 3 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```
+
+No compile discrepancy between the game and the LSP.

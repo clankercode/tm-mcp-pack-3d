@@ -11,5 +11,11 @@ void Main() {
 #endif
 }
 
+// dt is milliseconds. Task 7's publish loop also reconciles the epoch at each tick.
+void Update(float dt) {
+    Draw3D::ReconcileEpoch();
+    Draw3D::g_store.Tick(Time::Now, Draw3D::MsToSec(dt));
+}
+
 void OnDisabled() { /* No resources to release yet. */ }
 void OnDestroyed() { /* No resources to release yet. */ }

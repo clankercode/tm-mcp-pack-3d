@@ -1,0 +1,14 @@
+{
+ "tool": "ApplyScene",
+ "input": {
+  "scene": "{scene}",
+  "ops": []
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "no_such_scene",
+   "path": "scene"
+  }
+ }
+}

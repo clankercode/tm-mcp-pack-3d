@@ -1,0 +1,14 @@
+{
+ "tool": "Demo",
+ "input": {
+  "name": "tour",
+  "distanceM": 5
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "distanceM"
+  }
+ }
+}

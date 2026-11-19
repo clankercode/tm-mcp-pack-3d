@@ -1,0 +1,13 @@
+{
+ "tool": "Inspect",
+ "input": {
+  "scene": "{scene}"
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "no_such_scene",
+   "path": "scene"
+  }
+ }
+}

@@ -1,0 +1,48 @@
+{
+ "tool": "ApplyScene",
+ "input": {
+  "scene": "{scene}",
+  "set": {
+   "ttl": 5
+  }
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_request",
+   "path": "set.ttl"
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "follow": {
+      "path": "route"
+     }
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

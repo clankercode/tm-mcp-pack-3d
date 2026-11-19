@@ -1,0 +1,33 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "r",
+    "kind": "ring",
+    "center": [
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "id": "s",
+    "kind": "sphere",
+    "follow": {
+     "path": "r"
+    }
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_reference",
+   "path": "objects[1].follow.path"
+  }
+ }
+}

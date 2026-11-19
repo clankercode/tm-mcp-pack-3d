@@ -1,0 +1,84 @@
+{
+ "tool": "ApplyScene",
+ "input": {
+  "scene": "{scene}",
+  "ops": [
+   {
+    "op": "put",
+    "object": {
+     "id": "a",
+     "kind": "sphere",
+     "center": [
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   {
+    "op": "put",
+    "object": {
+     "id": "b",
+     "kind": "sphere",
+     "center": [
+      1,
+      0,
+      0
+     ]
+    }
+   },
+   {
+    "op": "put",
+    "object": {
+     "id": "c",
+     "kind": "sphere",
+     "center": [
+      2,
+      0,
+      0
+     ],
+     "radiusM": 500
+    }
+   }
+  ]
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "ops[2].object.radiusM"
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "follow": {
+      "path": "route"
+     }
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

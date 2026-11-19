@@ -1,0 +1,33 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "p",
+    "kind": "path",
+    "points": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0.0005
+     ]
+    ]
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "degenerate_geometry",
+   "path": "objects[0].points"
+  }
+ }
+}

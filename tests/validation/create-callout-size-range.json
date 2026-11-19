@@ -1,0 +1,30 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "c",
+    "kind": "callout",
+    "anchor": {
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    "text": "x",
+    "sizePx": 41
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "objects[0].sizePx"
+  }
+ }
+}

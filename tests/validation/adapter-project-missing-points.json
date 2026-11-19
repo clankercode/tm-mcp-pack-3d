@@ -1,0 +1,11 @@
+{
+ "tool": "Project",
+ "input": {},
+ "expect": {
+  "adapter": "invalid_input",
+  "pack": {
+   "code": "bad_request",
+   "path": "points"
+  }
+ }
+}

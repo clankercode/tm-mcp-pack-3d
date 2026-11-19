@@ -1,0 +1,14 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "colour": "info"
+ },
+ "expect": {
+  "adapter": "invalid_input",
+  "pack": {
+   "code": "bad_request",
+   "path": "colour"
+  }
+ }
+}

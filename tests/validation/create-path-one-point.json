@@ -1,0 +1,28 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "p",
+    "kind": "path",
+    "points": [
+     [
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "objects[0].points"
+  }
+ }
+}

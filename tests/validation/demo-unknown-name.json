@@ -1,0 +1,13 @@
+{
+ "tool": "Demo",
+ "input": {
+  "name": "galaxy"
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "name"
+  }
+ }
+}

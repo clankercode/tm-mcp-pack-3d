@@ -1,0 +1,14 @@
+{
+ "tool": "CloseScene",
+ "input": {
+  "scene": "{scene}",
+  "all": true
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "all"
+  }
+ }
+}

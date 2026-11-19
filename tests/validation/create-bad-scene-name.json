@@ -1,0 +1,13 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "-bad name"
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "scene"
+  }
+ }
+}

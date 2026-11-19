@@ -1,0 +1,4 @@
+limit_scenes: needs 64 MCP scenes to exist first; covered by Limits_Test.as Limits_ExactBoundaries
+owner_unavailable: export-only, while Gate G4 has not passed (Task 13)
+renderer_unavailable: only from Demo with no camera, a game state, not an input; covered by Demo_ReplaceOnlyOwnAndNoCamera
+internal: a caught exception, not an input; covered by Api_InternalAndSizeCheck

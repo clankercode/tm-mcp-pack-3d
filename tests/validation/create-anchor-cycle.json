@@ -1,0 +1,31 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "a",
+    "kind": "sphere",
+    "anchor": {
+     "object": "b"
+    }
+   },
+   {
+    "id": "b",
+    "kind": "ring",
+    "anchor": {
+     "object": "a"
+    }
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_reference",
+   "path": "objects[0].anchor.object"
+  }
+ }
+}

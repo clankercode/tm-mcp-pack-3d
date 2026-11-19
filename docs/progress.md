@@ -148,6 +148,62 @@ Ran 8 tests in 1.700s
 OK
 ```
 
+## 2026-11-19 — Task 3: path sampler
+
+- Files changed: `src/Paths.as`, `src/Paths_Test.as`, `src/TestKit.as` (registrations only), and
+  `docs/progress.md`.
+- Ran `tools/run-plugin-tests.sh` only on leased instance 5 (`TM_MCP_PORT=30500`) using its Proton
+  `OpenplanetNext` directory. Openplanet `1.29.14` (`6fd4200f`), game build `2026-02-03 03:51:19`,
+  Draw3D `0.1.0` (unchanged). No loaded dependents. The DEV self-check log is the observable surface
+  for this deterministic sampler; `SamplePath` and renderer agreement is an integration check for
+  when both consumers exist.
+- Canonical source and generated manifest matched the exact staged files checked and loaded. Final
+  staged DEV tree digest (sorted relative-path `sha256sum` listing, then SHA-256):
+  `9d8ef9645a7a5ed53162d4213bfc0585138774ea361c0a9acf25d91f72bef765`.
+
+RED: The tests-only staged check reported 13 errors for missing sampler interfaces and did not
+reload. Temporary interface stubs compiled and produced the live assertion failures below
+(`Openplanet.log` bytes `[611899, 621224)`). The last two lines are from a separate precision
+regression: casting the lerp fraction to float rounded a sample 1 mm from the end onto the endpoint
+(`[642301, 651432)`).
+
+```text
+4615:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Sample_Reversal: Expected a valid path, got
+4616:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Sample_OpenEnds: Expected a valid path, got
+4617:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Sample_JoinUsesUnitDirections: Expected a valid path, got
+4618:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Sample_PreservesSmallDistanceAtLargeS: Expected a valid path, got
+4619:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Sample_ZeroLengthAndNull: Unexpected position at 42: <0, 0, 0>
+4620:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Closed_RepeatEqualsNoRepeat: Expected a valid path, got
+4621:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Dedup_1mm: Expected a valid path, got
+4622:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Catmull_PassesThroughPoints: Expected a valid path, got
+4623:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Catmull_ChordError2cm: Expected a valid path, got
+4624:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Catmull_SpanSubdivisionCap: Expected a valid path, got
+4625:[   ScriptRuntime] [ WARN] [18:07:43.222] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Degenerate_AllSamePoint: Expected degenerate_geometry, got
+4626:[   ScriptRuntime] [ WARN] [18:07:43.223] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Limit_16384: Expected a valid path, got
+4627:[   ScriptRuntime] [ WARN] [18:07:43.223] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Clamp_And_Wrap: Expected a valid path, got
+4628:[   ScriptRuntime] [ WARN] [18:07:43.223] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / SpacedS_GridAndSeam: Expected a valid path, got
+4629:[   ScriptRuntime] [ WARN] [18:07:43.223] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / SpacedS_4096: Expected a valid path, got
+4630:[   ScriptRuntime] [  LOG] [18:07:43.223] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 22 passed, 15 failed
+4853:[   ScriptRuntime] [ WARN] [18:13:01.635] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Sample_PreservesSmallDistanceAtLargeS: Unexpected position at 100000: <0, 0, 0>
+4865:[   ScriptRuntime] [  LOG] [18:13:02.051] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 36 passed, 1 failed
+```
+
+GREEN: Two fresh reloads (`[652450, 661637)` and `[661637, 670726)`) passed all 37 tests, including
+15 sampler tests. No Draw3D compiler errors, warnings, or deprecations; no LSP/game discrepancy.
+
+```text
+4906:[    ScriptEngine] [ TRAC] [18:13:42.773] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+4946:[   ScriptRuntime] [  LOG] [18:13:43.188] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 37 passed, 0 failed
+4978:[    ScriptEngine] [ TRAC] [18:13:48.332] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+5018:[   ScriptRuntime] [  LOG] [18:13:48.732] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 37 passed, 0 failed
+```
+
+Staged DEV LSP summary (non-DEV source check also reported zero errors/warnings):
+
+```text
+0 errors/warnings (8 info hidden: 5 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```
+
 ## 2026-11-19 — Task 1: Fix round 4
 
 - Finding (high): `tools/prune-dlls.py` stored each candidate's device/inode before the `/proc` scan and checked only that stored value before deleting. If the path was replaced during the scan with a hard link to a DLL mapped under a different basename, neither the stale identity nor the basename matched, and `unlink()` deleted the replacement.

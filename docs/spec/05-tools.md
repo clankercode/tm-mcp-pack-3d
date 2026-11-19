@@ -52,8 +52,10 @@ named no existing scene creates none. Because the published schemas are loose, n
 | `Demo` | write | Build a named demo in front of the camera; returns the exact input used. |
 
 Annotations: `GetScene`, `ListScenes`, `Inspect`, `SamplePath` and `Project` carry `readOnlyHint: true`.
-`Status` doesn't, because it can queue a renderer request. `CloseScene` carries `destructiveHint: true`.
-Every tool carries `openWorldHint: false`.
+`Status` doesn't, because it can queue a renderer request. `CloseScene` carries `destructiveHint: true`;
+`Status`, `CreateScene`, `ApplyScene`, `SetPlayback` and `Demo` carry `destructiveHint: false` explicitly
+(MCP defaults `destructiveHint` to true for any tool without `readOnlyHint`). Every tool carries
+`openWorldHint: false`.
 
 ## Common input fields
 

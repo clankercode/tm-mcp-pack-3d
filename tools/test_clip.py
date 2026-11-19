@@ -106,7 +106,11 @@ def test_record_runs_teardown_on_capture_exception(clip, tmp_path, monkeypatch, 
     with pytest.raises(type(failure)):
         clip.record(spec, 30500, 5, tmp_path, identity_check=False)
     assert seen == [(30500, "Open"), (30500, "Close")]
-    assert not list(tmp_path.iterdir())
+    failed = tmp_path / "test-clip.failed.json"
+    assert list(tmp_path.iterdir()) == [failed]
+    evidence = json.loads(failed.read_text())
+    assert evidence["mediaPublished"] is False
+    assert "capture broke" in evidence["warnings"]
 
 
 def test_setup_rejection_skips_capture_but_runs_all_teardown(clip, tmp_path, monkeypatch):
@@ -131,9 +135,8 @@ def test_record_publishes_short_sidecar_and_exits_three(clip, tmp_path, monkeypa
     monkeypatch.setattr(clip, "resolve_window", lambda instance: 12345)
     monkeypatch.setattr(clip, "bridge_call", lambda *_: (True, ""))
 
-    def capture(spec, wid, path, invoke, interrupted, settle_s):
+    def capture(spec, wid, path, invoke, state, settle_s):
         path.write_bytes(b"mp4")
-        return dict(scheduled=0, issued=0, ok=0, skipped=0), []
 
     monkeypatch.setattr(clip, "capture_video", capture)
     monkeypatch.setattr(clip, "probe_video", lambda *_: fake_probe)
@@ -280,8 +283,9 @@ def test_camera_call_timeout_reaps_child(clip, monkeypatch):
                 child.wait()
 
 
-@pytest.mark.parametrize("interrupt", [False, True])
-def test_capture_settles_after_camera_timeout_before_teardown(clip, monkeypatch, tmp_path, interrupt):
+@pytest.mark.parametrize(("encoder_exit", "interrupt"), [(0, False), (0, True), (7, False), (7, True)])
+def test_capture_settles_after_camera_timeout_before_teardown(
+        clip, monkeypatch, tmp_path, encoder_exit, interrupt):
     child_started = threading.Event()
     real_popen = subprocess.Popen
     children = []
@@ -291,13 +295,14 @@ def test_capture_settles_after_camera_timeout_before_teardown(clip, monkeypatch,
 
         def wait(self, timeout):
             assert child_started.wait(2)
-            if interrupt and self.returncode is None:
+            if interrupt and not encoder_exit and self.returncode is None:
                 signal.raise_signal(signal.SIGINT)
                 raise subprocess.TimeoutExpired("ffmpeg", timeout)
-            return self.returncode or 0
+            self.returncode = self.returncode or encoder_exit
+            return self.returncode
 
         def poll(self):
-            return self.returncode if interrupt else 0
+            return self.returncode
 
         def terminate(self):
             self.returncode = -signal.SIGTERM
@@ -321,7 +326,13 @@ def test_capture_settles_after_camera_timeout_before_teardown(clip, monkeypatch,
 
     monkeypatch.setattr(clip.subprocess, "Popen", start)
     monkeypatch.setattr(clip, "bridge_call", call_bridge)
-    monkeypatch.setattr(clip.time, "sleep", lambda duration: events.append(("settle", duration)))
+
+    def settle(duration):
+        events.append(("settle", duration))
+        if interrupt and encoder_exit:
+            signal.raise_signal(signal.SIGINT)
+
+    monkeypatch.setattr(clip.time, "sleep", settle)
     spec = recipe(camera={"kind": "calls", "calls": [{"atS": 0, **call("Camera")}]},
                   teardown=[call("Close")])
     capture = clip.capture_video
@@ -332,18 +343,20 @@ def test_capture_settles_after_camera_timeout_before_teardown(clip, monkeypatch,
         return capture(spec, wid, path, *args)
 
     monkeypatch.setattr(clip, "capture_video", encode)
-    if interrupt:
-        def invalid_video(_):
-            raise clip.ClipError("partial MP4 cannot be probed")
-
-        monkeypatch.setattr(clip, "probe_video", invalid_video)
-    assert clip.record(spec, 30500, 5, tmp_path, identity_check=False,
-                       camera_timeout=0.15, settle_s=1.25) == (130 if interrupt else 1)
+    if encoder_exit and not interrupt:
+        with pytest.raises(clip.ClipError, match="ffmpeg capture exited 7"):
+            clip.record(spec, 30500, 5, tmp_path, identity_check=False,
+                        camera_timeout=0.15, settle_s=1.25)
+    else:
+        assert clip.record(spec, 30500, 5, tmp_path, identity_check=False,
+                           camera_timeout=0.15, settle_s=1.25) == (130 if interrupt else 1)
     assert events == [("settle", 1.25), ("teardown", -signal.SIGKILL)]
-    evidence = json.loads((tmp_path / "test-clip.json").read_text())
+    evidence = json.loads((tmp_path / "test-clip.failed.json").read_text())
     if interrupt:
         assert evidence["interrupted"] is True
-    assert evidence["warnings"] == ["camera_call_timeout"]
+    assert "camera_call_timeout" in evidence["warnings"]
+    if encoder_exit:
+        assert any("ffmpeg capture exited 7" in warning for warning in evidence["warnings"])
     assert evidence["teardownRisk"]["settleDelayS"] == 1.25
     assert "may race" in evidence["teardownRisk"]["note"]
     assert evidence["cameraCalls"] == dict(scheduled=1, issued=1, ok=0, skipped=0)
@@ -374,9 +387,10 @@ def test_overdue_camera_moves_skip_to_newest_due(clip, monkeypatch):
 
 
 def fake_record_outputs(clip, monkeypatch, *, count=240, duration=4, camera_stats=None):
-    def capture(spec, wid, path, invoke, interrupted, settle_s):
+    def capture(spec, wid, path, invoke, state, settle_s):
         path.write_bytes(b"mp4")
-        return camera_stats or dict(scheduled=0, issued=0, ok=0, skipped=0), []
+        if camera_stats is not None:
+            state.camera_stats.update(camera_stats)
 
     monkeypatch.setattr(clip, "resolve_window", lambda _: 12345)
     monkeypatch.setattr(clip, "capture_video", capture)
@@ -386,6 +400,73 @@ def fake_record_outputs(clip, monkeypatch, *, count=240, duration=4, camera_stat
     }]})
     monkeypatch.setattr(clip, "unique_frames", lambda _: min(count, 95))
     monkeypatch.setattr(clip, "extract_jpeg", lambda video, seconds, out, **kw: out.write_bytes(b"jpeg"))
+
+
+@pytest.mark.parametrize("rerun_exit", [0, 1, 3, 130])
+def test_record_rerun_publishes_only_completed_outputs(clip, monkeypatch, tmp_path, capsys, rerun_exit):
+    fake_record_outputs(clip, monkeypatch)
+    generation = b"first"
+    final_paths = [tmp_path / f"test-clip.{ext}" for ext in ("mp4", "jpg", "json")]
+
+    def capture(spec, wid, path, *args):
+        assert path == tmp_path / "test-clip.partial.mp4"
+        path.write_bytes(generation + b" mp4")
+
+    def jpeg(video, seconds, dest, **kwargs):
+        assert video.read_bytes() == generation + b" mp4"
+        assert dest == tmp_path / "test-clip.partial.jpg"
+        dest.write_bytes(generation + b" jpeg")
+        if generation == b"second" and rerun_exit == 130:
+            signal.raise_signal(signal.SIGINT)
+
+    monkeypatch.setattr(clip, "capture_video", capture)
+    monkeypatch.setattr(clip, "extract_jpeg", jpeg)
+    assert clip.record(recipe(), 30500, 5, tmp_path, identity_check=False) == 0
+    first = [path.read_bytes() for path in final_paths]
+    assert first[:2] == [b"first mp4", b"first jpeg"]
+    capsys.readouterr()
+
+    generation = b"second"
+    monkeypatch.setattr(clip, "unique_frames", lambda _: 96)
+    spec = recipe(durationS=5 if rerun_exit == 3 else 4)
+    if rerun_exit == 1:
+        monkeypatch.setattr(clip, "bridge_call", lambda *_: (False, "restore failed"))
+        spec["teardown"] = [call("Close")]
+    assert clip.record(spec, 30500, 5, tmp_path, identity_check=False) == rerun_exit
+    failed = tmp_path / "test-clip.failed.json"
+    assert not list(tmp_path.glob("*.partial.*"))
+    if rerun_exit in (1, 130):
+        assert [path.read_bytes() for path in final_paths] == first
+        evidence = json.loads(failed.read_text())
+        assert evidence.get("interrupted", False) is (rerun_exit == 130)
+        assert evidence["mediaPublished"] is False
+        assert str(failed) in capsys.readouterr().out
+    else:
+        second = [path.read_bytes() for path in final_paths]
+        assert second[:2] == [b"second mp4", b"second jpeg"]
+        assert json.loads(second[2])["uniqueFrames"] == 96
+        assert not failed.exists()
+
+
+def test_publication_error_restores_previous_outputs(clip, monkeypatch, tmp_path):
+    fake_record_outputs(clip, monkeypatch)
+    final_paths = [tmp_path / f"test-clip.{ext}" for ext in ("mp4", "jpg", "json")]
+    for path in final_paths:
+        path.write_bytes(path.name.encode())
+    replace = clip.os.replace
+
+    def fail_final_sidecar(source, destination):
+        if destination == final_paths[-1]:
+            raise OSError("cannot publish sidecar")
+        replace(source, destination)
+
+    monkeypatch.setattr(clip.os, "replace", fail_final_sidecar)
+    with pytest.raises(OSError, match="cannot publish sidecar"):
+        clip.record(recipe(), 30500, 5, tmp_path, identity_check=False)
+    assert [path.read_bytes() for path in final_paths] == [path.name.encode() for path in final_paths]
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "test-clip.failed.json", "test-clip.jpg", "test-clip.json", "test-clip.mp4",
+    ]
 
 
 @pytest.mark.parametrize(("issued", "exit_code"), [(8, 3), (9, 0)])
@@ -408,7 +489,8 @@ def test_poster_failure_leaves_evidence_and_preserves_exit_status(
     sidecar = tmp_path / "test-clip.json"
 
     def jpeg(video, seconds, dest, **kwargs):
-        assert sidecar.is_file()
+        assert (tmp_path / "test-clip.partial.json").is_file()
+        assert not sidecar.exists()
         seeks.append(seconds)
         raise clip.ClipError("no frame")
 

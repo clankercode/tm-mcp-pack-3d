@@ -602,3 +602,10 @@ Staged DEV LSP summary:
 ```
 
 Files changed: `src/Camera3D.as`, `src/Frame.as`, `src/Camera3D_Test.as`, `src/Frame_Test.as` (new); `src/TestKit.as` (11 `Reg` lines); `src/Main.as` (the `StartWithRunContext` line); `src/Scenes.as` (two `FadeOut` calls in `Close`).
+
+## 2026-11-20 — Task 16a fix round 4
+
+- Records to `.partial.*` and publishes the media before the final JSON on exit 0 or 3. Failed or interrupted runs keep the previous outputs, write `<id>.failed.json`, and remove partial media. A failed final rename rolls back earlier media renames.
+- Camera counters and warnings survive encoder errors, including `camera_call_timeout` and its teardown-race note, with or without SIGINT.
+- `pytest tools/test_clip.py -q`: 46 passed. Full `pytest -q`: 55 passed. No AngelScript edited.
+- Live `smoke-menu`, instance 5 / port 30500, X window `190840835`: **1920×1080, 60 fps (60/1), 180 decoded frames, 92 unique frames**, 3.000 s, no warnings, camera counters `0/0/0/0`. Exit 0; final MP4, JPEG, and JSON verified under `/tmp/d3clips`, with no `.partial.*` files. No game stopped or restarted.

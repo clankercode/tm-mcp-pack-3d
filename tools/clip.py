@@ -279,8 +279,8 @@ def capture_video(spec, window_id, path, invoke, state, settle_s):
     duration = spec["durationS"]
     schedule = camera_schedule(spec)
     stop = threading.Event()
-    warnings = []
-    stats = dict(scheduled=len(schedule), issued=0, ok=0, skipped=len(schedule))
+    warnings = state.camera_warnings
+    stats = state.camera_stats
     process = driver = None
 
     with tempfile.TemporaryFile() as stderr:
@@ -323,7 +323,6 @@ def capture_video(spec, window_id, path, invoke, state, settle_s):
                     print(f"clip: camera_call_timeout: waiting {settle_s:g}s before teardown; "
                           "the game-side call may still be running", file=sys.stderr)
                     time.sleep(settle_s)
-    return stats, warnings
 
 
 def probe_video(path):
@@ -371,10 +370,13 @@ def extract_jpeg(video, seconds, out, *, width=None):
 
 
 def record(spec, port, instance, out, *, identity_check=True, camera_timeout=5, settle_s=2):
-    state = SimpleNamespace(interrupted=False)
+    scheduled = len(camera_schedule(spec))
+    state = SimpleNamespace(interrupted=False, publishing=False, camera_warnings=[],
+                            camera_stats=dict(scheduled=scheduled, issued=0, ok=0, skipped=scheduled))
 
     def interrupt(*_):
-        state.interrupted = True
+        if not state.publishing:
+            state.interrupted = True
 
     previous = signal.signal(signal.SIGINT, interrupt)
     try:
@@ -391,11 +393,38 @@ def record(spec, port, instance, out, *, identity_check=True, camera_timeout=5, 
     return 130 if state.interrupted else result
 
 
+def publish_clip(video, poster, sidecar, final_video, final_poster, final_sidecar):
+    # Each rename is atomic, but the set is not. Keep the old media until
+    # the sidecar is in place so a failed rename can roll back earlier ones.
+    with tempfile.TemporaryDirectory(prefix=f".{final_video.stem}-", dir=final_video.parent) as staging:
+        backups = {}
+        for path in (final_video, final_poster):
+            backup = Path(staging) / path.name
+            try:
+                os.link(path, backup, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            backups[path] = backup
+        changed = []
+        try:
+            os.replace(video, final_video)
+            changed.append(final_video)
+            if poster is None:
+                final_poster.unlink(missing_ok=True)
+            else:
+                os.replace(poster, final_poster)
+            changed.append(final_poster)
+            os.replace(sidecar, final_sidecar)
+        except OSError:
+            for path in reversed(changed):
+                if path in backups:
+                    os.replace(backups[path], path)
+                else:
+                    path.unlink(missing_ok=True)
+            raise
+
+
 def record_clip(spec, port, instance, out, identity_check, camera_timeout, settle_s, state):
-    # Do not dispatch even teardown on an unverified endpoint.
-    identity = verify_identity(port, instance) if identity_check else {"checked": False}
-    if state.interrupted:
-        return 130
     calls = []
     warnings = []
 
@@ -415,104 +444,120 @@ def record_clip(spec, port, instance, out, identity_check, camera_timeout, settl
 
     out.mkdir(parents=True, exist_ok=True)
     clip_id = spec["id"]
-    with tempfile.TemporaryDirectory(prefix=f".{clip_id}-", dir=out) as staging:
-        video, poster, sidecar = (Path(staging) / f"{clip_id}.{ext}" for ext in ("mp4", "jpg", "json"))
-        window_id = start = None
-        scheduled = len(camera_schedule(spec))
-        camera_stats = dict(scheduled=scheduled, issued=0, ok=0, skipped=scheduled)
-        camera_warnings = []
-        try:
-            window_id = resolve_window(instance)
-            for call in spec["setup"]:
-                if state.interrupted:
-                    break
-                error = invoke("setup", call)
-                if error:
-                    if state.interrupted:
-                        warnings.append(error)
-                        break
-                    raise ClipError(error)
-            if not state.interrupted:
-                start = datetime.now(timezone.utc).isoformat()
-                camera_stats, camera_warnings = capture_video(spec, window_id, video, invoke, state, settle_s)
-                warnings.extend(camera_warnings)
-        except (ClipError, OSError, ValueError) as exc:
-            if not state.interrupted:
-                raise
-            warnings.append(str(exc))
-        finally:
-            for call in spec["teardown"]:
-                error = invoke("teardown", call)
-                if error:
-                    warnings.append(error)
-                    print(f"clip: {error}", file=sys.stderr)
+    video, poster, sidecar = (out / f"{clip_id}.partial.{ext}" for ext in ("mp4", "jpg", "json"))
+    final_video, final_poster, final_sidecar = (out / f"{clip_id}.{ext}" for ext in ("mp4", "jpg", "json"))
+    camera_stats = state.camera_stats
+    evidence = {"clipId": clip_id, "startTime": None, "requestedDurationS": spec["durationS"],
+                "windowId": None, "port": port, "instance": instance, "identity": {"checked": False},
+                "bridgeCalls": calls, "cameraCalls": camera_stats, "warnings": warnings}
 
-        evidence = {"clipId": clip_id, "startTime": start, "requestedDurationS": spec["durationS"],
-                    "windowId": window_id, "port": port, "instance": instance, "identity": identity,
-                    "bridgeCalls": calls, "cameraCalls": camera_stats, "warnings": warnings.copy()}
-        if "camera_call_timeout" in warnings:
-            evidence["teardownRisk"] = {"settleDelayS": settle_s,
-                                        "note": "Teardown may race a still-running game-side camera call."}
+    def write_sidecar():
+        sidecar.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
 
-        def publish_sidecar():
-            if state.interrupted:
-                evidence["interrupted"] = True
-            sidecar.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
-            sidecar.replace(out / sidecar.name)
-
-        try:
-            if not state.interrupted:
-                metrics = probe_metrics(probe_video(video), spec["durationS"])
-                evidence.update(metrics)
-                if not state.interrupted:
-                    evidence["uniqueFrames"] = unique_frames(video) if metrics["decodedFrames"] else 0
-        except (ClipError, OSError, ValueError) as exc:
-            if not state.interrupted:
-                raise
-            evidence["warnings"].append(str(exc))
+    def publish_failure():
         if state.interrupted:
-            # The encoder may not have produced a usable MP4. Keep the call
-            # and teardown evidence without claiming any new media artifacts.
-            evidence["mediaPublished"] = False
-            publish_sidecar()
-            print(out / sidecar.name)
+            evidence["interrupted"] = True
+        evidence["mediaPublished"] = False
+        write_sidecar()
+        failed_sidecar = out / f"{clip_id}.failed.json"
+        os.replace(sidecar, failed_sidecar)
+        print(failed_sidecar)
+
+    try:
+        # Do not dispatch even teardown on an unverified endpoint.
+        if identity_check:
+            evidence["identity"] = verify_identity(port, instance)
+        if not state.interrupted:
+            try:
+                evidence["windowId"] = resolve_window(instance)
+                for call in spec["setup"]:
+                    if state.interrupted:
+                        break
+                    error = invoke("setup", call)
+                    if error:
+                        raise ClipError(error)
+                if not state.interrupted:
+                    evidence["startTime"] = datetime.now(timezone.utc).isoformat()
+                    capture_video(spec, evidence["windowId"], video, invoke, state, settle_s)
+            finally:
+                warnings.extend(state.camera_warnings)
+                if "camera_call_timeout" in state.camera_warnings:
+                    evidence["teardownRisk"] = {
+                        "settleDelayS": settle_s,
+                        "note": "Teardown may race a still-running game-side camera call.",
+                    }
+                for call in spec["teardown"]:
+                    error = invoke("teardown", call)
+                    if error:
+                        warnings.append(error)
+                        print(f"clip: {error}", file=sys.stderr)
+
+        if state.interrupted:
+            publish_failure()
             return 130
+
+        metrics = probe_metrics(probe_video(video), spec["durationS"])
+        evidence.update(metrics)
+        if not state.interrupted:
+            evidence["uniqueFrames"] = unique_frames(video) if metrics["decodedFrames"] else 0
 
         short = metrics.get("warning") == "short"
         lag = camera_stats["issued"] * 10 < camera_stats["scheduled"] * 9
+        exit_code = 3 if short or lag else 1 if warnings else 0
         if short:
-            evidence["warnings"].append("short")
+            warnings.append("short")
         if lag:
             evidence.setdefault("warning", "camera_lag")
-            evidence["warnings"].append("camera_lag")
-        video.replace(out / video.name)
-        publish_sidecar()
+            warnings.append("camera_lag")
+
+        for warning in state.camera_warnings:
+            if warning != "camera_call_timeout":  # Already printed before the settle delay.
+                print(f"clip: {warning}", file=sys.stderr)
+        if short:
+            print(f"clip: short: decoded {metrics['decodedFrames']} frames; expected {spec['durationS'] * FPS:g}",
+                  file=sys.stderr)
+        if lag:
+            print(f"clip: camera_lag: issued {camera_stats['issued']} of {camera_stats['scheduled']} scheduled calls",
+                  file=sys.stderr)
+        if state.interrupted or exit_code == 1:
+            publish_failure()
+            return exit_code
+
+        # Stage evidence before trying the poster, but publish it last.
+        write_sidecar()
         last_frame = max(0, metrics["decodedFrames"] - 1) / metrics["fps"]
         seek = min(metrics["durationS"] * 0.4, last_frame)
+        poster_ready = False
         try:
-            (out / poster.name).unlink(missing_ok=True)
             try:
-                extract_jpeg(out / video.name, seek, poster, width=960)
+                extract_jpeg(video, seek, poster, width=960)
             except (ClipError, OSError):
-                if seek == 0:
+                if seek == 0 or state.interrupted:
                     raise
-                extract_jpeg(out / video.name, 0, poster, width=960)
-            poster.replace(out / poster.name)
+                extract_jpeg(video, 0, poster, width=960)
+            poster_ready = True
         except (ClipError, OSError) as exc:
-            evidence["warnings"].append("poster_failed")
-            publish_sidecar()
+            warnings.append("poster_failed")
+            write_sidecar()
             print(f"clip: poster_failed: {exc}", file=sys.stderr)
-    for warning in camera_warnings:
-        if warning != "camera_call_timeout":  # Already printed before the settle delay.
-            print(f"clip: {warning}", file=sys.stderr)
-    if short:
-        print(f"clip: short: decoded {metrics['decodedFrames']} frames; expected {spec['durationS'] * FPS:g}",
-              file=sys.stderr)
-    if lag:
-        print(f"clip: camera_lag: issued {camera_stats['issued']} of {camera_stats['scheduled']} scheduled calls",
-              file=sys.stderr)
-    print(out / sidecar.name)
-    return 3 if short or lag else 1 if warnings else 0
+
+        # Finish the short publish step once begun, rather than report an
+        # interrupted run after any final name has already been replaced.
+        state.publishing = True
+        if state.interrupted:
+            publish_failure()
+            return 130
+        publish_clip(video, poster if poster_ready else None, sidecar,
+                     final_video, final_poster, final_sidecar)
+    except Exception as exc:
+        warnings.append(str(exc) or type(exc).__name__)
+        publish_failure()
+        raise
+    finally:
+        for partial in (video, poster, sidecar):
+            partial.unlink(missing_ok=True)
+    print(final_sidecar)
+    return exit_code
 
 
 def sample_frames(video, count, out):

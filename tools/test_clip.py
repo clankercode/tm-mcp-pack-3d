@@ -1,3 +1,4 @@
+import fcntl
 import importlib
 import json
 import signal
@@ -9,8 +10,10 @@ import pytest
 
 
 @pytest.fixture
-def clip():
-    return importlib.import_module("clip")
+def clip(monkeypatch, tmp_path_factory):
+    module = importlib.import_module("clip")
+    monkeypatch.setattr(module, "LOCK_DIR", tmp_path_factory.mktemp("clip-locks"))
+    return module
 
 
 def recipe(**overrides):
@@ -168,6 +171,53 @@ def test_dry_run_does_not_need_game_or_create_output(clip, tmp_path, monkeypatch
     assert clip.main(["record", "smoke-menu", "--dry-run", "--out", str(out)]) == 0
     assert json.loads(capsys.readouterr().out)["id"] == "smoke-menu"
     assert not out.exists()
+    assert not list(clip.LOCK_DIR.iterdir())
+
+
+def test_busy_instance_rejects_record_without_touching_first_run(clip, tmp_path, monkeypatch, capsys):
+    partials = {tmp_path / f"smoke-menu.partial-first.{ext}": ext.encode()
+                for ext in ("mp4", "jpg", "json")}
+    for path, data in partials.items():
+        path.write_bytes(data)
+    monkeypatch.setattr(clip, "verify_identity", lambda *_: pytest.fail("ran preflight while locked"))
+    with (clip.LOCK_DIR / "d3clip-instance-5.lock").open("wb") as first:
+        first.write(b"first owner")
+        first.flush()
+        fcntl.flock(first, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert clip.main(["record", "smoke-menu", "--out", str(tmp_path)]) == 4
+    assert "another clip.py record is running for instance 5" in capsys.readouterr().err
+    assert {path: path.read_bytes() for path in tmp_path.iterdir()} == partials
+    assert (clip.LOCK_DIR / "d3clip-instance-5.lock").read_bytes() == b"first owner"
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_record_holds_instance_lock_until_cleanup(clip, tmp_path, monkeypatch, fail):
+    fake_record_outputs(clip, monkeypatch)
+    lock_path = clip.LOCK_DIR / "d3clip-instance-5.lock"
+
+    def identity(*_):
+        with lock_path.open("rb") as contender, pytest.raises(BlockingIOError):
+            fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if fail:
+            raise clip.ClipError("preflight failed")
+        return {"checked": True}
+
+    monkeypatch.setattr(clip, "verify_identity", identity)
+    original_replace = clip.os.replace
+
+    def replace(source, dest):
+        with lock_path.open("rb") as contender, pytest.raises(BlockingIOError):
+            fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        original_replace(source, dest)
+
+    monkeypatch.setattr(clip.os, "replace", replace)
+    if fail:
+        with pytest.raises(clip.ClipError, match="preflight failed"):
+            clip.record(recipe(), 30500, 5, tmp_path)
+    else:
+        assert clip.record(recipe(), 30500, 5, tmp_path) == 0
+    with lock_path.open("rb") as contender:
+        fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 @pytest.mark.parametrize("during", ["setup", "teardown"])
@@ -406,15 +456,19 @@ def fake_record_outputs(clip, monkeypatch, *, count=240, duration=4, camera_stat
 def test_record_rerun_publishes_only_completed_outputs(clip, monkeypatch, tmp_path, capsys, rerun_exit):
     fake_record_outputs(clip, monkeypatch)
     generation = b"first"
+    staged = []
     final_paths = [tmp_path / f"test-clip.{ext}" for ext in ("mp4", "jpg", "json")]
 
     def capture(spec, wid, path, *args):
-        assert path == tmp_path / "test-clip.partial.mp4"
+        assert path.parent == tmp_path
+        assert path.match("test-clip.partial-*.mp4")
+        assert path not in staged
+        staged.append(path)
         path.write_bytes(generation + b" mp4")
 
     def jpeg(video, seconds, dest, **kwargs):
         assert video.read_bytes() == generation + b" mp4"
-        assert dest == tmp_path / "test-clip.partial.jpg"
+        assert dest == video.with_suffix(".jpg")
         dest.write_bytes(generation + b" jpeg")
         if generation == b"second" and rerun_exit == 130:
             signal.raise_signal(signal.SIGINT)
@@ -434,7 +488,7 @@ def test_record_rerun_publishes_only_completed_outputs(clip, monkeypatch, tmp_pa
         spec["teardown"] = [call("Close")]
     assert clip.record(spec, 30500, 5, tmp_path, identity_check=False) == rerun_exit
     failed = tmp_path / "test-clip.failed.json"
-    assert not list(tmp_path.glob("*.partial.*"))
+    assert not list(tmp_path.glob("*.partial*"))
     if rerun_exit in (1, 130):
         assert [path.read_bytes() for path in final_paths] == first
         evidence = json.loads(failed.read_text())
@@ -489,7 +543,7 @@ def test_poster_failure_leaves_evidence_and_preserves_exit_status(
     sidecar = tmp_path / "test-clip.json"
 
     def jpeg(video, seconds, dest, **kwargs):
-        assert (tmp_path / "test-clip.partial.json").is_file()
+        assert video.with_suffix(".json").is_file()
         assert not sidecar.exists()
         seeks.append(seconds)
         raise clip.ClipError("no frame")
@@ -589,6 +643,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import clip
 
+clip.LOCK_DIR = Path(sys.argv[3])
 real_event = threading.Event
 locks = []
 teardown = []
@@ -630,7 +685,7 @@ assert teardown == ["Close", "Restore"]
 assert encoder.returncode == -signal.SIGTERM
 assert signal.getsignal(signal.SIGINT) == original_handler
 """
-    result = subprocess.run([sys.executable, "-B", "-c", script, str(clip.ROOT / "tools"), str(tmp_path)],
-                            capture_output=True, text=True, timeout=4)
+    result = subprocess.run([sys.executable, "-B", "-c", script, str(clip.ROOT / "tools"),
+                             str(tmp_path), str(clip.LOCK_DIR)], capture_output=True, text=True, timeout=4)
     assert result.returncode == 0, result.stderr
     assert result.stderr.count("clip: interrupted") == 1

@@ -609,3 +609,9 @@ Files changed: `src/Camera3D.as`, `src/Frame.as`, `src/Camera3D_Test.as`, `src/F
 - Camera counters and warnings survive encoder errors, including `camera_call_timeout` and its teardown-race note, with or without SIGINT.
 - `pytest tools/test_clip.py -q`: 46 passed. Full `pytest -q`: 55 passed. No AngelScript edited.
 - Live `smoke-menu`, instance 5 / port 30500, X window `190840835`: **1920×1080, 60 fps (60/1), 180 decoded frames, 92 unique frames**, 3.000 s, no warnings, camera counters `0/0/0/0`. Exit 0; final MP4, JPEG, and JSON verified under `/tmp/d3clips`, with no `.partial.*` files. No game stopped or restarted.
+
+## 2026-11-20 — Task 16a fix round 5
+
+- `record` holds a non-blocking exclusive `flock` on `/tmp/d3clip-instance-<N>.lock` from before preflight through output cleanup. A competing recording exits 4 without touching outputs; dry runs do not lock. Staged outputs use a unique `.partial-<run-id>.*` name per run.
+- `pytest tools/test_clip.py -q`: 49 passed. Full `pytest -q`: 58 passed. Tests cover contention without output changes, release after successful and failed runs, and distinct staging names.
+- Live `smoke-menu`, instance 5 / port 30500, X window `190840835`: **1920×1080, 60 fps (60/1), 180 decoded frames, 119 unique frames**, 3.000 s, no warnings, camera counters `0/0/0/0`. Exit 0; final MP4, JPEG, and JSON verified under `/tmp/d3clips`, with no partial files. No game stopped or restarted.

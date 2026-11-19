@@ -9,6 +9,7 @@ SetEditorCamera); the last update reaches toDeg before capture ends.
 import argparse
 from bisect import bisect_left, bisect_right
 from datetime import datetime, timezone
+import fcntl
 from fractions import Fraction
 import json
 import math
@@ -23,6 +24,7 @@ import tempfile
 import threading
 import time
 from types import SimpleNamespace
+from uuid import uuid4
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +36,7 @@ DISPLAY = ":0"
 FPS = 60
 DEFAULT_PORT = 30500
 DEFAULT_INSTANCE = 5
+LOCK_DIR = Path("/tmp")
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
 
 
@@ -370,6 +373,21 @@ def extract_jpeg(video, seconds, out, *, width=None):
 
 
 def record(spec, port, instance, out, *, identity_check=True, camera_timeout=5, settle_s=2):
+    lock_path = LOCK_DIR / f"d3clip-instance-{instance}.lock"
+    fd = os.open(lock_path, os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"clip: another clip.py record is running for instance {instance}", file=sys.stderr)
+            return 4
+        return record_locked(spec, port, instance, out, identity_check, camera_timeout, settle_s)
+    finally:
+        # Keep the inode at this path so future contenders use the same lock.
+        os.close(fd)
+
+
+def record_locked(spec, port, instance, out, identity_check, camera_timeout, settle_s):
     scheduled = len(camera_schedule(spec))
     state = SimpleNamespace(interrupted=False, publishing=False, camera_warnings=[],
                             camera_stats=dict(scheduled=scheduled, issued=0, ok=0, skipped=scheduled))
@@ -444,7 +462,8 @@ def record_clip(spec, port, instance, out, identity_check, camera_timeout, settl
 
     out.mkdir(parents=True, exist_ok=True)
     clip_id = spec["id"]
-    video, poster, sidecar = (out / f"{clip_id}.partial.{ext}" for ext in ("mp4", "jpg", "json"))
+    staging = f"{clip_id}.partial-{uuid4().hex}"
+    video, poster, sidecar = (out / f"{staging}.{ext}" for ext in ("mp4", "jpg", "json"))
     final_video, final_poster, final_sidecar = (out / f"{clip_id}.{ext}" for ext in ("mp4", "jpg", "json"))
     camera_stats = state.camera_stats
     evidence = {"clipId": clip_id, "startTime": None, "requestedDurationS": spec["durationS"],

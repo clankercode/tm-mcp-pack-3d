@@ -72,13 +72,14 @@ else
     [[ "$hash" == "$hash8"* ]] || { printf 'DLL hash does not match its name: %s\n' "$dll" >&2; exit 1; }
     [[ ! -L "$dest/bin" ]] || { printf 'Refusing to stage DLLs into a symlink.\n' >&2; exit 1; }
     mkdir -p "$dest/bin"
-    # Never overwrite or prune a DLL in dev staging; another running game may have it pinned.
+    # Never overwrite a content-addressed DLL; another running game may have it pinned.
     cp --update=none "$root/native/dist/$dll" "$dest/bin/$dll"
     [[ $(sha256sum < "$dest/bin/$dll") == "$hash" ]] || {
         printf 'Staged DLL differs from the artifact: %s\n' "$dll" >&2; exit 1;
     }
     printf '%s\n' "$dll" > "$dest/bin/current.txt.tmp"
     mv -f "$dest/bin/current.txt.tmp" "$dest/bin/current.txt"
+    python3 -B "$root/tools/prune-dlls.py" "$dest/bin" "$dll"
 fi
 
 diff -qr --exclude=bin --exclude=info.toml "$root/src/" "$dest/"

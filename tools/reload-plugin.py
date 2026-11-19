@@ -10,15 +10,24 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 CALL = ROOT.parent / "tm-control-mcp/tools/call.py"
-HOST, PORT = "127.0.0.1", 30006
+HOST = "127.0.0.1"
+PROC_ROOT = Path("/proc")
 SLUG = "tm-mcp-pack-3d"
+DEFAULT_OPENPLANET_DIR = Path("/home/xertrov/.steam/debian-installation/steamapps/compatdata/2225070/pfx/drive_c/users/steamuser/OpenplanetNext")
+
+
+def bridge_port():
+    port = int(os.environ.get("TM_MCP_PORT") or "30006")
+    if not 1 <= port <= 65535:
+        raise ValueError("TM_MCP_PORT must be between 1 and 65535")
+    return port
 
 
 def tool(name, args, *, missing_ok=False):
     env = dict(os.environ, TM_OPENPLANET_LOG=str(log))
     run = subprocess.run(
         [sys.executable, "-B", str(CALL), "--skip-process-check", "--host", HOST,
-         "--port", str(PORT), name, json.dumps(args)],
+         "--port", str(bridge_port()), name, json.dumps(args)],
         text=True, stdout=subprocess.PIPE, env=env,
     )
     try:
@@ -49,21 +58,57 @@ def wine_path(path, prefix):
     return drive.joinpath(*win.parts[1:])
 
 
+def listener(port, proc_root):
+    """Resolve the local TCP listener to its Wine prefix and Linux process identity."""
+    sockets = set()
+    for table in ("tcp", "tcp6"):
+        try:
+            rows = (proc_root / "net" / table).read_text().splitlines()[1:]
+        except FileNotFoundError:
+            continue
+        for row in rows:
+            fields = row.split()
+            if len(fields) > 9 and fields[3] == "0A" and fields[1].endswith(f":{port:04X}"):
+                sockets.add(f"socket:[{fields[9]}]")
+    if not sockets:
+        raise RuntimeError(f"No local listener found on port {port}")
+    owners = []
+    for process in proc_root.iterdir():
+        if not process.name.isdecimal():
+            continue
+        try:
+            for fd in (process / "fd").iterdir():
+                try:
+                    if os.readlink(fd) in sockets:
+                        owners.append(process)
+                        break
+                except FileNotFoundError:
+                    continue
+        except (FileNotFoundError, PermissionError):
+            continue
+    if len(owners) != 1:
+        raise RuntimeError(f"Cannot identify a unique Wine listener on {HOST}:{port}")
+    process = owners[0]
+    # /proc/<pid>/stat field 22. The comm field can contain spaces and ')'.
+    start_time = (process / "stat").read_text().rsplit(")", 1)[1].split()[19]
+    boot_id = (proc_root / "sys/kernel/random/boot_id").read_text().strip()
+    for entry in (process / "environ").read_bytes().split(b"\0"):
+        if entry.startswith(b"WINEPREFIX="):
+            return Path(os.fsdecode(entry.split(b"=", 1)[1])), [boot_id, process.name, start_time]
+    raise RuntimeError(f"No Wine prefix for the listener on {HOST}:{port}")
+
+
 def verify_destination(dest):
     bridge = tool("GetPlugin", {"id": "tm-control-mcp", "includeSourcePath": True})
     # Bridge user-folder loads resolve under IO::FromDataFolder("Plugins/").
     # Resolve its own user-folder source using the prefix of the actual listener.
     if bridge["source"] != "UserFolder":
         raise RuntimeError("Cannot establish the running game's user Plugins directory")
-    sys.path.insert(0, str(CALL.parent))
-    from call import _listener_wine_prefix
-    prefix = _listener_wine_prefix(PORT)
-    if not prefix:
-        raise RuntimeError(f"Cannot identify the Wine prefix listening on {HOST}:{PORT}")
-    path = wine_path(bridge["sourcePath"], Path(prefix))
+    prefix, identity = listener(bridge_port(), PROC_ROOT)
+    path = wine_path(bridge["sourcePath"], prefix)
     if (path.parent / SLUG).resolve() != dest.resolve():
         raise RuntimeError(f"Staged destination {dest} does not match the running game's {path.parent / SLUG}")
-    return Path(prefix)
+    return prefix, identity
 
 
 def dependent_order(plugins):
@@ -139,9 +184,9 @@ def load_and_verify(plugin_id, **args):
 def reload(dest):
     # First load legitimately returns not_found; transport/protocol errors do not.
     current = control("status", SLUG)
-    prefix = verify_destination(dest)
-    identity, _ = log_mark()
-    key = {"dest": str(dest.resolve()), "log": list(identity), "prefix": str(prefix.resolve())}
+    prefix, identity = verify_destination(dest)
+    # A log rotation invalidates a load's evidence, not the pending recovery.
+    key = {"dest": str(dest.resolve()), "listener": identity, "prefix": str(prefix.resolve())}
     snapshot = ROOT / ".superpowers/draw3d-reload.json"
     if snapshot.exists():
         saved = json.loads(snapshot.read_text())
@@ -179,7 +224,8 @@ def reload(dest):
 
 
 if __name__ == "__main__":
-    dest = Path(sys.argv[1])
+    op_dir = Path(os.environ.get("OPENPLANET_DIR") or DEFAULT_OPENPLANET_DIR)
+    dest = Path(sys.argv[1]) if len(sys.argv) > 1 else op_dir / "Plugins" / SLUG
     log = dest.parent.parent / "Openplanet.log"
     try:
         reload(dest)

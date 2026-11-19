@@ -56,8 +56,12 @@ namespace Tests {
         Reg("Catmull_SpanSubdivisionCap", Catmull_SpanSubdivisionCap);
         Reg("Degenerate_AllSamePoint", Degenerate_AllSamePoint);
         Reg("Limit_16384", Limit_16384);
+        Reg("Limit_16384_ExactBoundary", Limit_16384_ExactBoundary);
+        Reg("BuildPath_InputLimit2048", BuildPath_InputLimit2048);
         Reg("Clamp_And_Wrap", Clamp_And_Wrap);
+        Reg("Sample_TinyNegativeClosed", Sample_TinyNegativeClosed);
         Reg("SpacedS_GridAndSeam", SpacedS_GridAndSeam);
+        Reg("SpacedS_FloatNoisySeam", SpacedS_FloatNoisySeam);
         Reg("SpacedS_4096", SpacedS_4096);
     }
 

@@ -11,6 +11,7 @@ namespace Draw3D {
     const double kMinPathSpan = 0.001;
     const float kPathChordError = 0.02f;
     const uint kMaxPathSubdivisions = 64;
+    const uint kMaxPathInputPoints = 2048;
     const uint kMaxFlattenedPathPoints = 16384;
 
     double PathEdgeLength(const vec3 &in a, const vec3 &in b) {
@@ -96,14 +97,14 @@ namespace Draw3D {
 
     PathGeom@ BuildPath(const array<vec3> &in input, bool closed, bool catmull, string &out errCode) {
         errCode = "";
-        // Input count and finite world-coordinate bounds are validated by the caller.
+        // Finite world-coordinate bounds are validated by the caller.
+        if (input.Length > kMaxPathInputPoints) {
+            errCode = "limit_points";
+            return null;
+        }
         auto points = PathDropShortSpans(input, closed);
         if (points.Length < 2) {
             errCode = "degenerate_geometry";
-            return null;
-        }
-        if (points.Length > kMaxFlattenedPathPoints) {
-            errCode = "limit_points";
             return null;
         }
 
@@ -192,17 +193,29 @@ namespace Draw3D {
         }
     }
 
-    array<double> SpacedS(PathGeom@ g, double spacingM) {
+    // errCode is "bad_value" for a non-positive or non-finite spacing, and
+    // "limit_samples" when the grid needs more than maxSamples samples.
+    array<double> SpacedS(PathGeom@ g, double spacingM, uint maxSamples, string &out errCode) {
+        errCode = "";
         array<double> distances;
-        if (g is null || !(g.length > 0.0) || !(spacingM > 0.0) || spacingM - spacingM != 0.0)
+        if (!(spacingM > 0.0) || spacingM - spacingM != 0.0) {
+            errCode = "bad_value";
             return distances;
-        const uint maxSamples = 4096;
+        }
+        if (g is null || !(g.length > 0.0)) return distances;
         for (uint i = 0; i <= maxSamples; i++) {
             double s = double(i) * spacingM;
-            if (s > g.length || (g.closed && s == g.length)) break;
+            // Within kMinPathSpan of the length is the same point as the end:
+            // the seam s = 0 on a closed path, the endpoint on an open one.
+            bool atEnd = g.length - s < kMinPathSpan;
+            if (atEnd && (g.closed || s - g.length >= kMinPathSpan)) break;
             // Signal an over-budget request rather than returning a partial grid.
-            if (i == maxSamples) return {};
-            distances.InsertLast(s);
+            if (i == maxSamples) {
+                errCode = "limit_samples";
+                return {};
+            }
+            distances.InsertLast(atEnd ? g.length : s);
+            if (atEnd) break;
         }
         return distances;
     }

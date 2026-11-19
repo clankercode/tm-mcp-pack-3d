@@ -218,3 +218,31 @@ Ran 9 tests in 3.323s
 
 OK
 ```
+
+## 2026-11-19 — Task 3 fix round 1
+
+- Finding 1 (important): `SpacedS` treated a closed seam as a repeat only when `s == g.length` exactly. Float32 corners give lengths like 160.0000029 m, so the 5 m grid gave 33 samples, the last one 2.9 µm from s=0. It now uses the sampler's 1 mm "same point" rule (`kMinPathSpan`). A closed path stops when `g.length - s < kMinPathSpan`. On an open path, an `s` within 1 mm of the end is the endpoint: it is recorded as exactly `g.length`, and the grid stops there.
+- Finding 2: `SpacedS(PathGeom@ g, double spacingM, uint maxSamples, string &out errCode)`. `errCode` is `""`, `bad_value` (spacing ≤ 0 or not finite) or `limit_samples` (more than `maxSamples`). Only `src/Paths_Test.as` calls it; no Task 4 file does.
+- Finding 3: `Catmull_SpanSubdivisionCap` now requires each span to reach exactly 64 pieces (1 + 64 + 64 points). `Catmull_ChordError2cm` also checks that every flattened interior point is within 0.02 m of the 4096-sample reference polyline. New tests: `Limit_16384_ExactBoundary` (a closed loop of 256 × 20 km spans flattens to exactly 16384 points and is accepted; the open path with 256 spans gives 16385 and `limit_points`) and `Sample_TinyNegativeClosed` (`s = -1e-300` gives `pts[0]`).
+- Finding 4: `BuildPath` returns `limit_points` for more than 2048 input points (`kMaxPathInputPoints`, spec 04 § Limits), counted before dedup. The 2048 limit makes the old post-dedup 16384 input check unreachable, so it was removed. New test `BuildPath_InputLimit2048`: 2048 points are accepted; 2049 distinct points, or 2049 identical points, give `limit_points`.
+- New test `SpacedS_FloatNoisySeam` uses the exact square from the finding. Closed: 32 samples, the last at 155. Open (the square plus its first corner again): 33 samples, the last exactly `length`. A float-short 39.999999 m edge: 9 samples, the last exactly `length`.
+
+RED: the new tests and signature, with the old exact-equality seam guard still in place (instance 5, `Openplanet.log` bytes `[790081, 798754)`):
+
+```text
+5979:[   ScriptRuntime] [ WARN] [19:05:26.328] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / SpacedS_FloatNoisySeam: Expected 32 samples and none at the closed seam, got 33
+5981:[   ScriptRuntime] [  LOG] [19:05:26.337] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 40 passed, 1 failed
+```
+
+GREEN: after the seam fix (`[801643, 810671)`). No Draw3D compiler errors or warnings in the build section; no LSP/game discrepancy.
+
+```text
+6028:[    ScriptEngine] [ TRAC] [19:06:27.532] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+6072:[   ScriptRuntime] [  LOG] [19:06:29.143] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 41 passed, 0 failed
+```
+
+Staged DEV LSP summary:
+
+```text
+0 errors/warnings (8 info hidden: 5 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```

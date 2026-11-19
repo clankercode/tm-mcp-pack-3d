@@ -162,7 +162,12 @@ device supports both formats at 4×, otherwise 1× (and Status says so).
 | anything else | no composite | Status reports `bad_format:<fmt>`; the renderer switches to `vector`. |
 
 - Lighting for shaded shapes (spheres, tubes, tube caps): one fixed direction relative to the camera (from
-  the upper left), with wrap lighting `0.55 + 0.45·max(0, n·l)`. It is not tied to the game's sun, so marks
+  the upper left), with wrap lighting `0.55 + 0.45·max(0, n·l)`. The exact direction is
+  `l = normalize(−right + up − forward)` in the camera basis. The DLL and the AS tessellator use this one
+  formula.
+- Tessellation conventions shared by the DLL and the AS producer:
+  - **Winding:** a triangle `(a, b, c)` is front-facing when `(b−a)×(c−a)` points out of the shape.
+  - **Unlit:** a `SolidVertex` whose normal is all zero is unlit; boxes and flat faces use it. It is not tied to the game's sun, so marks
   look the same in day and night maps.
 - **Alpha never changes shading.** A shaded shape whose effective alpha (colour alpha × `opacity` ×
   emphasis × fade) is 1 goes to the solid pipeline, which lights it in the shader. Below 1 it goes to the

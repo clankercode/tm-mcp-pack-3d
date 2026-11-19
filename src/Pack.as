@@ -26,7 +26,11 @@ namespace Draw3D {
         }
 
         void Unregister(const string &in pluginId) {
-            TmMcp::UnregisterToolPack(pluginId);
+            try {
+                TmMcp::UnregisterToolPack(pluginId);
+            } catch {
+                warn("Draw3D: UnregisterToolPack failed: " + getExceptionInfo()); // unload continues regardless
+            }
         }
 
         bool BridgeEnabled() {
@@ -163,8 +167,13 @@ namespace Draw3D {
     void ReconcilePack(uint64 nowMs) {
         if (!g_packStarted || nowMs - g_lastReconcileMs < 1000) return;
         g_lastReconcileMs = nowMs;
-        RefreshStatusCache();
-        g_pack.Reconcile(g_packBridge, SelfId());
+        try {
+            RefreshStatusCache();
+            g_pack.Reconcile(g_packBridge, SelfId());
+        } catch {
+            g_pack.lastError = "exception";
+            warn("Draw3D: pack reconciliation failed: " + getExceptionInfo()); // retried in a second
+        }
     }
 
     void StopPack() {

@@ -69,14 +69,15 @@ namespace Draw3D {
         return float((lo + hi) / 2);
     }
 
-    // Active time a = max(0, sceneTime − delaySec). Reduced motion floors it to multiples of D / 4.
+    // Active time a = max(0, sceneTime − delaySec). Reduced motion floors it to multiples of D / 4;
+    // the 1e-6 keeps a step that rounding leaves just short (seek t:1 at delaySec + D) on that step.
     double EvaluatedActive(double sceneTime, float delaySec, double D, bool reduced) {
         double a = sceneTime - double(delaySec);
         if (!(a > 0)) return 0;
         if (!reduced) return a;
         if (!(D > 0)) return 0;
         double step = D / 4;
-        return FloorD(a / step) * step;
+        return FloorD(a / step + 1e-6) * step;
     }
 
     // The follow evaluator (spec 04 § Playback, normative): the position fraction f, so the sphere is
@@ -91,10 +92,14 @@ namespace Draw3D {
         bool inOut = f.ease == "inOut";
         double p0 = inOut ? double(EaseInOutInv(f.startT)) : double(f.startT);
         // once arrives at active time (1 − E⁻¹(startT)) × D and holds the end pose, also when reduced.
-        if (f.loop == "once" && p0 + raw / D >= 1) return 1;
+        if (f.loop == "once" && p0 + raw / D >= 1 - 1e-6) return 1;
         double a = reduced ? EvaluatedActive(sceneTime, f.delaySec, D, true) : raw;
         if (a == 0) return f.startT; // the first reduced-motion step
         double p = p0 + a / D;
+        // A phase within 1e-6 of a whole traversal is exactly on it, so seek t:1 is deterministic.
+        double whole = FloorD(p + 0.5);
+        bool onWhole = p - whole <= 1e-6 && whole - p <= 1e-6;
+        if (onWhole) p = whole;
         double q;
         if (f.loop == "once") {
             q = p < 1 ? p : 1;
@@ -103,7 +108,8 @@ namespace Draw3D {
             reverse = r > 1;
             q = reverse ? 2 - r : r;
         } else {
-            q = p - FloorD(p);
+            // A loop that has just completed a lap shows the end, as once does at its arrival.
+            q = onWhole && p >= 1 ? 1 : p - FloorD(p);
         }
         return inOut ? EaseInOut(float(q)) : float(q);
     }

@@ -149,12 +149,105 @@ namespace Tests {
         }
         AssertNear(Draw3D::EaseInOut(0.25f), 0.15625f, 1e-7f, "E(0.25)");
         AssertNear(Draw3D::EaseInOutInv(0.5f), 0.5f, 1e-6f, "E^-1(0.5)");
+        AssertNear(Draw3D::EaseInOutInv(0.15625f), 0.25f, 1e-6f, "E^-1(0.15625)");
+        // Closed form: E^-1(y) = 0.5 - sin(asin(1 - 2y) / 3), so E^-1(0.25) = 0.5 - sin(pi/18).
+        AssertNear(Draw3D::EaseInOutInv(0.25f), 0.3263518f, 1e-6f, "E^-1(0.25)");
         // startT is a position: an inOut follow starts exactly there and moves on from it.
         auto o = ClkBall("once", "inOut", 0.25f, 0);
         AssertNear(ClkFrac(o, 0), 0.25f, 0, "inOut at startT");
         float f = ClkFrac(o, 0.01);
         if (!(f > 0.25f && f < 0.26f)) throw("Expected inOut to continue from startT, got " + f);
-        AssertNear(ClkFrac(o, 4 * (1 - Draw3D::EaseInOutInv(0.25f))), 1, 1e-6f, "inOut once arrival");
+        // Arrival at (1 - E^-1(0.25)) x 4 = 2.6945927 s.
+        AssertNear(ClkFrac(o, 2.6945927), 1, 1e-6f, "inOut once arrival");
+    }
+
+    [Test]
+    void Follow_InOut_LoopAndPingpongPerTraversal(Tests::Context@ ctx) {
+        // startT 0.84375 = E(0.75), so the phase starts at 0.75 and wraps after 1 s (D = 4).
+        auto o = ClkBall("loop", "inOut", 0.84375f, 0);
+        AssertNear(ClkFrac(o, 0.5), Draw3D::EaseInOut(0.875f), 1e-5f, "loop inOut before the wrap");
+        AssertNear(ClkFrac(o, 2), 0.15625f, 1e-5f, "loop inOut across the wrap: E(0.25)");
+        AssertNear(ClkFrac(o, 4), 0.84375f, 1e-5f, "loop inOut one lap on: back at startT");
+        AssertNear(ClkFrac(o, 6), 0.15625f, 1e-5f, "loop inOut eases again each lap");
+        @o = ClkBall("pingpong", "inOut", 0.84375f, 0);
+        bool reverse;
+        AssertNear(Draw3D::FollowFraction(o, 2, 4, false, reverse), 0.84375f, 1e-5f, "pingpong inOut return: E(0.75)");
+        if (!reverse) throw("Expected the pingpong return leg to reverse");
+        AssertNear(Draw3D::FollowFraction(o, 4, 4, false, reverse), 0.15625f, 1e-5f, "pingpong inOut late return: E(0.25)");
+        if (!reverse) throw("Expected the late return leg to reverse");
+        AssertNear(Draw3D::FollowFraction(o, 6, 4, false, reverse), 0.15625f, 1e-5f, "pingpong inOut next outbound: E(0.25)");
+        if (reverse) throw("Expected the next outbound leg not to reverse");
+    }
+
+    [Test]
+    void Follow_Loop_LargeTime(Tests::Context@ ctx) {
+        auto o = ClkBall("loop", "linear", 0, 0);
+        AssertNear(ClkFrac(o, 1000001), 0.25f, 1e-6f, "loop at t = 1e6 + 1");
+        @o = ClkBall("pingpong", "linear", 0, 0);
+        bool reverse;
+        AssertNear(Draw3D::FollowFraction(o, 1000005, 4, false, reverse), 0.75f, 1e-6f, "pingpong at t = 1e6 + 5");
+        if (!reverse) throw("Expected pingpong at t = 1e6 + 5 to be on the return leg");
+    }
+
+    [Test]
+    void Reduced_SeekEnd_SpeedFollowWithDelay(Tests::Context@ ctx) {
+        // 10 m at 12.5 m/s: D = 0.8. delaySec 1.3 is the float 1.2999999523, so the horizon is
+        // 2.0999999523 and the active time at t:1 is 0.7999999999999998, just under D.
+        auto store = Draw3D::SceneStore();
+        OkOut(store.Create("mcp", SceneReq("tour", "'motion':'reduced','objects':[" + kRoute + ","
+            "{'id':'ball','kind':'sphere','follow':{'path':'route','speedMps':12.5,'delaySec':1.3,'loop':'once','ease':'inOut'}},"
+            "{'id':'ping','kind':'sphere','follow':{'path':'route','speedMps':12.5,'delaySec':1.3,'loop':'pingpong','ease':'inOut'}}]")), "create");
+        OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'seek','t':1")), "seek t 1");
+        auto s = store.scenes[uint(store.IndexOf("mcp", "tour"))];
+        if (s.motion != "reduced") throw("Expected a reduced-motion scene");
+        array<string> ids = {"ball", "ping"};
+        for (uint i = 0; i < ids.Length; i++) {
+            auto o = cast<Draw3D::SphereObj>(s.Find(ids[i]));
+            double D = Draw3D::FollowDuration(s, o);
+            bool reverse;
+            AssertNear(Draw3D::FollowFraction(o, s.clock.timeSec, D, true, reverse), 1, 0, ids[i] + " reduced at t:1");
+            if (reverse) throw("Expected " + ids[i] + " at its far end to be outbound");
+            AssertNear(Draw3D::FollowFraction(o, s.clock.timeSec, D, false, reverse), 1, 1e-6f, ids[i] + " normal at t:1");
+        }
+        // The documented arrival delaySec + (1 - E^-1(startT)) x D for startT 0.7 (float 0.69999999), D 4.
+        AssertNear(ClkFrac(ClkBall("once", "linear", 0.7f, 0), 1.2, true), 1, 0, "reduced once at the documented arrival");
+    }
+
+    [Test]
+    void Loop_SeekEnd_ShowsEnd(Tests::Context@ ctx) {
+        // 10 m at 11 m/s after delaySec 0.7: the phase at t:1 is 1.0000000000000002, past the wrap.
+        auto store = Draw3D::SceneStore();
+        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + ","
+            "{'id':'ball','kind':'sphere','follow':{'path':'route','speedMps':11,'delaySec':0.7}}]")), "create");
+        OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'seek','t':1")), "seek t 1");
+        auto s = store.scenes[uint(store.IndexOf("mcp", "tour"))];
+        auto o = cast<Draw3D::SphereObj>(s.Find("ball"));
+        bool reverse;
+        AssertNear(Draw3D::FollowFraction(o, s.clock.timeSec, Draw3D::FollowDuration(s, o), false, reverse), 1, 0, "loop at t:1 just past the wrap");
+        // The reduced-motion repro's times, where the phase lands just short of the wrap.
+        auto b = ClkBall("loop", "linear", 0, 1.3f);
+        AssertNear(Draw3D::FollowFraction(b, double(1.3f) + 0.8, 0.8, false, reverse), 1, 0, "loop at delay + D near the wrap");
+        // An exact lap shows the end, as once does at its arrival; the next instant wraps.
+        @b = ClkBall("loop", "linear", 0, 0);
+        AssertNear(ClkFrac(b, 4), 1, 0, "loop after exactly one lap");
+        AssertNear(ClkFrac(b, 8), 1, 0, "loop after exactly two laps");
+        AssertNear(ClkFrac(b, 4.4), 0.1f, 1e-6f, "loop after the wrap");
+        AssertNear(ClkFrac(b, 4, true), 1, 0, "reduced loop after exactly one lap");
+    }
+
+    [Test]
+    void Pulse_PastFirstPeriod(Tests::Context@ ctx) {
+        auto ring = Draw3D::RingObj(); // period 1.2, scale [0.5, 1.5]
+        ring.pulse = true;
+        float alpha;
+        AssertNear(Draw3D::PulseScale(ring, 1.5, false, alpha), 0.75f, 1e-5f, "second period scale");
+        AssertNear(alpha, 0.75f, 1e-5f, "second period alpha");
+        AssertNear(Draw3D::PulseScale(ring, 12.9, false, alpha), 1.25f, 1e-5f, "eleventh period scale");
+        AssertNear(alpha, 0.25f, 1e-5f, "eleventh period alpha");
+        ring.pulsePeriodSec = 2;
+        ring.pulseScale = vec2(1, 2);
+        AssertNear(Draw3D::PulseScale(ring, 1000001, false, alpha), 1.5f, 1e-5f, "custom pulse at t = 1e6 + 1");
+        AssertNear(alpha, 0.5f, 1e-5f, "custom pulse alpha at t = 1e6 + 1");
     }
 
     [Test]

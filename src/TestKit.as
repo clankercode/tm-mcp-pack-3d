@@ -103,6 +103,11 @@ namespace Tests {
         Reg("Reduced_RevealAllOrNothing", Reduced_RevealAllOrNothing);
         Reg("Secondary_StopsDashNotFollow", Secondary_StopsDashNotFollow);
         Reg("Horizon_IsMaxDelayPlusD", Horizon_IsMaxDelayPlusD);
+        Reg("Follow_InOut_LoopAndPingpongPerTraversal", Follow_InOut_LoopAndPingpongPerTraversal);
+        Reg("Follow_Loop_LargeTime", Follow_Loop_LargeTime);
+        Reg("Reduced_SeekEnd_SpeedFollowWithDelay", Reduced_SeekEnd_SpeedFollowWithDelay);
+        Reg("Loop_SeekEnd_ShowsEnd", Loop_SeekEnd_ShowsEnd);
+        Reg("Pulse_PastFirstPeriod", Pulse_PastFirstPeriod);
         Reg("Create_WarnsOnLikelyMistakes", Create_WarnsOnLikelyMistakes);
         Reg("Patch_DottedPathsKindAndNull", Patch_DottedPathsKindAndNull);
         Reg("Limits_ExactBoundaries", Limits_ExactBoundaries);

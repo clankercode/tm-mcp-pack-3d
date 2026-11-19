@@ -432,3 +432,43 @@ Staged DEV LSP summary. The source check before the edits, on the RED stub and a
 ```
 
 No compile discrepancy between the game and the LSP.
+
+## 2026-11-19 — Task 5 fix round 1
+
+- Files changed:
+  - `src/Clock.as`: the reduced step floor and the `once` arrival test now allow 1e-6, using the reviewer's two lines verbatim. The follow phase snaps to the nearest whole traversal when within 1e-6, and a `loop` exactly on a completed lap (`p ≥ 1`) shows the end, as `once` does at its arrival.
+  - `src/Clock_Test.as`:
+    - 5 new tests: `Reduced_SeekEnd_SpeedFollowWithDelay`, `Loop_SeekEnd_ShowsEnd`, `Follow_InOut_LoopAndPingpongPerTraversal`, `Follow_Loop_LargeTime`, `Pulse_PastFirstPeriod`.
+    - `Follow_InOut_InverseRoundTrip` now checks the known values `E⁻¹(0.15625) ≈ 0.25` and `E⁻¹(0.25) = 0.5 − sin(π/18) ≈ 0.3263518`. It uses the literal arrival time 2.6945927 s instead of computing it with the function under test.
+  - `src/TestKit.as`: 5 `Reg` lines.
+  - `src/Scenes.as`: deleted the dead `MaxD`.
+  - This file.
+- Same lease: instance 5, `TM_MCP_PORT=30500`, Openplanet `1.29.14` (`6fd4200f`), Draw3D `0.1.0` (unchanged). Base `97dc4ab`, which includes the Task 6 commit `c68faaf`. No loaded dependents.
+- Repro numbers (item 1):
+  - 10 m path, `speedMps 12.5` gives `D = 0.8`. `delaySec 1.3` is the float 1.2999999523. At `seek t:1` the active time is 0.7999999999999998 and `a/step` is 3.999999999999999.
+  - Before the fix, the reduced `once` and `pingpong` inOut followers showed `E(0.75) = 0.84375`. `startT 0.7` at its documented arrival (1.2 s, D 4) showed 0.95.
+- Item 4 repro: `speedMps 11`, `delaySec 0.7` puts the phase at `t:1` at 1.0000000000000002, so a `loop` showed 2.2e-16 (the start). Exact laps (`t = 4, 8` at D 4) also showed the start; they now show the end, and `t = 4.4` gives 0.1.
+
+RED: the 5 new tests against the unchanged Task 5 evaluators. The 3 coverage-only tests pass, and the 2 repro tests fail:
+
+```text
+10690:[   ScriptRuntime] [  LOG] [21:55:13.580] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 102 registered
+10774:[   ScriptRuntime] [ WARN] [21:55:15.199] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Reduced_SeekEnd_SpeedFollowWithDelay: ball reduced at t:1: expected 1, got 0.84375
+10775:[   ScriptRuntime] [ WARN] [21:55:15.200] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Loop_SeekEnd_ShowsEnd: loop at t:1 just past the wrap: expected 1, got 2.22045e-16
+10793:[   ScriptRuntime] [  LOG] [21:55:15.923] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 100 passed, 2 failed
+```
+
+GREEN: two fresh reloads, each 102/102, with no Draw3D warnings or errors in the load sections. Staged DEV tree digest (sorted `sha256sum` listing excluding `bin/`, then SHA-256): `70ed0dc0eb71f5d7cc1df61e1f01108baecf5aa40a71cffc80962eed4cf0aff3`.
+
+```text
+10852:[    ScriptEngine] [ TRAC] [21:56:08.782] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+10957:[   ScriptRuntime] [  LOG] [21:56:11.126] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 102 passed, 0 failed
+11003:[    ScriptEngine] [ TRAC] [21:56:17.237] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+11108:[   ScriptRuntime] [  LOG] [21:56:19.667] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 102 passed, 0 failed
+```
+
+Staged DEV LSP summary (the source check before and after the edits also reported 0 errors/warnings; the `MaxD` unused-function info is gone):
+
+```text
+0 errors/warnings (5 info hidden: 3 unused field, 2 unused enum value — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```

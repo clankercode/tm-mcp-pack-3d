@@ -2,8 +2,6 @@ namespace Draw3D {
     // Process-wide draw-order counter (spec 04 § Scenes), shared by every store.
     uint64 g_sceneSeq = 0;
 
-    double MaxD(double a, double b) { return a > b ? a : b; }
-
     class Scene {
         string name;
         string owner;

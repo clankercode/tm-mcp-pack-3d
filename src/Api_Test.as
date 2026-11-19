@@ -11,9 +11,10 @@ namespace Tests {
         return c;
     }
 
-    // Projects the bounds of a created demo scene through the camera and returns the largest |ndc| on each
-    // axis (1 = viewport edge) and the smallest depth.
-    vec3 DemoExtent(Draw3D::SceneStore@ store, const string &in scene, Draw3D::CamSnap@ cam) {
+    // Projects every evaluated extent of a created demo scene (box corners, path points, sphere bounding
+    // cubes, ring circles; callout anchors as points) and returns the largest |ndc| on each axis (1 = viewport edge) and
+    // the smallest depth.
+    vec3 DemoExtent(Draw3D::SceneStore@ store, const string &in scene, Draw3D::CamSnap@ cam, Draw3D::DemoFrame@ frame) {
         int i = store.IndexOf("mcp", scene);
         if (i < 0) throw("No scene " + scene);
         auto snap = Draw3D::EvaluateScene(store.scenes[i], cam, 0, null);
@@ -23,10 +24,29 @@ namespace Tests {
             if (!e.resolved) throw("'" + e.o.id + "' did not resolve");
             array<vec3> pts;
             auto path = cast<Draw3D::PathObj>(e.o);
+            auto box = cast<Draw3D::BoxObj>(e.o);
+            auto ring = cast<Draw3D::RingObj>(e.o);
             if (path !is null) {
                 for (uint j = 0; j < path.geom.pts.Length; j++) pts.InsertLast(path.geom.pts[j]);
+            } else if (box !is null) {
+                mat4 rot = Draw3D::BoxRotation(box);
+                for (int c = 0; c < 8; c++) {
+                    vec4 q = rot * vec4(((c & 1) != 0 ? 0.5f : -0.5f) * box.size.x, ((c & 2) != 0 ? 0.5f : -0.5f) * box.size.y,
+                        ((c & 4) != 0 ? 0.5f : -0.5f) * box.size.z, 0);
+                    pts.InsertLast(box.center + vec3(q.x, q.y, q.z));
+                }
+            } else if (ring !is null) {
+                // The ring's circle at its largest pulse scale, sampled (the demo rings lie flat: normal +y).
+                float r = ring.radiusM * (ring.pulse ? Math::Max(1.0f, ring.pulseScale.y) : 1.0f);
+                for (int a = 0; a < 48; a++) {
+                    float t = 2 * Math::PI * a / 48;
+                    pts.InsertLast(e.center + vec3(r * Math::Cos(t), 0, r * Math::Sin(t)));
+                }
             } else {
-                pts.InsertLast(e.center);
+                // A sphere is fitted through its bounding cube in template axes (turned by the demo yaw).
+                for (int c = 0; c < 8; c++)
+                    pts.InsertLast(e.center + frame.Dir(vec3((c & 1) != 0 ? e.radius : -e.radius,
+                        (c & 2) != 0 ? e.radius : -e.radius, (c & 4) != 0 ? e.radius : -e.radius)));
             }
             for (uint j = 0; j < pts.Length; j++) {
                 vec3 rel = pts[j] - cam.pos;
@@ -147,15 +167,26 @@ namespace Tests {
                 if (string(res["scene"]) != "demo-" + name) throw(name + ": scene name " + string(res["scene"]));
                 float scale = float(res["scale"]);
                 if (!(scale > 0)) throw(name + ": scale must be positive");
-                // The bounds centre is on the view ray at distanceM.
+                // The template's bounds centre lands on the view ray at distanceM.
                 vec3 c, h;
-                if (!Draw3D::DemoBounds(res["input"]["objects"], c, h)) throw(name + ": no bounds");
+                if (!Draw3D::DemoBounds(Json::Parse(Draw3D::DemoTemplate(name)), c, h)) throw(name + ": no template bounds");
+                auto f = Draw3D::PlaceDemo(cam, 60, h);
+                vec3 placed = Draw3D::DemoPoint(f, c, c);
                 vec3 expected = cam.pos + cam.dir * 60;
-                if ((c - expected).Length() > 0.05f) throw(name + " yaw " + yaws[y] + ": centre " + c.ToString() + ", expected " + expected.ToString());
-                // It fits 70% of both axes, and the tighter axis is (nearly) at 70%.
-                vec3 ext = DemoExtent(store, "demo-" + name, cam);
-                if (ext.x > 0.701f || ext.y > 0.701f) throw(name + " yaw " + yaws[y] + ": extent " + ext.ToString() + " exceeds 70%");
-                if (Math::Max(ext.x, ext.y) < 0.6f) throw(name + " yaw " + yaws[y] + ": extent " + ext.ToString() + " does not fill to 70%");
+                if ((placed - expected).Length() > 1e-3f) throw(name + " yaw " + yaws[y] + ": centre " + placed.ToString() + ", expected " + expected.ToString());
+                AssertNear(f.scale, scale, 1e-6f, name + ": the reported scale");
+                // Every evaluated extent fits 70% of both axes.
+                vec3 ext = DemoExtent(store, "demo-" + name, cam, f);
+                if (ext.x > 0.7f + 1e-3f || ext.y > 0.7f + 1e-3f) throw(name + " yaw " + yaws[y] + ": extent " + ext.ToString() + " exceeds 70%");
+                // The fitted bounds are the template's evaluated box: its corners reach 70% on the tighter axis.
+                float fill = 0;
+                for (int k = 0; k < 8; k++) {
+                    vec3 corner = Draw3D::DemoPoint(f, c + vec3((k & 1) != 0 ? h.x : -h.x, (k & 2) != 0 ? h.y : -h.y, (k & 4) != 0 ? h.z : -h.z), c);
+                    vec3 rel = corner - cam.pos;
+                    float z = Math::Dot(rel, cam.dir);
+                    fill = Math::Max(fill, Math::Max(Math::Abs(Math::Dot(rel, cam.right)) / (z * cam.tanX), Math::Abs(Math::Dot(rel, cam.up)) / (z * cam.tanY)));
+                }
+                AssertNear(fill, 0.7f, 2e-3f, name + " yaw " + yaws[y] + ": bounds fill on the tighter axis");
                 if (!(ext.z > cam.nearZ)) throw(name + ": a point is before the near plane");
                 if (int(res["revision"]) != 1 || !store.scenes[0].demo) throw(name + ": expected a fresh demo-marked scene");
                 if (store.scenes[0].ttlSec != 120) throw(name + ": TTL " + store.scenes[0].ttlSec);
@@ -174,9 +205,24 @@ namespace Tests {
             vec3 r = Draw3D::RotateYaw(vec3(1, 0, 0), Math::ToRad(yaws[i]));
             if ((vec3(x.x, x.y, x.z) - r).Length() > 1e-4f) throw("yaw " + yaws[i] + ": box " + vec3(x.x, x.y, x.z).ToString() + " vs " + r.ToString());
         }
-        // A level camera looking along +z has yaw 0, and along +x yaw 90°.
-        AssertNear(Draw3D::CameraYaw(DemoCam(0)), 0, 1e-4f, "yaw along +z");
-        AssertNear(Draw3D::CameraYaw(DemoCam(90)), Math::ToRad(90), 1e-3f, "yaw along +x");
+        // CameraYaw turns template +z onto the camera's horizontal forward, whatever the camera's axes are.
+        array<float> camYaws = {0, 90, -135};
+        for (uint i = 0; i < camYaws.Length; i++) {
+            auto cam = DemoCam(camYaws[i], -30);
+            vec3 fwd = Draw3D::RotateYaw(vec3(0, 0, 1), Draw3D::CameraYaw(cam));
+            vec3 flat = vec3(cam.dir.x, 0, cam.dir.z).Normalized();
+            if ((fwd - flat).Length() > 1e-4f) throw("camera yaw " + camYaws[i] + ": +z maps to " + fwd.ToString() + ", forward is " + flat.ToString());
+            // Template +x is screen right, so a demo is never seen mirrored.
+            auto frame = Draw3D::PlaceDemo(cam, 60, vec3(1, 1, 1));
+            vec3 right = frame.Dir(vec3(1, 0, 0));
+            if (!(Math::Dot(right, cam.right) > 0.99f)) throw("camera yaw " + camYaws[i] + ": template +x maps to " + right.ToString()
+                + ", screen right is " + cam.right.ToString());
+        }
+        // Straight down, the screen's up stands in for forward.
+        auto down = DemoCam(0, 90);
+        if (!(Math::Abs(down.dir.y) > 0.999f)) down = DemoCam(0, -90);
+        float yawDown = Draw3D::CameraYaw(down);
+        if (Math::IsNaN(yawDown)) throw("straight-down yaw is NaN");
     }
 
     [Test]
@@ -273,10 +319,11 @@ namespace Tests {
     void Inspect_StatesAndCallouts(Tests::Context@ ctx) {
         auto cam = DemoCam();
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("s", "'objects':[{'id':'front','kind':'sphere','center':[100,50,40]},"
-            "{'id':'back','kind':'sphere','center':[100,50,-80]},"
+        string front = Jv(cam.pos + cam.dir * 60), back = Jv(cam.pos - cam.dir * 60);
+        OkOut(store.Create("mcp", SceneReq("s", "'objects':[{'id':'front','kind':'sphere','center':" + front + "},"
+            "{'id':'back','kind':'sphere','center':" + back + "},"
             "{'id':'note','kind':'callout','anchor':{'object':'front'},'text':'hi','maxDistanceM':10},"
-            "{'id':'off','kind':'ring','center':[100,50,40],'visible':false}]")), "create");
+            "{'id':'off','kind':'ring','center':" + front + ",'visible':false}]")), "create");
         auto res = Draw3D::InspectWith(store.scenes[0], null, null, cam, null, 0);
         auto objs = res["objects"];
         if (string(objs[0]["state"]) != "onscreen" || !objs[0].HasKey("screenBox")) throw("front: " + Json::Write(objs[0]));

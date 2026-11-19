@@ -71,8 +71,12 @@ namespace Draw3D {
     class DemoFrame {
         vec3 origin;     // the template's bounds centre in the world
         float yaw;       // radians about +y; template +z maps to (sin yaw, 0, cos yaw)
+        float flipX = 1; // -1 when the world's handedness puts screen right at template -x
         float scale;
         bool ok;
+
+        // Template axes (x right, y up, z away) to world directions.
+        vec3 Dir(const vec3 &in local) { return RotateYaw(vec3(local.x * flipX, local.y, local.z), yaw); }
     }
 
     // Template +z is "away from the camera" (spec 05: turned to face the camera's yaw).
@@ -87,14 +91,20 @@ namespace Draw3D {
         return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
     }
 
+    // +1 when RotateYaw(+x) is the camera's screen right, -1 when it is screen left, so templates are never
+    // drawn mirrored whatever the world's handedness.
+    float CameraFlipX(CamSnap@ cam, float yaw) {
+        return Math::Dot(RotateYaw(vec3(1, 0, 0), yaw), cam.right) < 0 ? -1.0f : 1.0f;
+    }
+
     // The largest uniform scale at which every corner of the half-extent box h (in template axes, rotated
     // by yaw and centred at distance d along the view ray) projects inside kDemoFill of both viewport axes
     // and lies between the near and far planes. Each corner gives a linear bound on the scale.
-    float DemoFitScale(CamSnap@ cam, float d, const vec3 &in h, float yaw) {
+    float DemoFitScale(CamSnap@ cam, float d, const vec3 &in h, float yaw, float flipX = 1) {
         float best = 1e30f;
         float fx = kDemoFill * cam.tanX, fy = kDemoFill * cam.tanY;
         for (int i = 0; i < 8; i++) {
-            vec3 q = RotateYaw(vec3((i & 1) != 0 ? h.x : -h.x, (i & 2) != 0 ? h.y : -h.y, (i & 4) != 0 ? h.z : -h.z), yaw);
+            vec3 q = RotateYaw(vec3(((i & 1) != 0 ? h.x : -h.x) * flipX, (i & 2) != 0 ? h.y : -h.y, (i & 4) != 0 ? h.z : -h.z), yaw);
             float a = Math::Abs(Math::Dot(q, cam.right)), b = Math::Abs(Math::Dot(q, cam.up)), z = Math::Dot(q, cam.dir);
             // |a s| <= fx (d + z s)  →  s (a - fx z) <= fx d
             float ka = a - fx * z, kb = b - fy * z;
@@ -146,6 +156,7 @@ namespace Draw3D {
                 if (fp !is null && fp.geom !is null) {
                     for (uint k = 0; k < fp.geom.pts.Length; k++) {
                         vec3 p = fp.geom.pts[k];
+                        if (!any) { lo = p; hi = p; any = true; }
                         lo = vec3(Math::Min(lo.x, p.x - e.radius), Math::Min(lo.y, p.y - e.radius), Math::Min(lo.z, p.z - e.radius));
                         hi = vec3(Math::Max(hi.x, p.x + e.radius), Math::Max(hi.y, p.y + e.radius), Math::Max(hi.z, p.z + e.radius));
                     }
@@ -170,14 +181,15 @@ namespace Draw3D {
         f.ok = cam !is null && cam.ok;
         if (!f.ok) return f;
         f.yaw = CameraYaw(cam);
+        f.flipX = CameraFlipX(cam, f.yaw);
         f.origin = cam.pos + cam.dir * d;
-        f.scale = DemoFitScale(cam, d, half, f.yaw);
+        f.scale = DemoFitScale(cam, d, half, f.yaw, f.flipX);
         f.ok = f.scale > 0 && f.scale < 1e29f;
         return f;
     }
 
     vec3 DemoPoint(DemoFrame@ f, const vec3 &in local, const vec3 &in center) {
-        return f.origin + RotateYaw((local - center) * f.scale, f.yaw);
+        return f.origin + f.Dir((local - center) * f.scale);
     }
 
     vec3 ReadV3(Json::Value@ a) {
@@ -231,7 +243,8 @@ namespace Draw3D {
             } else {
                 o["center"] = DemoV3(DemoPoint(f, ReadV3(o["center"]), center));
                 o["size"] = DemoV3(ReadV3(o["size"]) * f.scale);
-                o["yawDeg"] = Math::Round((o.HasKey("yawDeg") ? float(o["yawDeg"]) : 0) + yawDeg, 3);
+                // A mirrored frame mirrors the box's own yaw; the box itself is symmetric, so this is exact.
+                o["yawDeg"] = Math::Round((o.HasKey("yawDeg") ? float(o["yawDeg"]) * f.flipX : 0) + yawDeg, 3);
             }
         }
         if (kind == "path") {
@@ -240,11 +253,11 @@ namespace Draw3D {
             o["points"] = pts;
         }
         if ((kind == "sphere" || kind == "ring") && o.HasKey("center")) o["center"] = DemoV3(DemoPoint(f, ReadV3(o["center"]), center));
-        if (kind == "ring" && o.HasKey("normal")) o["normal"] = DemoV3(RotateYaw(ReadV3(o["normal"]), f.yaw));
+        if (kind == "ring" && o.HasKey("normal")) o["normal"] = DemoV3(f.Dir(ReadV3(o["normal"])));
         if (o.HasKey("anchor")) {
             auto a = o["anchor"];
             if (a.HasKey("point")) a["point"] = DemoV3(DemoPoint(f, ReadV3(a["point"]), center));
-            if (a.HasKey("offset")) a["offset"] = DemoV3(RotateYaw(ReadV3(a["offset"]), f.yaw) * f.scale);
+            if (a.HasKey("offset")) a["offset"] = DemoV3(f.Dir(ReadV3(a["offset"])) * f.scale);
         }
         auto metrics = DemoMetrics(kind);
         for (uint m = 0; m < metrics.Length; m++) {

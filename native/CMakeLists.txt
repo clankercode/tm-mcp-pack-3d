@@ -1,0 +1,50 @@
+cmake_minimum_required(VERSION 3.16)
+project(draw3d LANGUAGES CXX)
+
+if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "Draw3D is a Windows x64 DLL; use just native-build with mingw-w64.")
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+function(draw3d_target target)
+    target_include_directories(${target} PRIVATE include)
+    target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_compile_options(${target} PRIVATE -O2 -fno-exceptions -fno-rtti -fno-threadsafe-statics
+                           -Wall -Wextra -Wformat=2 -Werror=format -Wno-cast-function-type)
+endfunction()
+
+add_library(draw3d SHARED src/core.cpp src/registry.cpp src/bind.cpp src/compiler.cpp src/state_save.cpp)
+draw3d_target(draw3d)
+target_include_directories(draw3d PRIVATE src)
+target_compile_definitions(draw3d PRIVATE DRAW3D_EXPORTS)
+# All D3D11 calls are virtual, and the shader compiler is loaded lazily.
+target_link_options(draw3d PRIVATE -nostdlib++ -static-libgcc -static-libstdc++ -s
+                    -Wl,--exclude-libs,ALL)
+set_target_properties(draw3d PROPERTIES PREFIX "" WINDOWS_EXPORT_ALL_SYMBOLS OFF)
+
+# Only the standalone test hosts load these fixtures, never the renderer.
+foreach(runtime IN ITEMS d3d11 dxgi)
+    add_library(fake_${runtime} SHARED test/fake_runtime.cpp)
+    draw3d_target(fake_${runtime})
+    target_link_libraries(fake_${runtime} PRIVATE dxguid uuid)
+    target_link_options(fake_${runtime} PRIVATE -static)
+    set_target_properties(fake_${runtime} PROPERTIES PREFIX "" OUTPUT_NAME "${runtime}"
+                          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/fake")
+endforeach()
+target_compile_definitions(fake_dxgi PRIVATE D3_FAKE_DXGI)
+
+function(draw3d_test name)
+    add_executable(draw3d_${name} ${ARGN})
+    draw3d_target(draw3d_${name})
+    target_include_directories(draw3d_${name} PRIVATE test)
+    target_link_options(draw3d_${name} PRIVATE -static)
+endfunction()
+
+draw3d_test(unit test/unit/bind_checks.cpp)
+draw3d_test(lifecheck test/lifecheck.cpp)
+draw3d_test(loadcheck test/loadcheck.cpp)
+draw3d_test(real_device test/real_device.cpp)
+target_link_libraries(draw3d_real_device PRIVATE d3d11 user32)

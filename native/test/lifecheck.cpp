@@ -1,0 +1,226 @@
+#include "fake_fixture.h"
+#include <cwchar>
+
+using namespace test;
+namespace {
+Api a, b;
+const Fixture *fixture;
+
+void idle(const Api &api) {
+    const auto i = api.binding();
+    CHECK(i.state == D3_IDLE && !i.device && !i.ctx && !i.swapchain && !i.token);
+    const auto s = api.stats();
+    CHECK(s.pinned == 1 && s.state == D3_IDLE);
+    CHECK(!s.msaa && !s.overlayW && !s.overlayH && !s.backbufferFormat);
+}
+void bind_detach_zero_refs() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK && token);
+    const auto i = a.binding();
+    CHECK(i.state == D3_BOUND && i.token == token);
+    CHECK(i.device == reinterpret_cast<uint64_t>(&f.device.iface));
+    CHECK(i.ctx == reinterpret_cast<uint64_t>(&f.ctx.iface));
+    CHECK(i.swapchain == reinterpret_cast<uint64_t>(&f.swap.iface));
+    const auto s = a.stats();
+    CHECK(s.size == 92 && s.abiVersion == 0x00010000 && s.binds == 1 && s.pinned == 1);
+    CHECK(s.msaa == 4 && s.overlayW == 320 && s.overlayH == 200 && s.backbufferFormat == DXGI_FORMAT_B8G8R8A8_UNORM);
+    CHECK(f.device.count.refs == 2 && f.ctx.count.refs == 2 && f.swap.count.refs == 2);
+    CHECK(f.back.count.refs == 1 && f.back.count.adds == f.back.count.releases);
+    CHECK(f.colour.desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT);
+    CHECK(f.colour.desc.Width == 320 && f.colour.desc.Height == 200 && f.colour.desc.SampleDesc.Count == 4);
+    CHECK(f.colour.desc.BindFlags & D3D11_BIND_RENDER_TARGET);
+    CHECK(f.depth.desc.Format == DXGI_FORMAT_D24_UNORM_S8_UINT);
+    CHECK(f.depth.desc.Width == 320 && f.depth.desc.Height == 200 && f.depth.desc.SampleDesc.Count == 4);
+    CHECK(f.depth.desc.BindFlags == D3D11_BIND_DEPTH_STENCIL);
+    CHECK(f.rtv.count.refs == 2 && f.dsv.count.refs == 2);
+    CHECK(a.Detach(token) == D3_OK && a.Detach(token) == D3_OK);
+    CHECK(f.balanced());
+    idle(a);
+}
+void releaseall_from_unbound_image_releases_bound() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(b.binding().state == D3_FRESH);
+    CHECK(bind(a, f, token) == D3_OK);
+    // Drop the loader reference before calling into the registered old image.
+    HMODULE m = a.module;
+    CHECK(FreeLibrary(m));
+    CHECK(b.ReleaseAll() == D3_OK);
+    CHECK(b.binding().state == D3_FRESH);
+    CHECK(f.balanced());
+    CHECK(GetModuleHandleA("current.dll") == m);
+    a.module = LoadLibraryA("dist/current.dll");
+    CHECK(a.module == m);
+    idle(a);
+}
+void second_image_bind_releases_first() {
+    auto old = fixture->make(), next = fixture->make();
+    uint64_t first = 0, second = 0;
+    CHECK(bind(a, old, first) == D3_OK);
+    CHECK(bind(b, next, second) == D3_OK && first != second);
+    CHECK(old.balanced());
+    idle(a);
+    CHECK(b.binding().token == second);
+    D3Image entries[2]{};
+    CHECK(b.Images(entries, sizeof(entries)) == sizeof(entries));
+    CHECK(entries[0].moduleBase == reinterpret_cast<uint64_t>(a.module));
+    CHECK(entries[0].abiVersion == 0x00010000 && entries[0].state == D3_IDLE && entries[0].bindCount == 3);
+    CHECK(entries[1].moduleBase == reinterpret_cast<uint64_t>(b.module));
+    CHECK(entries[1].state == D3_BOUND && entries[1].bindCount == 1 && entries[1].releaseFn);
+    CHECK(b.Detach(second) == D3_OK && next.balanced());
+}
+void failed_bind_holds_nothing() {
+    auto held = fixture->make(), f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, held, token) == D3_OK);
+    f.colourResult = E_NOTIMPL;
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_RESOURCE);
+    CHECK(std::strstr(a.LastError(), "CreateTexture2D") != nullptr);
+    CHECK(held.balanced() && f.balanced());
+    idle(a);
+    f.colourResult = S_OK;
+    f.depthViewResult = E_FAIL;
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_RESOURCE);
+    CHECK(f.balanced());
+    f.depthViewResult = S_OK;
+    f.rejectContextQI = true;
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_BIND);
+    CHECK(f.balanced());
+    f.rejectContextQI = false;
+    f.immediateMismatch = true;
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_BIND);
+    CHECK(f.balanced());
+    f.immediateMismatch = false;
+    f.swapDeviceMismatch = true;
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_BIND);
+    CHECK(f.balanced());
+    idle(a);
+}
+void device_lost_releases() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    f.removed = DXGI_ERROR_DEVICE_REMOVED;
+    CHECK(a.DrawNow(token) == D3_ERR_DEVICE_LOST);
+    CHECK(std::strstr(a.LastError(), "device_lost") != nullptr);
+    CHECK(f.balanced() && a.stats().deviceLost == 1);
+    idle(a);
+}
+DWORD WINAPI other_thread(void *) {
+    D3Stats out{};
+    D3BindingInfo binding{};
+    D3Image image{};
+    uint64_t token = 0;
+    // Check every return convention, without racing test counters on the main thread.
+    return !(a.AbiVersion() == D3_ERR_STATE && a.LastError() == nullptr &&
+             a.ReleaseAll() == D3_ERR_STATE && a.Bind(nullptr, nullptr, nullptr, 0, &token) == D3_ERR_STATE &&
+             a.BindingInfo(&binding, sizeof(binding)) == D3_ERR_STATE && a.Detach(0) == D3_ERR_STATE &&
+             a.SubmitFrame(nullptr, 0, 0) == D3_ERR_STATE && a.DrawNow(0) == D3_ERR_STATE &&
+             a.SetOptions(D3_MSAA, 1) == D3_ERR_STATE && a.Stats(&out, sizeof(out)) == D3_ERR_STATE &&
+             a.Images(&image, sizeof(image)) == D3_ERR_STATE);
+}
+void wrong_thread_returns_state() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    HANDLE t = CreateThread(nullptr, 0, other_thread, nullptr, 0, nullptr);
+    CHECK(t);
+    DWORD exit = 1;
+    if (t) {
+        CHECK(WaitForSingleObject(t, INFINITE) == WAIT_OBJECT_0);
+        CHECK(GetExitCodeThread(t, &exit) && exit == 0);
+        CloseHandle(t);
+    }
+    CHECK(a.stats().wrongThreadCalls == 11);
+    CHECK(a.binding().token == token);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+}
+void unknown_registry_version_returns_registry() {
+    auto f = fixture->make();
+    wchar_t name[64];
+    std::swprintf(name, 64, L"Local\\Draw3D-Images-%lu", GetCurrentProcessId());
+    auto map = OpenFileMappingW(FILE_MAP_WRITE, FALSE, name);
+    auto *version = map ? static_cast<volatile LONG *>(MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, sizeof(LONG))) : nullptr;
+    CHECK(version);
+    if (version) {
+        CHECK(InterlockedExchange(version, 2) == 1);
+        uint64_t token = 0;
+        CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_REGISTRY);
+        CHECK(b.ReleaseAll() == D3_ERR_REGISTRY);
+        D3Image image{};
+        CHECK(a.Images(&image, sizeof(image)) == D3_ERR_REGISTRY);
+        CHECK(f.calls == 0 && f.balanced());
+        InterlockedExchange(version, 1);
+        UnmapViewOfFile(const_cast<const LONG *>(version));
+    }
+    if (map) CloseHandle(map);
+}
+void stale_token_args() {
+    auto f = fixture->make();
+    uint64_t first = 0, next = 0;
+    CHECK(bind(a, f, first) == D3_OK);
+    CHECK(bind(a, f, next) == D3_OK && next != first);
+    CHECK(a.Detach(first) == D3_ERR_ARGS);
+    CHECK(a.DrawNow(first) == D3_ERR_ARGS);
+    CHECK(a.SubmitFrame(nullptr, 0, first) == D3_ERR_ARGS);
+    CHECK(a.SubmitFrame(nullptr, 0, next) == D3_ERR_STATE);
+    CHECK(std::strcmp(a.LastError(), "not implemented in this build") == 0);
+    CHECK(a.DrawNow(next) == D3_ERR_STATE);
+    CHECK(std::strcmp(a.LastError(), "not implemented in this build") == 0);
+    CHECK(a.binding().token == next);
+    CHECK(a.Detach(next) == D3_OK && f.balanced());
+    CHECK(a.Detach(first) == D3_ERR_ARGS);
+    CHECK(a.DrawNow(next) == D3_ERR_STATE);
+    CHECK(a.SubmitFrame(nullptr, 0, next) == D3_ERR_STATE);
+}
+void options_and_output_bounds() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(a.SetOptions(D3_MSAA, 2.f) == D3_ERR_ARGS);
+    CHECK(a.SetOptions(D3_STATS_ENABLED, 2.f) == D3_ERR_ARGS);
+    CHECK(a.SetOptions(0xffffffff, 0.f) == D3_ERR_ARGS);
+    CHECK(a.SetOptions(D3_STATS_ENABLED, 0.f) == D3_OK);
+    CHECK(a.SetOptions(D3_MSAA, 1.f) == D3_OK);
+    CHECK(bind(a, f, token) == D3_OK && a.stats().msaa == 1);
+    CHECK(a.SetOptions(D3_MSAA, 4.f) == D3_OK && a.stats().msaa == 1);
+    f.msaaDepth = false;
+    CHECK(bind(a, f, token) == D3_OK && a.stats().msaa == 1);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    uint64_t sentinel = ~uint64_t{0};
+    CHECK(a.Stats(&sentinel, sizeof(sentinel)) == D3_ERR_ARGS && sentinel == ~uint64_t{0});
+    CHECK(a.BindingInfo(nullptr, sizeof(D3BindingInfo)) == D3_ERR_ARGS);
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 1, &token) == D3_ERR_ARGS);
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, nullptr) == D3_ERR_ARGS);
+    D3Image one{};
+    CHECK(a.Images(&one, sizeof(one)) == sizeof(one));
+    CHECK(one.moduleBase == reinterpret_cast<uint64_t>(a.module));
+}
+}  // namespace
+
+int main(int argc, char **argv) {
+    REQUIRE(argc == 4);
+    REQUIRE(a.open(argv[1]));
+    REQUIRE(a.AbiVersion() == 0x00010000);
+    REQUIRE(a.Detach(0) == D3_OK);
+    REQUIRE(a.binding().state == D3_FRESH);
+    D3Image entry{};
+    REQUIRE(a.Images(&entry, sizeof(entry)) == 0);
+    char other[MAX_PATH];
+    std::snprintf(other, sizeof(other), "build\\generation-%lu.dll", GetCurrentProcessId());
+    REQUIRE(CopyFileA(argv[1], other, FALSE));
+    REQUIRE(b.open(other) && a.module != b.module);
+    const Fixture runtimes(argv[2], argv[3]);
+    fixture = &runtimes;
+    run("bind_detach_zero_refs", bind_detach_zero_refs);
+    run("releaseall_from_unbound_image_releases_bound", releaseall_from_unbound_image_releases_bound);
+    run("second_image_bind_releases_first", second_image_bind_releases_first);
+    run("failed_bind_holds_nothing", failed_bind_holds_nothing);
+    run("device_lost_releases", device_lost_releases);
+    run("wrong_thread_returns_state", wrong_thread_returns_state);
+    run("unknown_registry_version_returns_registry", unknown_registry_version_returns_registry);
+    run("stale_token_args", stale_token_args);
+    run("options_and_output_bounds", options_and_output_bounds);
+    CHECK(a.ReleaseAll() == D3_OK);
+    return report();
+}

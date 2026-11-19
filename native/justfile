@@ -1,0 +1,34 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+root := justfile_directory()
+build := root / "build"
+dist := root / "dist"
+
+native-build:
+    mkdir -p "{{build}}/tmp"
+    TMPDIR="{{build}}/tmp" cmake -S "{{root}}" -B "{{build}}" -G Ninja \
+        -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64 \
+        -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++
+    TMPDIR="{{build}}/tmp" cmake --build "{{build}}" -j 2
+    mkdir -p "{{dist}}"
+    hash=$(sha256sum "{{build}}/draw3d.dll"); name="draw3d_0100_${hash:0:8}.dll"; \
+        cp "{{build}}/draw3d.dll" "{{dist}}/$name"; \
+        cp "{{build}}/draw3d.dll" "{{dist}}/current.dll"; \
+        printf '%s\n' "$name" > "{{dist}}/current.txt"; printf 'Built %s\n' "$name"
+    bash tools/check-pe.sh "{{dist}}/current.dll" exports.oracle
+
+native-unit: native-build
+    DRAW3D_WINE_OVERRIDES='d3d11,dxgi=n' bash tools/wine-test.sh build/draw3d_unit.exe dist/current.dll build/fake/d3d11.dll build/fake/dxgi.dll
+
+native-lifecheck: native-build
+    DRAW3D_WINE_OVERRIDES='d3d11,dxgi=n' bash tools/wine-test.sh build/draw3d_lifecheck.exe dist/current.dll build/fake/d3d11.dll build/fake/dxgi.dll
+    bash tools/wine-test.sh build/draw3d_real_device.exe dist/current.dll
+
+native-loadcheck: native-build
+    bash tools/check-pe.sh "{{dist}}/current.dll" exports.oracle
+    bash tools/wine-test.sh build/draw3d_loadcheck.exe dist/current.dll exports.oracle
+
+native-oracle: native-build
+    bash tools/check-pe.sh "{{dist}}/current.dll" exports.oracle
+
+native-all: native-build native-unit native-lifecheck native-loadcheck native-oracle

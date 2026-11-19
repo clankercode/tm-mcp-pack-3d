@@ -1,0 +1,153 @@
+#include "internal.h"
+#include <cstring>
+
+namespace draw3d {
+namespace {
+constexpr unsigned imageCapacity = 64;
+Registry *view;
+HANDLE mapping;
+bool initializeMapping;
+
+LONG read_interlocked(volatile LONG *word) { return InterlockedCompareExchange(word, 0, 0); }
+
+// The lock protects small POD copies only; never hold it across COM or an
+// image callback. Spin in short batches, then give the owner a chance to run.
+class TableLock {
+    volatile LONG &word_;
+public:
+    explicit TableLock(volatile LONG &word) : word_(word) {
+        while (InterlockedCompareExchange(&word_, 1, 0)) {
+            for (unsigned i = 0; i < 64 && read_interlocked(&word_); ++i) YieldProcessor();
+            SwitchToThread();
+        }
+    }
+    ~TableLock() { InterlockedExchange(&word_, 0); }
+    TableLock(const TableLock &) = delete;
+    TableLock &operator=(const TableLock &) = delete;
+};
+
+void mapping_name(wchar_t (&name)[64]) {
+    constexpr wchar_t prefix[] = L"Local\\Draw3D-Images-";
+    std::memcpy(name, prefix, sizeof(prefix));
+    DWORD pid = GetCurrentProcessId();
+    wchar_t reversed[10];
+    unsigned count = 0, index = (sizeof(prefix) / sizeof(*prefix)) - 1;
+    do {
+        reversed[count++] = static_cast<wchar_t>(L'0' + pid % 10);
+    } while (pid /= 10);
+    while (count) name[index++] = reversed[--count];
+    name[index] = 0;
+}
+bool pin_self(HMODULE &pin) {
+    return pin || GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                                    reinterpret_cast<LPCWSTR>(&pin_self), &pin);
+}
+}  // namespace
+
+// Fixed version-1 mapping layout; entries are packed at the front and never
+// removed, even after detach. An idle entry belongs to a pinned image.
+struct Registry {
+    volatile LONG version;
+    volatile LONG lock;
+    volatile LONG operation;
+    uint32_t count;
+    uint64_t lastToken;
+    D3Image entries[imageCapacity];
+};
+static_assert(offsetof(Registry, entries) == 24);
+
+Registry *registry_open() {
+    if (!view) {
+        if (!mapping) {
+            wchar_t name[64];
+            mapping_name(name);
+            // Intentionally keep the handle open until process exit, even
+            // when this image never binds and unloads.
+            mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
+                                         0, sizeof(Registry), name);
+            if (!mapping) return nullptr;
+            initializeMapping = GetLastError() != ERROR_ALREADY_EXISTS;
+        }
+        view = static_cast<Registry *>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, sizeof(Registry)));
+        if (!view) return nullptr;
+        // Pagefile mappings are initially zero. Publish version last; zero
+        // means a creator hasn't published yet, not a compatible header.
+        if (initializeMapping) InterlockedExchange(&view->version, D3_REGISTRY_VERSION);
+    }
+    LONG version = read_interlocked(&view->version);
+    for (unsigned i = 0; !version && i < 64; ++i) {
+        SwitchToThread();
+        version = read_interlocked(&view->version);
+    }
+    return version == D3_REGISTRY_VERSION ? view : nullptr;
+}
+
+void registry_unmap() {
+    if (view) UnmapViewOfFile(view);
+}
+
+RegistryOperation::RegistryOperation(Registry *registry) : registry_(registry) {
+    if (registry_ && InterlockedCompareExchange(&registry_->operation, 1, 0)) registry_ = nullptr;
+}
+RegistryOperation::~RegistryOperation() {
+    if (registry_) InterlockedExchange(&registry_->operation, 0);
+}
+
+int32_t registry_release_all(Registry &registry) {
+    D3Image snapshot[imageCapacity];
+    uint32_t count;
+    {
+        TableLock lock(registry.lock);
+        count = registry.count;
+        if (count > imageCapacity) return fail(D3_ERR_REGISTRY, "invalid image count");
+        std::memcpy(snapshot, registry.entries, count * sizeof(D3Image));
+    }
+    bool ok = true;
+    for (uint32_t i = 0; i < count; ++i) {
+        const auto release = snapshot[i].releaseFn;
+        if (!release || release(D3_REGISTRY_VERSION) != D3_OK) ok = false;
+    }
+    return ok ? D3_OK : fail(D3_ERR_REGISTRY, "registered image refused release");
+}
+
+int32_t registry_images(Registry &registry, void *out, uint32_t capacity) {
+    TableLock lock(registry.lock);
+    if (registry.count > imageCapacity) return fail(D3_ERR_REGISTRY, "invalid image count");
+    uint32_t count = capacity / sizeof(D3Image);
+    if (count > registry.count) count = registry.count;
+    const uint32_t bytes = count * sizeof(D3Image);
+    if (!bytes) return 0;
+    if (!writable(out, bytes)) return fail(D3_ERR_ARGS, "image output is not writable");
+    std::memcpy(out, registry.entries, bytes);
+    return bytes;
+}
+
+int32_t registry_register_bound(Registry &registry, HMODULE &pin, D3Image *&entry,
+                                D3ReleaseFn releaseFn, uint64_t &token) {
+    // RegistryOperation excludes other writers until commit. Check that we can
+    // publish before pinning: a failed first bind must still be unloadable.
+    {
+        TableLock lock(registry.lock);
+        if (registry.count > imageCapacity || (!entry && registry.count == imageCapacity))
+            return fail(D3_ERR_REGISTRY, "image registry full");
+        if (registry.lastToken == UINT64_MAX) return fail(D3_ERR_REGISTRY, "bind tokens exhausted");
+    }
+    if (!pin_self(pin))
+        return fail(D3_ERR_RESOURCE, "could not pin Draw3D image");
+    TableLock lock(registry.lock);
+    if (!entry) {
+        entry = &registry.entries[registry.count++];
+        *entry = {reinterpret_cast<uint64_t>(pin), D3_ABI_VERSION, D3_IDLE, 0, 0, releaseFn};
+    }
+    token = ++registry.lastToken;
+    ++entry->bindCount;
+    entry->state = D3_BOUND;
+    return D3_OK;
+}
+
+void registry_mark_idle(D3Image *entry) {
+    if (!entry) return;
+    TableLock lock(view->lock);
+    entry->state = D3_IDLE;
+}
+}  // namespace draw3d

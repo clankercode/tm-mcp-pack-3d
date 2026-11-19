@@ -1,0 +1,63 @@
+#pragma once
+// These fixture DLLs supply real SDK C-interface vtables in mapped PE modules.
+// Only test hosts load them, by absolute path. The production DLL does not
+// link them, use a test build mode, or relax its runtime-module checks.
+#ifndef CINTERFACE
+#define CINTERFACE
+#endif
+#include <d3d11.h>
+#include <dxgi.h>
+
+struct Counts {
+    ULONG refs = 1, adds = 0, releases = 0;
+    unsigned *calls = nullptr;
+};
+template <typename T> struct FakeObject { T iface{}; Counts count; };
+struct Fake;
+struct FakeDevice : FakeObject<ID3D11Device> { Fake *owner; };
+struct FakeContext : FakeObject<ID3D11DeviceContext> { Fake *owner; };
+struct FakeSwap : FakeObject<IDXGISwapChain> { Fake *owner; };
+struct FakeTexture : FakeObject<ID3D11Texture2D> { D3D11_TEXTURE2D_DESC desc{}; };
+struct FakeRTV : FakeObject<ID3D11RenderTargetView> {};
+struct FakeDSV : FakeObject<ID3D11DepthStencilView> {};
+
+struct Fake {
+    unsigned calls = 0;
+    FakeDevice device, otherDevice;
+    FakeContext ctx, otherCtx;
+    FakeSwap swap;
+    FakeTexture back, colour, depth;
+    FakeRTV rtv;
+    FakeDSV dsv;
+    bool immediateMismatch = false, swapDeviceMismatch = false, rejectContextQI = false;
+    bool msaaColour = true, msaaDepth = true;
+    HRESULT removed = S_OK, depthViewResult = S_OK, colourResult = S_OK;
+
+    Fake(ID3D11DeviceVtbl *dv, ID3D11DeviceContextVtbl *cv,
+         IDXGISwapChainVtbl *sv, ID3D11Texture2DVtbl *tv,
+         ID3D11RenderTargetViewVtbl *rv, ID3D11DepthStencilViewVtbl *zv)
+        : device{{{dv}, {1, 0, 0, &calls}}, this}, otherDevice(device),
+          ctx{{{cv}, {1, 0, 0, &calls}}, this}, otherCtx(ctx),
+          swap{{{sv}, {1, 0, 0, &calls}}, this},
+          back{{{tv}, {1, 0, 0, &calls}}}, colour(back), depth(back),
+          rtv{{{rv}, {1, 0, 0, &calls}}}, dsv{{{zv}, {1, 0, 0, &calls}}} {
+        back.desc.Width = 320;
+        back.desc.Height = 200;
+        back.desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        back.desc.SampleDesc = {1, 0};
+    }
+    Fake(const Fake &) = delete;
+    Counts *counting(unsigned i) {
+        Counts *all[] = {&device.count, &ctx.count, &swap.count, &back.count,
+                         &colour.count, &depth.count, &rtv.count, &dsv.count,
+                         &otherDevice.count, &otherCtx.count};
+        return all[i];
+    }
+    bool balanced() {
+        for (unsigned i = 0; i < 10; ++i) {
+            const auto &c = *counting(i);
+            if (c.refs != 1 || c.adds != c.releases) return false;
+        }
+        return true;
+    }
+};

@@ -573,3 +573,94 @@ New render scenarios:
 - `composite_source_failure_releases_resolve`.
 
 Renamed: `warm_pass_heap_bounded`. New lifecheck scenarios: `bind_creates_pipelines` and `shader_failure_bind_holds_nothing`. New image: `test/render/out/chevron_on_receding_core.png`, which shows two complete `>` marks on a core receding from z 6 to z 20.
+
+## 2026-11-20 — Task 12 fix round 2
+
+Requirements: `.superpowers/sdd/2026-11-19-draw3d-pack/task-12-fix-2.md`. Spec 02 "Chevron depth" as amended in 3689523.
+
+### 1 — far plane: the mark is clipped where its core is
+
+- **Change.** `shaders/stroke.hlsl`: an overlay segment is now clipped at `w = far` in clip space, before its depth is computed and pulled, exactly as the near clip is. A vertex on the far plane (after that clip) is not pulled (`w < far` gate), so the mark's `z = 1` crossing is the core's. Far reaches the shader as `depthMap.w`, set in `pass.cpp` (`FrameConstants::depthMap[3]`, formerly 0).
+- **Test.** New render `chevron_far_clip_matches_core`:
+  - A steep core from pixel (8, 64) at z 2 to (120, 64) at z 200, far plane 12, so NDC depth changes fastest where it crosses far (x 102.38).
+  - One long, shallow mark straddles the crossing: tails at x 72.38 (z < far), tip at x 114.38 (on the core, z > far).
+  - It finds the first column with nothing drawn (core or mark) on the core's rows, asserts that column is at most `crossing + 1`, and asserts no pixel is drawn from there on.
+  - It asserts the mark draws over its core for the 24 columns before the clip (48 arm-centre pixels).
+- **Evidence.**
+  - GREEN: `far crossing at x 102.38; nothing drawn from column 103; pixels drawn beyond it: 0`. The 48 arm pixels are present.
+  - RED, with the round-1 shader (b16f21f: both ends pulled, no far clip): `nothing (core or mark) drawn past the crossing: first empty column 104 vs 102.38`. The pulled beyond-far vertex draws mark pixels one column past the core's far clip.
+  - A variant with only the per-vertex `z < 1` gate (no clip-space far clip) also passes. Both are "beyond-far vertex not pulled" per the spec. The far clip is kept because it ends the mark at the core's clip point exactly, rather than at the pull-shifted interpolation of an unpulled and a pulled end.
+- Image: `test/render/out/chevron_far_clip_matches_core.png`.
+
+### 2 — sloped occluder bound
+
+- **Test.** New render `chevron_behind_sloped_solid`:
+  - It uses the `chevron_on_receding_core` scene: core z 6 → 20, two chevrons, arm half-width 2 px.
+  - An opaque blue solid covers the marks' region (x 30..100, y 48..80), built from 2-px columns. Each column's depth is the core's depth `margin × hw` pixels further back along the line. That is the core pulled toward the camera by `margin` "core-slope half-widths".
+  - The half-width is the mark's (2 px), the unit of the pull and of the spec 02 bound ("about 1.5 half-widths").
+  - At margin 3 the mark is fully hidden (asserted: 0 of 84 sampled arm pixels present) and the solid's colour is checked. At margin 1 the visible count is only logged.
+- **Measured bound** (spec: may show):
+
+  | Shader pull | 3 half-widths nearer | 1 half-width nearer |
+  | --- | --- | --- |
+  | ×1 (shipped) | 0 of 84 visible | **10 of 84 visible** |
+  | ×2 (mutant) | 0 of 84 | 74 of 84 |
+  | ×4 (mutant) | 26 of 84, so the assert fails | 84 of 84 |
+
+  The shipped pull shows through a solid 1 half-width nearer (10 of 84 pixels) and never through one 3 half-widths nearer, consistent with the spec's ~1.5 half-width bound. A 4× over-pull is caught by the margin-3 assert.
+- Image: `test/render/out/chevron_behind_sloped_solid.png` (the margin-3 frame: the solid covers both marks).
+
+### 3 — the `0.02` threshold at `rt_draw.cpp:198`
+
+**Choice: it is a presence check, not a colour value**, so it is renamed and commented rather than converted to ±1 LSB.
+
+- The sample asked "is the mark here?". A pixel reads either the mark (10/255) or whatever is under or over it (core 200/255, or the solid).
+- It is now `kMarkPresentBelow = (10 + 200) / 2 / 255`, halfway between mark and core, used through `mark_present()` / `sample_arms()` by `chevron_on_receding_core`, `chevron_far_clip_matches_core` and `chevron_behind_sloped_solid`.
+- The comment says it is excluded from the ±1 LSB colour claim. `chevron_on_receding_core` also gained one real colour check: the tip pixel at (47, 64) is the mark colour within ±1 LSB.
+- **The "worst deviation" claim** (minor 8, still `DRAW3D_TOL_REPORT=1`) covers colour comparisons only. Presence thresholds (`kMarkPresentBelow`, `covered()`) and the `stencil_sequence_wraps` R2 bound are not part of it.
+  - Measured this round: worst 0.62 LSB (`chevrons_of_two_paths_both_draw`), `chevron_behind_sloped_solid` 0.52, `chevron_on_receding_core` 0.18, `chevron_far_clip_matches_core` no colour comparison.
+
+### 4 — Bind fault coverage: fail the Nth creation
+
+- **Fixture.** `Fake::failCreateAt`: every device creation call (`CreateTexture2D`, `CreateRenderTargetView`, `CreateDepthStencilView` and every pipeline `Create*` via `hand_out`) counts in `Fake::creates`. The one numbered `failCreateAt` fails with `E_OUTOFMEMORY` and hands out nothing.
+- **Lifecheck.** New `nth_creation_failure_holds_nothing`. For N = 1..30, every creation step in Bind in order:
+  - colour texture, RTV, depth texture, DSV;
+  - VS, PS and layout for solid, translucent and stroke, then the composite VS and PS;
+  - 5 rasterizer states, 6 depth-stencil states, 3 blend states, the frame constant buffer.
+
+  Each run asserts:
+  - Bind returns `D3_ERR_RESOURCE`;
+  - LastError names that step;
+  - Bind made exactly N creation calls;
+  - the fixture is balanced, with every object back at refcount 1 and adds == releases, and holds no pipeline references;
+  - the image is as before.
+
+  It runs on idle image a (`idle()` after each N) and on fresh image b (still `D3_FRESH`, unpinned, image count unchanged). Image b's run comes before its first successful bind. Then N = 31 binds after exactly 30 creations and detaches balanced.
+- **Compile steps.** Lifecheck runs the shipped DLL with the real compiler, so the compile faults live in the render host instead. New seam `TestSeams::failCompileAt` makes the compile whose count equals it fail with `E_FAIL` and no blob. New render `nth_compile_failure_holds_nothing`, for N = 1..8 (4 programs × VS, PS), asserts:
+  - `D3_ERR_RESOURCE` with `compile draw3d_<program>.hlsl <entry>`;
+  - exactly N compiles;
+  - state `D3_IDLE`;
+  - device refcount back at the idle baseline.
+- **Evidence.**
+  - GREEN: lifecheck `PASSED: 502 checks` (was 223). The render log shows the eight `Bind: 6 (compile draw3d_… (0x80004005): no diagnostic)` lines, then PASS.
+  - Mutant: ignoring a `CreateBlendState` failure makes creations 27–29 bind (rc 0) and fail the idle checks. Caught.
+  - Mutant: removing both pipeline release paths on failure (`pipelines_create`'s and `PipelinesOwner`'s) leaks from creation 6 (the first PS) on. Caught.
+  - Removing only `pipelines_create`'s release is equivalent, because the prepared binding's `PipelinesOwner` releases.
+
+### Verification — `just native-all`
+
+Command from the worktree root: `just native-all` (exit 0), artifact `draw3d_0100_11ce09d7.dll`.
+
+| Suite | Result |
+| --- | --- |
+| Structural unit | `PASSED: 35 checks, 0 failed` |
+| Packet (golden SKIP, unchanged) | `PASSED: 1007 checks, 0 failed` |
+| Fake-device lifecheck | `PASSED: 502 checks, 0 failed` (was 223) |
+| Real D3D11/WARP bind and detach | `PASSED: 16 checks, 0 failed`; `Device refcount before bind=3 after detach=3` |
+| Loadcheck | `PASSED: 35 checks, 0 failed` |
+| Render | `PASSED: 460 checks, 0 failed`, 23 scenarios (was 422 / 20) |
+| **Total** | **2055 checks, 0 failed** |
+| Export oracle / imports | `Export oracle: 11 names match`; `KERNEL32.dll`, `msvcrt.dll` |
+| No-swapchain and forbidden-import regressions | PASS |
+
+New render scenarios: `chevron_far_clip_matches_core`, `chevron_behind_sloped_solid`, `nth_compile_failure_holds_nothing`. New lifecheck scenario: `nth_creation_failure_holds_nothing`. New images: `chevron_far_clip_matches_core.png`, `chevron_behind_sloped_solid.png`.

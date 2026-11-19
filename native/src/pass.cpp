@@ -279,6 +279,7 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
     frame.depthMap[0] = h.nearZ;
     frame.depthMap[1] = h.farZ / (h.farZ - h.nearZ);
     frame.depthMap[2] = h.pxScale;
+    frame.depthMap[3] = h.farZ;
     bool ccw = false;
     camera_frame(h.viewProj, frame.lightDir, ccw);
     frame.params[0] = mode == 1 ? 1.f : 0.f;

@@ -64,6 +64,23 @@ SegOut vs_main(SegIn v) {
     }
     c0.w = max(c0.w, n);
     c1.w = max(c1.w, n);
+    if ((flags & 8u) != 0u) {
+        // An overlay mark is clipped at the far plane here, before its depth
+        // pull, so it ends exactly where the rasterizer far-clips its core.
+        float f = depthMap.w;
+        if (c0.w > f && c1.w > f) return o;
+        if (c0.w > f) {
+            float t = (c0.w - f) / (c0.w - c1.w);
+            c0 = lerp(c0, c1, t);
+            s0 = lerp(s0, s1, t);
+            c0.w = f;
+        } else if (c1.w > f) {
+            float t = (c1.w - f) / (c1.w - c0.w);
+            c1 = lerp(c1, c0, t);
+            s1 = lerp(s1, s0, t);
+            c1.w = f;
+        }
+    }
     c0.z = (c0.w - n) * depthMap.y;
     c1.z = (c1.w - n) * depthMap.y;
 
@@ -76,11 +93,13 @@ SegOut vs_main(SegIn v) {
     float hw = v.halfWidth * depthMap.z;
     if ((flags & 8u) != 0u) {
         // Spec 02 "Chevron depth": an overlay mark is pulled toward the camera
-        // by its depth slope across the half-width, plus one D24 LSB, so the
-        // LESS_EQUAL test against a receding core passes across its width.
+        // by its own depth slope across the half-width, plus one D24 LSB, so
+        // the LESS_EQUAL test against a receding core passes across its width.
+        // A vertex on the far plane (after the far clip above) is not pulled,
+        // so the mark ends where its core is far-clipped (spec 02).
         float pull = abs(zb - za) / max(len, 1e-4) * hw + 1.0 / 16777216.0;
-        za = max(za - pull, 0.0);
-        zb = max(zb - pull, 0.0);
+        if (c0.w < depthMap.w) za = max(za - pull, 0.0);
+        if (c1.w < depthMap.w) zb = max(zb - pull, 0.0);
     }
     float width = 2.0 * hw;
     float arrowH = 2.6 * width;

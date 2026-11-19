@@ -3,7 +3,7 @@
 cbuffer Frame : register(b0) {
     row_major float4x4 viewProj;  // the packet's 16 floats, verbatim (spec 03 § Matrix convention)
     float4 viewport;              // x, y, w, h in backbuffer pixels
-    float4 depthMap;              // near, far / (far - near), pxScale, 0
+    float4 depthMap;              // near, far / (far - near), pxScale, far
     float4 lightDir;              // toward the light, world space, unit length
     float4 params;                // x: composite encodes sRGB (1) or writes linear (0)
 };

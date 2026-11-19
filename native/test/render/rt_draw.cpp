@@ -166,42 +166,163 @@ float core_depth_at(float px) {
     const float k = px / 64.f - 1.f, u = (6.f * k + 4.5f) / (19.5f - 14.f * k);
     return 6.f + 14.f * u;
 }
-void chevron_on_receding_core() {
-    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
-    const uint8_t core[4] = {200, 200, 200, 255}, mark[4] = {10, 10, 10, 255};
+const uint8_t kCoreGrey[4] = {200, 200, 200, 255}, kMarkDark[4] = {10, 10, 10, 255};
+// A receding core and chevrons with tips at `tips` (arms 12 px back, ±12 px
+// across; core half-width 6, arm half-width 2). Arm endpoints take the core's
+// depth at their arc-length position, placed at the mark's screen position.
+Packet receding_core_with_chevrons(const float *tips, int count) {
     Packet p;
-    p.seg(p.at(16, 64, 6), 0.f, p.at(112, 64, 20), 24.f, 6.f, core, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
-    // Two marks: one near (tip at px 48), one far (tip at px 96). Arms 12 px
-    // back from the tip, ±12 px across; core half-width 6, arm half-width 2.
-    const float tips[2] = {48.f, 96.f};
-    for (float tip : tips) {
-        const float tail = tip - 12.f, zt = core_depth_at(tip), zb = core_depth_at(tail);
-        p.seg(p.at(tail, 52, zb), 0.f, p.at(tip, 64, zt), 1.f, 2.f, mark, D3_STROKE_OPAQUE | D3_STROKE_OVERLAY);
-        p.seg(p.at(tip, 64, zt), 1.f, p.at(tail, 76, zb), 0.f, 2.f, mark, D3_STROKE_OPAQUE | D3_STROKE_OVERLAY);
+    p.seg(p.at(16, 64, 6), 0.f, p.at(112, 64, 20), 24.f, 6.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+    for (int i = 0; i < count; ++i) {
+        const float tip = tips[i], tail = tip - 12.f, zt = core_depth_at(tip), zb = core_depth_at(tail);
+        p.seg(p.at(tail, 52, zb), 0.f, p.at(tip, 64, zt), 1.f, 2.f, kMarkDark,
+              uint8_t(D3_STROKE_OPAQUE | D3_STROKE_OVERLAY | (i ? 0 : D3_STROKE_NEW_LAYER)));
+        p.seg(p.at(tip, 64, zt), 1.f, p.at(tail, 76, zb), 0.f, 2.f, kMarkDark, D3_STROKE_OPAQUE | D3_STROKE_OVERLAY);
     }
-    REQUIRE_VOID(f.render(p));
-    const float c = 200 / 255.f, m = 10 / 255.f;
-    EXPECT_RGB(f.out, 24, 64, c, c, c, 1, "receding core (near end)");
-    EXPECT_RGB(f.out, 108, 64, c, c, c, 1, "receding core (far end)");
-    // Across the mark: every sampled pixel inside the core band (|y - 64| < 5)
-    // and inside an arm (within 1 px of its centre line) is the mark colour.
-    unsigned sampled = 0, hidden = 0;
-    for (float tip : tips)
+    return p;
+}
+// Presence, not a colour value: a mark pixel reads the mark (10/255) and a
+// pixel where the mark is absent reads the core (200/255) or whatever hides
+// it. The threshold is halfway between mark and core, so it decides "mark
+// present" and is excluded from the ±1 LSB colour claim (PROGRESS.md).
+constexpr float kMarkPresentBelow = (10.f + 200.f) / 2.f / 255.f;
+bool mark_present(const Target &t, int px, int py) {
+    return t.value(unsigned(px), unsigned(py), 0) < kMarkPresentBelow &&
+           t.value(unsigned(px), unsigned(py), 2) < kMarkPresentBelow;
+}
+// Pixels along both arms of each mark, across each arm's width (centre ± 1),
+// inside the core band; counts how many show the mark.
+struct ArmSamples { unsigned sampled = 0, present = 0; };
+ArmSamples sample_arms(const Target &t, const float *tips, int count, float minX = 0.f, float maxX = 1e9f) {
+    ArmSamples s;
+    for (int i = 0; i < count; ++i)
         for (int arm = 0; arm < 2; ++arm)
             for (float u = 0.55f; u <= 1.0f; u += 0.05f) {      // along the arm, toward the tip
-                const float x = tip - 12.f * (1.f - u), yc = (arm ? 76.f : 52.f) + (64.f - (arm ? 76.f : 52.f)) * u;
-                for (float across = -1.f; across <= 1.f; across += 1.f) {  // across the arm's width
+                const float x = tips[i] - 12.f * (1.f - u), yc = (arm ? 76.f : 52.f) + (64.f - (arm ? 76.f : 52.f)) * u;
+                for (float across = -1.f; across <= 1.f; across += 1.f) {
                     const float ox = across * 0.7071f * (arm ? 1.f : -1.f), oy = across * 0.7071f;
                     const int px = int(x + ox), py = int(yc + oy);
-                    if (py < 60 || py > 68 || px < 0) continue;  // over the core only
-                    ++sampled;
-                    hidden += std::fabs(f.out.value(unsigned(px), unsigned(py), 0) - m) > 0.02f;
+                    if (py < 60 || py > 68 || px < 0 || float(px) < minX || float(px) > maxX) continue;
+                    ++s.sampled;
+                    s.present += mark_present(t, px, py);
                 }
             }
-    CHECKF(sampled > 40, "sampled %u mark pixels over the core", sampled);
-    CHECKF(hidden == 0, "chevron covers its full width over a receding core: %u of %u sampled pixels hidden",
-           hidden, sampled);
+    return s;
+}
+
+void chevron_on_receding_core() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    const float tips[2] = {48.f, 96.f};
+    REQUIRE_VOID(f.render(receding_core_with_chevrons(tips, 2)));
+    const float c = 200 / 255.f;
+    EXPECT_RGB(f.out, 24, 64, c, c, c, 1, "receding core (near end)");
+    EXPECT_RGB(f.out, 108, 64, c, c, c, 1, "receding core (far end)");
+    EXPECT_RGB(f.out, 47, 64, 10 / 255.f, 10 / 255.f, 10 / 255.f, 1, "mark tip colour");
+    const ArmSamples s = sample_arms(f.out, tips, 2);
+    CHECKF(s.sampled > 40, "sampled %u mark pixels over the core", s.sampled);
+    CHECKF(s.present == s.sampled, "chevron covers its full width over a receding core: %u of %u sampled pixels hidden",
+           s.sampled - s.present, s.sampled);
     write_png("chevron_on_receding_core.png", f.out);
+}
+
+// Spec 02 (3689523): far clipping of a mark matches its core. A steep core
+// (z 2 → 200 over pixels 8 → 120, far plane 12) crosses the far plane where
+// NDC depth changes fastest, and one long mark straddles that crossing: its
+// tip lies beyond the far plane (still on the core). Any pull of the
+// beyond-far vertex would move the mark's z = 1 crossing past the core's,
+// drawing mark pixels where the core is clipped (the cleared depth there is 1,
+// so LESS_EQUAL passes).
+void chevron_far_clip_matches_core() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    const float x0 = 8.f, x1 = 120.f, z0 = 2.f, z1 = 200.f, farZ = 12.f;
+    Packet p;
+    p.h.farZ = farZ;
+    const V3 a = p.at(x0, 64, z0), b = p.at(x1, 64, z1);
+    // The core point under screen x, by intersecting the view ray with a→b.
+    auto core_at = [&](float px) {
+        const float k = px / 64.f - 1.f, u = (k * a.z - a.x) / ((b.x - a.x) - k * (b.z - a.z));
+        return V3{a.x + (b.x - a.x) * u, 0.f, a.z + (b.z - a.z) * u};
+    };
+    auto depth_at = [&](float px) { return core_at(px).z; };
+    float crossing = x0;
+    while (crossing < x1 && depth_at(crossing) < farZ) crossing += 0.125f;
+    p.seg(a, 0.f, b, 100.f, 6.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+    // One long, shallow mark (tails 4 px off the centre line, inside the core
+    // band) whose tip is 12 px beyond the crossing (still on the core, x < 120)
+    // and whose tails are 30 px before it; arm endpoints at the core's depth.
+    const float tip = crossing + 12.f, tail = crossing - 30.f;
+    CHECKF(depth_at(tip) > farZ && depth_at(tip) < z1 && depth_at(tail) < farZ,
+           "mark straddles the far plane: tail z %.2f, tip z %.2f", double(depth_at(tail)), double(depth_at(tip)));
+    p.seg(p.at(tail, 60, depth_at(tail)), 0.f, p.at(tip, 64, depth_at(tip)), 1.f, 1.f, kMarkDark,
+          D3_STROKE_OPAQUE | D3_STROKE_OVERLAY | D3_STROKE_NEW_LAYER);
+    p.seg(p.at(tip, 64, depth_at(tip)), 1.f, p.at(tail, 68, depth_at(tail)), 0.f, 1.f, kMarkDark,
+          D3_STROKE_OPAQUE | D3_STROKE_OVERLAY);
+    REQUIRE_VOID(f.render(p));
+    // The first column with no coverage at all (core or mark) on the core's
+    // rows: the core's far clip (its last column is a partially covered MSAA
+    // edge), unless the mark draws past it.
+    unsigned clipX = unsigned(crossing);
+    for (;; ++clipX) {
+        bool any = false;
+        for (unsigned y = 56; y <= 72 && clipX < kSize; ++y) any |= f.out.covered(clipX, y, f.before);
+        if (!any || clipX >= kSize) break;
+    }
+    unsigned markBeyond = 0;
+    for (unsigned y = 0; y < kSize; ++y)
+        for (unsigned x = clipX; x < kSize; ++x) markBeyond += f.out.covered(x, y, f.before);
+    std::printf("  far crossing at x %.2f; nothing drawn from column %u; pixels drawn beyond it: %u\n",
+                double(crossing), clipX, markBeyond);
+    CHECKF(clipX <= unsigned(crossing) + 1, "nothing (core or mark) drawn past the crossing: first empty column %u vs %.2f",
+           clipX, double(crossing));
+    CHECKF(markBeyond == 0, "no mark pixel where the core is clipped: %u", markBeyond);
+    // Before the crossing the mark draws over its core: each arm's centre
+    // pixel for the 24 columns before the core's last full column.
+    unsigned present = 0, sampled = 0;
+    for (unsigned x = clipX - 26; x + 2 < clipX; ++x)
+        for (int arm = 0; arm < 2; ++arm) {
+            const float off = 4.f * (tip - (float(x) + 0.5f)) / (tip - tail);
+            const int y = int(64.f + (arm ? off : -off));
+            ++sampled, present += mark_present(f.out, int(x), y);
+        }
+    CHECKF(sampled == 48 && present == sampled, "the straddling mark draws up to the crossing: %u of %u", present,
+           sampled);
+    write_png("chevron_far_clip_matches_core.png", f.out);
+}
+
+// Spec 02 known bound: an opaque solid parallel to a receding core, nearer
+// than the core by a margin measured in "core-slope half-widths" (the core's
+// depth change over one half-width along the line; the half-width is the
+// mark's, 2 px, the unit of its pull). (a) at 3 half-widths the mark is fully
+// hidden (asserted); (b) at 1 half-width the visible count is logged as the
+// measured bound (spec: may show).
+void chevron_behind_sloped_solid() {
+    const float tips[2] = {48.f, 84.f};
+    const float hw = 2.f;  // the mark's half-width in pixels (pxScale 1)
+    const float margins[2] = {3.f, 1.f};
+    for (float margin : margins) {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        Packet p = receding_core_with_chevrons(tips, 2);
+        // The solid quad covers the marks' region (x 30..100, y 48..80). Its
+        // depth at each screen x is the core's depth at x − margin·hw, i.e. the
+        // core pulled forward by `margin` half-widths of its own slope. Built
+        // from columns so it follows the core's perspective depth exactly.
+        const uint8_t blue[3] = {20, 40, 220};
+        for (float x = 30.f; x < 100.f; x += 2.f) {
+            const float z0 = core_depth_at(x - margin * hw), z1 = core_depth_at(x + 2.f - margin * hw);
+            p.solid_quad(p.at(x, 48, z0), p.at(x + 2.f, 48, z1), p.at(x + 2.f, 80, z1), p.at(x, 80, z0), blue,
+                         {0, 0, 0});
+        }
+        REQUIRE_VOID(f.render(p));
+        const ArmSamples s = sample_arms(f.out, tips, 2, 32.f, 98.f);
+        std::printf("  solid %.0f core-slope half-widths nearer: %u of %u mark pixels visible\n", double(margin),
+                    s.present, s.sampled);
+        if (margin == 3.f) {
+            CHECKF(s.sampled > 30 && s.present == 0, "a solid 3 half-widths nearer hides the mark: %u of %u visible",
+                   s.present, s.sampled);
+            EXPECT_RGB(f.out, 60, 64, 20 / 255.f, 40 / 255.f, 220 / 255.f, 1, "the solid covers the core");
+            write_png("chevron_behind_sloped_solid.png", f.out);
+        }
+    }
 }
 
 // Spec 03: the producer sets newLayer on each path's first overlay segment, so
@@ -396,6 +517,8 @@ void run_draw_tests() {
     rt::run("stencil_no_double_alpha_at_joint", stencil_no_double_alpha_at_joint);
     rt::run("chevron_visible_over_opaque_core", chevron_visible_over_opaque_core);
     rt::run("chevron_on_receding_core", chevron_on_receding_core);
+    rt::run("chevron_far_clip_matches_core", chevron_far_clip_matches_core);
+    rt::run("chevron_behind_sloped_solid", chevron_behind_sloped_solid);
     rt::run("chevrons_of_two_paths_both_draw", chevrons_of_two_paths_both_draw);
     rt::run("stencil_sequence_wraps", stencil_sequence_wraps);
     rt::run("mirrored_camera_culls_by_world_winding", mirrored_camera_culls_by_world_winding);

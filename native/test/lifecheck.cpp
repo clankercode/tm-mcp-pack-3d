@@ -135,6 +135,63 @@ void shader_failure_bind_holds_nothing() {
     CHECK(bind(a, f, token) == D3_OK && f.pipelineRefs() > 0);
     CHECK(a.Detach(token) == D3_OK && f.balanced());
 }
+// Every device creation step in Bind, in order: the overlay targets, then per
+// program (solid, translucent, stroke, composite) its shaders and layout, the
+// rasterizers, depth-stencil and blend states, and the frame constants. The
+// compile steps run the real compiler here; the render host faults those.
+const char *const kBindCreations[] = {
+    "CreateTexture2D colour", "CreateRenderTargetView", "CreateTexture2D depth", "CreateDepthStencilView",
+    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout",
+    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout",
+    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout",
+    "CreateVertexShader", "CreatePixelShader",
+    "CreateRasterizerState", "CreateRasterizerState", "CreateRasterizerState", "CreateRasterizerState",
+    "CreateRasterizerState",
+    "CreateDepthStencilState", "CreateDepthStencilState", "CreateDepthStencilState", "CreateDepthStencilState",
+    "CreateDepthStencilState", "CreateDepthStencilState",
+    "CreateBlendState", "CreateBlendState", "CreateBlendState",
+    "CreateBuffer frame constants"};
+constexpr unsigned kBindCreationCount = sizeof(kBindCreations) / sizeof(kBindCreations[0]);
+// Fail creation N for each N; after each, the fixture is at its baseline
+// refcounts and the image is as it was (idle, or fresh and unregistered).
+void fail_each_bind_creation(const Api &api, bool fresh) {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    D3Image before[8]{};
+    const int imagesBefore = api.Images(before, sizeof(before));
+    unsigned held = 0;
+    for (unsigned n = 1; n <= kBindCreationCount; ++n) {
+        f.creates = 0;
+        f.failCreateAt = n;
+        const int rc = api.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token);
+        const char *err = api.LastError();
+        const bool named = err && std::strstr(err, kBindCreations[n - 1]);
+        const bool clean = rc == D3_ERR_RESOURCE && named && f.creates == n && f.balanced() && f.pipelineRefs() == 0;
+        if (!clean) std::fprintf(stderr, "  creation %u (%s): rc %d, %u calls, %s\n", n, kBindCreations[n - 1], rc,
+                                 f.creates, err ? err : "");
+        held += !clean;
+        if (fresh) {
+            D3Image after[8]{};
+            CHECK(api.binding().state == D3_FRESH && api.stats().pinned == 0);
+            CHECK(api.Images(after, sizeof(after)) == imagesBefore);
+        } else {
+            idle(api);
+        }
+    }
+    CHECK(held == 0);
+    // Past the last step: the bind succeeds after exactly that many creations.
+    f.creates = 0;
+    f.failCreateAt = kBindCreationCount + 1;
+    if (!fresh) {
+        CHECK(bind(api, f, token) == D3_OK && f.creates == kBindCreationCount);
+        CHECK(api.Detach(token) == D3_OK && f.balanced() && f.pipelineRefs() == 0);
+        idle(api);
+    }
+}
+void nth_creation_failure_holds_nothing() {
+    fail_each_bind_creation(a, false);
+    fail_each_bind_creation(b, true);  // before image b's first successful bind
+}
 void device_lost_releases() {
     auto f = fixture->make();
     uint64_t token = 0;
@@ -405,6 +462,7 @@ int main(int argc, char **argv) {
     run("bind_creates_pipelines", bind_creates_pipelines);
     // Before image b's first successful bind: it must still be fresh.
     run("shader_failure_bind_holds_nothing", shader_failure_bind_holds_nothing);
+    run("nth_creation_failure_holds_nothing", nth_creation_failure_holds_nothing);
     run("second_image_bind_releases_first", second_image_bind_releases_first);
     run("failed_bind_holds_nothing", failed_bind_holds_nothing);
     run("device_lost_releases", device_lost_releases);

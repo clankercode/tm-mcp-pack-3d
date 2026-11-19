@@ -25,7 +25,7 @@ struct Pipelines {
 struct FrameConstants {
     float viewProj[16];
     float viewport[4];
-    float depthMap[4];  // near, far / (far - near), pxScale, 0
+    float depthMap[4];  // near, far / (far - near), pxScale, far
     float lightDir[4];  // toward the light, world space
     float params[4];    // x: composite encodes sRGB
 };

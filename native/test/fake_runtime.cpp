@@ -82,6 +82,7 @@ HRESULT STDMETHODCALLTYPE create_texture(ID3D11Device *p, const D3D11_TEXTURE2D_
     called(p);
     auto &f = *obj(p).owner;
     const bool colour = desc->Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+    if (f.creation_fails()) return *out = nullptr, E_OUTOFMEMORY;
     if (colour && FAILED(f.colourResult)) return f.colourResult;
     auto &tex = colour ? f.colour : f.depth;
     tex.desc = *desc;
@@ -92,6 +93,7 @@ HRESULT STDMETHODCALLTYPE create_texture(ID3D11Device *p, const D3D11_TEXTURE2D_
 HRESULT STDMETHODCALLTYPE create_rtv(ID3D11Device *p, ID3D11Resource *,
                                      const D3D11_RENDER_TARGET_VIEW_DESC *, ID3D11RenderTargetView **out) {
     called(p);
+    if (obj(p).owner->creation_fails()) return *out = nullptr, E_OUTOFMEMORY;
     *out = &obj(p).owner->rtv.iface;
     add(*out);
     return S_OK;
@@ -100,6 +102,7 @@ HRESULT STDMETHODCALLTYPE create_dsv(ID3D11Device *p, ID3D11Resource *,
                                      const D3D11_DEPTH_STENCIL_VIEW_DESC *, ID3D11DepthStencilView **out) {
     called(p);
     auto &f = *obj(p).owner;
+    if (f.creation_fails()) return *out = nullptr, E_OUTOFMEMORY;
     if (FAILED(f.depthViewResult)) return f.depthViewResult;
     *out = &f.dsv.iface;
     add(*out);
@@ -123,6 +126,7 @@ HRESULT STDMETHODCALLTYPE removed(ID3D11Device *p) { called(p); return obj(p).ow
 template <typename T> HRESULT hand_out(ID3D11Device *p, FakeKind kind, T **out) {
     called(p);
     auto &f = *obj(p).owner;
+    if (out && f.creation_fails()) return *out = nullptr, E_OUTOFMEMORY;
     if (kind == kFakePS && FAILED(f.pixelShaderResult)) {
         if (out) *out = nullptr;
         return f.pixelShaderResult;

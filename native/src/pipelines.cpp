@@ -24,12 +24,12 @@ int32_t compile(decltype(&D3DCompile) fn, const char *source, const char *name, 
     Com<ID3DBlob> *const blobs[2] = {&out.vs, &out.ps};
     for (int i = 0; i < 2; ++i) {
         Com<ID3DBlob> errors;
+        HRESULT hr = fn(source, std::strlen(source), name, nullptr, nullptr, entries[i], profiles[i],
+                        D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, blobs[i]->put(),
+                        errors.put());
 #ifdef DRAW3D_TEST_SEAMS
-        ++test_seams.compiles;
+        if (++test_seams.compiles == test_seams.failCompileAt) hr = E_FAIL, blobs[i]->reset(), errors.reset();
 #endif
-        const HRESULT hr = fn(source, std::strlen(source), name, nullptr, nullptr, entries[i], profiles[i],
-                              D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, blobs[i]->put(),
-                              errors.put());
         if (FAILED(hr) || !*blobs[i]) {
             char detail[160];
             const char *message = errors ? static_cast<const char *>(errors->GetBufferPointer()) : "no diagnostic";

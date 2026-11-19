@@ -162,6 +162,27 @@ void bind_compiles_draw_never_does() {
     CHECKF(stats().framesDrawn >= 5, "frames drawn");
 }
 
+// Task 12 fix round 2: each of Bind's compile steps (4 programs × VS, PS)
+// failing in turn leaves the image idle with the device at its idle baseline.
+// The device creation steps are faulted one by one in lifecheck.
+void nth_compile_failure_holds_nothing() {
+    CHECKF(D3_Detach(token) == D3_OK && stats().state == D3_IDLE, "detach");
+    const ULONG base = device_refs();
+    for (uint32_t n = 1; n <= 8; ++n) {
+        const uint32_t start = draw3d::test_seams.compiles;
+        draw3d::test_seams.failCompileAt = start + n;
+        const int32_t rc = rebind();
+        const char *err = D3_LastError();
+        const uint32_t made = draw3d::test_seams.compiles - start;
+        CHECKF(rc == D3_ERR_RESOURCE && err && std::strstr(err, "compile draw3d_") && made == n,
+               "compile %u fails the bind after %u compiles: %d %s", n, made, rc, err ? err : "");
+        CHECKF(stats().state == D3_IDLE && device_refs() == base, "compile %u: holds nothing (refs %lu vs %lu)", n,
+               device_refs(), base);
+    }
+    draw3d::test_seams.failCompileAt = 0;
+    CHECKF(rebind() == D3_OK, "rebind");
+}
+
 // Minor 1: a failed composite-source view releases the resolve texture, and
 // the retry on the next frame rebuilds it without leaking the first one.
 void composite_source_failure_releases_resolve() {
@@ -274,6 +295,7 @@ void run_frame_tests() {
     rt::run("msaa_fallback_1x", msaa_fallback_1x);
     rt::run("unknown_format_skips", unknown_format_skips);
     rt::run("bind_compiles_draw_never_does", bind_compiles_draw_never_does);
+    rt::run("nth_compile_failure_holds_nothing", nth_compile_failure_holds_nothing);
     rt::run("composite_source_failure_releases_resolve", composite_source_failure_releases_resolve);
     rt::run("warm_pass_heap_bounded", warm_pass_heap_bounded);
 }

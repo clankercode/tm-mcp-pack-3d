@@ -40,6 +40,11 @@ struct Fake {
     bool immediateMismatch = false, swapDeviceMismatch = false, rejectContextQI = false;
     bool msaaColour = true, msaaDepth = true;
     HRESULT removed = S_OK, depthViewResult = S_OK, colourResult = S_OK, pixelShaderResult = S_OK;
+    // Every device creation call (textures, views, shaders, layouts, states,
+    // buffers) counts in `creates`; the one numbered `failCreateAt` (from 1)
+    // fails with E_OUTOFMEMORY and hands out nothing. 0 never fails.
+    unsigned creates = 0, failCreateAt = 0;
+    bool creation_fails() { return ++creates == failCreateAt; }
 
     Fake(ID3D11DeviceVtbl *dv, ID3D11DeviceContextVtbl *cv,
          IDXGISwapChainVtbl *sv, ID3D11Texture2DVtbl *tv,

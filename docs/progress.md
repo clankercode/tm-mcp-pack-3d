@@ -532,4 +532,7 @@ No compile discrepancy between the game and the LSP.
 
 ## 2026-11-19 — Task 16a: clip tool
 
-- Plan: validate the clip catalog and test camera scheduling, capture arguments, short-clip detection, and teardown without a game. Then record `smoke-menu` on leased instance 5 (`30500`) and verify the sidecar and three JPEG samples. The other 14 recipes are placeholders for Task 16.
+- Implemented the clip catalog, camera scheduler, window capture, poster and evidence generation. The 14 gallery recipes are marked `todo` for Task 16. Game-free tests cover catalog validation, scheduling, ffmpeg arguments, short clips, teardown on failure or interrupt, and dry-run.
+- `python3 tools/clip.py record smoke-menu --out /tmp/d3clips` on lease `l5-1795070278`, instance 5, port `30500`, X window `190840835`: **1920×1080, 60 fps (60/1), 180 decoded frames, 90 unique frames** (`mpdecimate`), 3.000 s, no warnings. An output-duration cap keeps CFR conversion from extending the requested clip (the first run produced 182 frames).
+- `python3 tools/clip.py frames /tmp/d3clips/smoke-menu.mp4 --n 3 --out /tmp/d3clips/smoke-menu-frames` produced three non-empty JPEGs. The 960×540 poster shows the Trackmania main menu. The stock `SetEditorCamera` probe returned `NOT_IN_EDITOR`; the CLI's bridge adapter reported `ok=false`, `editor not available` despite transport `ok=true`. No game was restarted or stopped; moving camera and Draw3D recipes were not tested live.
+- `pytest tools/test_clip.py -q`: 21 passed. Full host `pytest -q`: 30 passed. No AngelScript edited.

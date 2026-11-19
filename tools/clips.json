@@ -1,0 +1,229 @@
+[
+  {
+    "id": "canonical",
+    "title": "Canonical example: box, route, arrowhead, ball, and callout",
+    "durationS": 6,
+    "todo": true,
+    "setup": [
+      {"tool": "Visual.SaveCameraState", "input": {"slot": "clip-canonical"}},
+      {"tool": "Draw3D.CreateScene", "input": {"scene": "clip-canonical", "objects": [
+        {"id": "box", "kind": "box", "min": [480, 8, 480], "max": [500, 18, 500]},
+        {"id": "route", "kind": "path", "points": [[480, 10, 510], [510, 10, 510], [530, 14, 530]], "endCap": "arrow"},
+        {"id": "ball", "kind": "sphere", "center": [510, 11, 510], "radiusM": 2},
+        {"id": "label", "kind": "callout", "text": "Route", "anchor": {"object": "route", "at": "end"}}
+      ]}}
+    ],
+    "camera": {"kind": "orbit", "updatesPerS": 8, "fromDeg": -30, "toDeg": 55,
+               "input": {"x": 505, "y": 12, "z": 505, "vAngle": 25, "distance": 85, "animate": false}},
+    "teardown": [
+      {"tool": "Draw3D.CloseScene", "input": {"scene": "clip-canonical"}},
+      {"tool": "Visual.RestoreCameraState", "input": {"slot": "clip-canonical"}}
+    ],
+    "notes": "Tune coordinates and orbit for the gallery map."
+  },
+  {
+    "id": "region",
+    "title": "Region demo with a pulsing ring",
+    "durationS": 5,
+    "todo": true,
+    "setup": [{"tool": "Draw3D.Demo", "input": {"name": "region", "scene": "clip-region", "distanceM": 60}}],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-region"}}],
+    "notes": "Frame the whole region and hold through multiple ring pulses."
+  },
+  {
+    "id": "route",
+    "title": "Scrolling route chevrons and a dashed tube",
+    "durationS": 6,
+    "todo": true,
+    "setup": [
+      {"tool": "Draw3D.Demo", "input": {"name": "route", "scene": "clip-route", "distanceM": 60}},
+      {"tool": "Draw3D.CreateScene", "input": {"scene": "clip-route-tube", "objects": [
+        {"id": "tube", "kind": "path", "stroke": {"style": "tube"}, "points": [[490, 10, 500], [540, 10, 500]],
+         "dash": {"kind": "dash", "onM": 3, "offM": 2, "speedMps": 4}}
+      ]}}
+    ],
+    "camera": {"kind": "static"},
+    "teardown": [
+      {"tool": "Draw3D.CloseScene", "input": {"scene": "clip-route"}},
+      {"tool": "Draw3D.CloseScene", "input": {"scene": "clip-route-tube"}}
+    ],
+    "notes": "Compose both variants in one view and verify that the chevrons and dashes are legible."
+  },
+  {
+    "id": "tour",
+    "title": "Tour: pause, seek to 60%, then play",
+    "durationS": 7,
+    "todo": true,
+    "setup": [
+      {"tool": "Draw3D.Demo", "input": {"name": "tour", "scene": "clip-tour"}},
+      {"tool": "Draw3D.SetPlayback", "input": {"scene": "clip-tour", "action": "play"}}
+    ],
+    "camera": {"kind": "calls", "calls": [
+      {"atS": 2, "tool": "Draw3D.SetPlayback", "input": {"scene": "clip-tour", "action": "pause"}},
+      {"atS": 3, "tool": "Draw3D.SetPlayback", "input": {"scene": "clip-tour", "action": "seek", "t": 0.6}},
+      {"atS": 4, "tool": "Draw3D.SetPlayback", "input": {"scene": "clip-tour", "action": "play"}}
+    ]},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-tour"}}],
+    "notes": "Leave time to see both the pause and the seek before resuming."
+  },
+  {
+    "id": "callout-pin",
+    "title": "Screen-pinned callout and offscreen chip",
+    "durationS": 6,
+    "todo": true,
+    "setup": [{"tool": "Draw3D.CreateScene", "input": {"scene": "clip-callout", "objects": [
+      {"id": "route", "kind": "path", "points": [[480, 10, 500], [530, 10, 500]]},
+      {"id": "marker", "kind": "sphere", "follow": {"path": "route", "durationSec": 4}},
+      {"id": "pinned", "kind": "callout", "text": "Moving marker", "anchor": {"object": "marker"},
+       "target": {"screen": [0.65, 0.25]}},
+      {"id": "edge", "kind": "callout", "text": "Offscreen checkpoint",
+       "anchor": {"point": [650, 10, 500]}, "offscreen": "pin"}
+    ]}}],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-callout"}}],
+    "notes": "Pin target.screen while its world anchor moves, and show the offscreen pin chip."
+  },
+  {
+    "id": "progressive-reveal",
+    "title": "Progressive route reveal",
+    "durationS": 5,
+    "todo": true,
+    "setup": [
+      {"tool": "Draw3D.CreateScene", "input": {"scene": "clip-reveal", "startPaused": true, "objects": [
+        {"id": "route", "kind": "path", "points": [[480, 12, 480], [500, 12, 510], [530, 12, 530]],
+         "reveal": {"from": "start", "durationSec": 3}}
+      ]}},
+      {"tool": "Draw3D.SetPlayback", "input": {"scene": "clip-reveal", "action": "play"}}
+    ],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-reveal"}}],
+    "notes": "Show the route growing from its start, then hold on the complete reveal."
+  },
+  {
+    "id": "before-after",
+    "title": "Before and after with colour-paired defaults",
+    "durationS": 5,
+    "todo": true,
+    "setup": [{"tool": "Draw3D.CreateScene", "input": {"scene": "clip-before-after", "objects": [
+      {"id": "before", "kind": "box", "min": [475, 8, 490], "max": [490, 16, 510], "color": "bad"},
+      {"id": "after", "kind": "box", "min": [510, 8, 490], "max": [525, 16, 510], "color": "good"}
+    ]}}],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-before-after"}}],
+    "notes": "Leave dependent styling implicit so the two colours exercise the paired defaults."
+  },
+  {
+    "id": "measurement",
+    "title": "Measurement with spaced ticks",
+    "durationS": 5,
+    "todo": true,
+    "setup": [{"tool": "Draw3D.CreateScene", "input": {"scene": "clip-measurement", "objects": [
+      {"id": "baseline", "kind": "path", "points": [[480, 10, 500], [530, 10, 500]]}
+    ]}}],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-measurement"}}],
+    "notes": "Compose distance ticks and labels spaced at 5 m intervals along the baseline."
+  },
+  {
+    "id": "checkpoint-pingpong",
+    "title": "Pingpong checkpoint tour",
+    "durationS": 7,
+    "todo": true,
+    "setup": [{"tool": "Draw3D.CreateScene", "input": {"scene": "clip-pingpong", "objects": [
+      {"id": "checkpoints", "kind": "path", "points": [[480, 10, 500], [500, 16, 520], [520, 10, 500]]},
+      {"id": "marker", "kind": "sphere", "radiusM": 2,
+       "follow": {"path": "checkpoints", "durationSec": 3, "loop": "pingpong"}}
+    ]}}],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-pingpong"}}],
+    "notes": "Keep all checkpoints visible while the marker reaches the far end and returns."
+  },
+  {
+    "id": "car-anchor",
+    "title": "Car-anchored ring and callout",
+    "durationS": 6,
+    "todo": true,
+    "setup": [{"tool": "Draw3D.CreateScene", "input": {"scene": "clip-car", "objects": [
+      {"id": "ring", "kind": "ring", "radiusM": 4, "anchor": {"car": "viewed"}},
+      {"id": "label", "kind": "callout", "text": "Car", "anchor": {"car": "viewed"}}
+    ]}}],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-car"}}],
+    "notes": "Record in a moving-car context; verify both marks track the car."
+  },
+  {
+    "id": "coverage-map",
+    "title": "Coverage map: 20 translucent boxes from orbit",
+    "durationS": 8,
+    "todo": true,
+    "setup": [
+      {"tool": "Visual.SaveCameraState", "input": {"slot": "clip-coverage"}},
+      {"tool": "Draw3D.CreateScene", "input": {"scene": "clip-coverage", "objects": [
+        {"id": "cell-01", "kind": "box", "min": [460, 8, 460], "max": [480, 18, 480], "color": "#27A6F260"}
+      ]}}
+    ],
+    "camera": {"kind": "orbit", "updatesPerS": 8, "fromDeg": 0, "toDeg": 100,
+               "input": {"x": 500, "y": 10, "z": 500, "vAngle": 45, "distance": 145, "animate": false}},
+    "teardown": [
+      {"tool": "Draw3D.CloseScene", "input": {"scene": "clip-coverage"}},
+      {"tool": "Visual.RestoreCameraState", "input": {"slot": "clip-coverage"}}
+    ],
+    "notes": "Expand the placeholder cell into all 20 boxes and fit the orbit to their bounds."
+  },
+  {
+    "id": "vector-fallback",
+    "title": "Canonical example in vector fallback",
+    "durationS": 6,
+    "todo": true,
+    "setup": [{"tool": "Draw3D.CreateScene", "input": {"scene": "clip-vector", "objects": [
+      {"id": "box", "kind": "box", "min": [480, 8, 480], "max": [500, 18, 500]}
+    ]}}],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-vector"}}],
+    "notes": "Switch to the vector renderer, reuse the full canonical recipe, and restore the renderer afterward."
+  },
+  {
+    "id": "export-bar-graph",
+    "title": "Fixture consumer: export-composed 3D bar graph",
+    "durationS": 5,
+    "todo": true,
+    "setup": [{"tool": "Draw3D.CreateScene", "input": {"scene": "clip-export-bars", "objects": [
+      {"id": "bar-a", "kind": "box", "min": [480, 8, 490], "max": [486, 15, 496]},
+      {"id": "bar-b", "kind": "box", "min": [490, 8, 490], "max": [496, 23, 496]},
+      {"id": "bar-c", "kind": "box", "min": [500, 8, 490], "max": [506, 19, 496]}
+    ]}}],
+    "camera": {"kind": "static"},
+    "teardown": [{"tool": "Draw3D.CloseScene", "input": {"scene": "clip-export-bars"}}],
+    "notes": "Replace the bridge stand-in with the fixture consumer's actual exported composition."
+  },
+  {
+    "id": "reduced-motion",
+    "title": "Reduced motion vs normal",
+    "durationS": 6,
+    "todo": true,
+    "setup": [
+      {"tool": "Draw3D.CreateScene", "input": {"scene": "clip-motion-normal", "motion": "normal", "objects": [
+        {"id": "ring", "kind": "ring", "center": [490, 10, 500], "radiusM": 5, "pulse": {"periodSec": 2, "scale": [1, 2]}}
+      ]}},
+      {"tool": "Draw3D.CreateScene", "input": {"scene": "clip-motion-reduced", "motion": "reduced", "objects": [
+        {"id": "ring", "kind": "ring", "center": [510, 10, 500], "radiusM": 5, "pulse": {"periodSec": 2, "scale": [1, 2]}}
+      ]}}
+    ],
+    "camera": {"kind": "static"},
+    "teardown": [
+      {"tool": "Draw3D.CloseScene", "input": {"scene": "clip-motion-normal"}},
+      {"tool": "Draw3D.CloseScene", "input": {"scene": "clip-motion-reduced"}}
+    ],
+    "notes": "Frame identical geometry side by side with matched clocks, contrasting reduced and normal motion."
+  },
+  {
+    "id": "smoke-menu",
+    "title": "Smoke test: Trackmania main menu",
+    "durationS": 3,
+    "setup": [],
+    "camera": {"kind": "static"},
+    "teardown": [],
+    "notes": "Capture the current main menu without changing game state or calling Draw3D."
+  }
+]

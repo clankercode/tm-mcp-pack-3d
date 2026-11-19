@@ -23,6 +23,26 @@ namespace Tests {
     void RegisterAll() {
         if (g_registry.Length > 0) return;
         Reg("Err_HasCodeAndPath", Err_HasCodeAndPath);
+        Reg("ParseColor_Named", ParseColor_Named);
+        Reg("ParseColor_HexAlpha", ParseColor_HexAlpha);
+        Reg("ParseColor_RejectsBad", ParseColor_RejectsBad);
+        Reg("SrgbToLinear_Endpoints", SrgbToLinear_Endpoints);
+        Reg("ParseColor_Palette", ParseColor_Palette);
+        Reg("ColorName_OnlyPairedDefaults", ColorName_OnlyPairedDefaults);
+        Reg("Num_OutOfRangeRecordsPath", Num_OutOfRangeRecordsPath);
+        Reg("Num_DistinguishesMissingFromWrongType", Num_DistinguishesMissingFromWrongType);
+        Reg("Bool_DoesNotCoerce", Bool_DoesNotCoerce);
+        Reg("Enum_RequiresAllowedString", Enum_RequiresAllowedString);
+        Reg("Id_RejectsLeadingDot", Id_RejectsLeadingDot);
+        Reg("Id_EnforcesLengthAndAlphabet", Id_EnforcesLengthAndAlphabet);
+        Reg("NoUnknownKeys_NamesTheKey", NoUnknownKeys_NamesTheKey);
+        Reg("Vec3_RejectsNonFinite", Vec3_RejectsNonFinite);
+        Reg("Vec3_RejectsNonFiniteNumber", Vec3_RejectsNonFiniteNumber);
+        Reg("Vec3_RejectsOverCoordinateLimit", Vec3_RejectsOverCoordinateLimit);
+        Reg("Vec3_RequiresThreeComponents", Vec3_RequiresThreeComponents);
+        Reg("Vec3_OnlyRequiresPresentWhenRequested", Vec3_OnlyRequiresPresentWhenRequested);
+        Reg("V_KeepsFirstErrorAndDefaultsLaterReads", V_KeepsFirstErrorAndDefaultsLaterReads);
+        Reg("V_RejectsNonObjectRoot", V_RejectsNonObjectRoot);
     }
 
     Json::Value@ RunAll() {

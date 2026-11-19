@@ -76,3 +76,47 @@ Ran 6 tests in 1.431s
 
 OK
 ```
+
+## 2026-11-19 — Task 2: validation core
+
+- Files changed: `src/Validate.as`, `src/Colors.as`, `src/Validate_Test.as`, `src/Colors_Test.as`,
+  `src/TestKit.as` (registrations only), and `docs/progress.md`.
+- Ran `tools/run-plugin-tests.sh` on leased instance 5 (`TM_MCP_PORT=30500`), using its Proton
+  `OpenplanetNext` directory. Openplanet `1.29.14` (`6fd4200f`), game build `2026-02-03 03:51:19`,
+  Draw3D `0.1.0` (unchanged). The managed reload found no loaded dependents. The DEV self-check log is
+  the observable surface for this deterministic, non-rendering task; no separate UI demo was needed.
+- The source and generated manifest matched the exact staged files checked and loaded. Final DEV staged
+  tree digest (sorted relative-path `sha256sum` listing, then SHA-256):
+  `33b7fe142678500b402a830527f9a14a973e5aef1253d55890a4fb1367c60b96`.
+
+RED: With only the tests, the staged LSP check stopped the runner before reload (31 errors for missing
+interfaces). Temporary interface stubs let the tests run in Openplanet; the stubs were replaced before
+commit. The decimal regression then reproduced a float-boundary mismatch before its fix. Numbered
+`Openplanet.log` excerpts (initial live RED window `[522916, 530276)`):
+
+```text
+3911:[   ScriptRuntime] [ WARN] [17:52:17.689] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / ParseColor_Named: Expected accent to be opaque #FFB020
+3917:[   ScriptRuntime] [ WARN] [17:52:17.690] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Num_OutOfRangeRecordsPath: Expected bad_value at obj.r
+3921:[   ScriptRuntime] [ WARN] [17:52:17.690] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Id_RejectsLeadingDot: Expected bad_value at obj.id
+3923:[   ScriptRuntime] [ WARN] [17:52:17.690] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / NoUnknownKeys_NamesTheKey: Expected bad_request at obj.zzz
+3924:[   ScriptRuntime] [ WARN] [17:52:17.690] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Vec3_RejectsNonFinite: Expected bad_value at obj.at[0]
+3926:[   ScriptRuntime] [ WARN] [17:52:17.690] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Vec3_RejectsOverCoordinateLimit: Expected bad_value at obj.at[0]
+3931:[   ScriptRuntime] [  LOG] [17:52:17.690] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 2 passed, 19 failed
+4227:[   ScriptRuntime] [ WARN] [17:58:07.448] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Num_DistinguishesMissingFromWrongType: Expected inclusive decimal minimum
+```
+
+GREEN: Two final reloads in fresh log windows `[571331, 578263)` and `[578263, 584980)`; no Draw3D
+compiler errors, warnings, or deprecations and no missed game compile diagnostic to file.
+
+```text
+4278:[    ScriptEngine] [ TRAC] [17:58:43.651] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+4302:[   ScriptRuntime] [  LOG] [17:58:43.653] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 21 passed, 0 failed
+4331:[    ScriptEngine] [ TRAC] [17:58:48.291] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+4355:[   ScriptRuntime] [  LOG] [17:58:48.293] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 21 passed, 0 failed
+```
+
+Staged DEV LSP summary (the non-DEV source check also reported zero errors/warnings):
+
+```text
+0 errors/warnings (8 info hidden: 5 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```

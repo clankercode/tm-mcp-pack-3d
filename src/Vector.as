@@ -1,7 +1,19 @@
 namespace Draw3D {
-    float VectorW(CamSnap@ c, const vec3 &in p) {
-        vec4 clip = c.camVp * p;
-        return clip.w;
+    // The camera is exactly the origin for homogeneous x, y and w. Use the matrix's
+    // linear part on a camera-relative input, without its rounded translation terms.
+    vec3 VectorClipPoint(CamSnap@ c, const vec3 &in p) {
+        vec4 delta(float(double(p.x) - double(c.pos.x)), float(double(p.y) - double(c.pos.y)),
+                   float(double(p.z) - double(c.pos.z)), 0);
+        vec4 clip = c.camVp * delta;
+        return vec3(clip.x, clip.y, clip.w);
+    }
+
+    float VectorW(CamSnap@ c, const vec3 &in p) { return VectorClipPoint(c, p).z; }
+
+    bool VectorProjectClip(CamSnap@ c, const vec3 &in clip, vec2 &out px) {
+        if (!Finite(clip) || !(clip.z < 0)) return false;
+        px = vec2(c.viewport.x, c.viewport.y) + (vec2(clip.x, clip.y) / clip.z + 1) / 2 * vec2(c.viewport.z, c.viewport.w);
+        return Finite(px.x) && Finite(px.y);
     }
 
     vec3 VectorLerp(const vec3 &in a, const vec3 &in b, double t) {
@@ -21,13 +33,26 @@ namespace Draw3D {
         return true;
     }
 
-    // Round only the resulting world coordinates, not the crossing parameter or the deltas.
+    vec3 VectorNearClip(const vec3 &in a, const vec3 &in b, double t, float nearZ) {
+        vec3 point = VectorLerp(a, b, t);
+        point.z = -nearZ;
+        return point;
+    }
+
+    // Input is world space; output is homogeneous (clip x, clip y, clip w), not world-space
+    // floats, which cannot represent a sub-millimetre near-plane offset far from the origin.
     bool ClipSegmentCam(const vec3 &in a, const vec3 &in b, CamSnap@ c, vec3 &out clippedA, vec3 &out clippedB) {
-        if (c is null || !c.ok) return false;
         double ta, tb;
-        if (!VectorNearRange(VectorW(c, a), VectorW(c, b), c.nearZ, ta, tb)) return false;
-        clippedA = ta == 0.0 ? a : VectorLerp(a, b, ta);
-        clippedB = tb == 1.0 ? b : VectorLerp(a, b, tb);
+        return VectorClipSpan(c, a, b, clippedA, clippedB, ta, tb);
+    }
+
+    bool VectorClipSpan(CamSnap@ c, const vec3 &in a, const vec3 &in b, vec3 &out ca, vec3 &out cb,
+                        double &out ta, double &out tb) {
+        if (c is null || !c.ok) return false;
+        vec3 x = VectorClipPoint(c, a), y = VectorClipPoint(c, b);
+        if (!Finite(x) || !Finite(y) || !VectorNearRange(x.z, y.z, c.nearZ, ta, tb)) return false;
+        ca = ta == 0.0 ? x : VectorNearClip(x, y, ta, c.nearZ);
+        cb = tb == 1.0 ? y : VectorNearClip(x, y, tb, c.nearZ);
         return true;
     }
 
@@ -39,15 +64,15 @@ namespace Draw3D {
     uint ClipPolygonInto(const array<vec3> &in poly, CamSnap@ c, array<vec3>@ outPoly) {
         uint n = 0;
         if (c is null || !c.ok || poly.IsEmpty()) return 0;
-        vec3 a = poly[poly.Length - 1];
-        float wa = VectorW(c, a);
+        vec3 a = VectorClipPoint(c, poly[poly.Length - 1]);
+        float wa = a.z;
         for (uint i = 0; i < poly.Length; i++) {
-            vec3 b = poly[i];
-            float wb = VectorW(c, b);
-            if (!Finite(wa) || !Finite(wb)) return 0;
+            vec3 b = VectorClipPoint(c, poly[i]);
+            float wb = b.z;
+            if (!Finite(a) || !Finite(b)) return 0;
             bool ina = wa <= -c.nearZ, inb = wb <= -c.nearZ;
             if (ina != inb && wa != -c.nearZ && wb != -c.nearZ)
-                VectorPutPoint(outPoly, n++, VectorLerp(a, b, VectorNearT(wa, wb, c.nearZ)));
+                VectorPutPoint(outPoly, n++, VectorNearClip(a, b, VectorNearT(wa, wb, c.nearZ), c.nearZ));
             if (inb) VectorPutPoint(outPoly, n++, b);
             a = b;
             wa = wb;
@@ -64,6 +89,10 @@ namespace Draw3D {
 
     void VectorBegin(CamSnap@ c) {
         nvg::Save();
+        VectorSetup(c);
+    }
+
+    void VectorSetup(CamSnap@ c) {
         nvg::Reset();
         nvg::Scissor(c.viewport.x, c.viewport.y, c.viewport.z, c.viewport.w);
         nvg::LineCap(nvg::LineCapType::Butt);
@@ -98,9 +127,7 @@ namespace Draw3D {
 
     bool VectorProjectSegment(CamSnap@ c, const vec3 &in a, const vec3 &in b, vec2 &out x, vec2 &out y) {
         vec3 ca, cb;
-        float wa, wb;
-        return ClipSegmentCam(a, b, c, ca, cb) && ProjectCam(c, ca, x, wa) && ProjectCam(c, cb, y, wb)
-            && wa < 0 && wb < 0;
+        return ClipSegmentCam(a, b, c, ca, cb) && VectorProjectClip(c, ca, x) && VectorProjectClip(c, cb, y);
     }
 
     // Build a single NanoVG stroke per layer. Break at near cuts and dash gaps, but not at a visible join.
@@ -140,23 +167,33 @@ namespace Draw3D {
     // Project the near-clipped span and keep its original world fractions for dash phase, caps and reveal.
     bool VectorProjectedSpan(CamSnap@ c, const vec3 &in a, const vec3 &in b, vec2 &out x, vec2 &out y,
                              double &out ta, double &out tb, float &out w0, float &out w1) {
-        if (!VectorNearRange(VectorW(c, a), VectorW(c, b), c.nearZ, ta, tb)) return false;
-        return ProjectCam(c, ta == 0.0 ? a : VectorLerp(a, b, ta), x, w0)
-            && ProjectCam(c, tb == 1.0 ? b : VectorLerp(a, b, tb), y, w1) && w0 < 0 && w1 < 0;
+        vec3 ca, cb;
+        if (!VectorClipSpan(c, a, b, ca, cb, ta, tb)) return false;
+        w0 = ca.z;
+        w1 = cb.z;
+        return VectorProjectClip(c, ca, x) && VectorProjectClip(c, cb, y);
     }
 
-    bool VectorDashSpan(CamSnap@ c, const vec3 &in a, const vec3 &in b, float pad,
-                        double &out first, double &out last) {
-        double ta, tb;
+    bool VectorDashBounds(CamSnap@ c, const vec3 &in ca, const vec3 &in cb, float pad,
+                          double &out first, double &out last) {
         vec2 x, y;
-        float w0, w1;
-        if (!VectorProjectedSpan(c, a, b, x, y, ta, tb, w0, w1)) return false;
+        if (!VectorProjectClip(c, ca, x) || !VectorProjectClip(c, cb, y)) return false;
         vec4 v = c.viewport;
         float x0, x1, y0, y1;
         if (!VectorScreenAxis(x.x, y.x, v.x - pad, v.x + v.z + pad, x0, x1)
             || !VectorScreenAxis(x.y, y.y, v.y - pad, v.y + v.w + pad, y0, y1)) return false;
-        first = ta + (tb - ta) * VectorWorldT(Math::Max(x0, y0), w0, w1);
-        last = ta + (tb - ta) * VectorWorldT(Math::Min(x1, y1), w0, w1);
+        first = VectorWorldT(Math::Max(x0, y0), ca.z, cb.z);
+        last = VectorWorldT(Math::Min(x1, y1), ca.z, cb.z);
+        return first < last;
+    }
+
+    bool VectorDashSpan(CamSnap@ c, const vec3 &in a, const vec3 &in b, float pad,
+                        double &out first, double &out last) {
+        vec3 ca, cb;
+        double ta, tb, lo, hi;
+        if (!VectorClipSpan(c, a, b, ca, cb, ta, tb) || !VectorDashBounds(c, ca, cb, pad, lo, hi)) return false;
+        first = ta + (tb - ta) * lo;
+        last = ta + (tb - ta) * hi;
         return first < last;
     }
 
@@ -167,17 +204,23 @@ namespace Draw3D {
 
     void VectorDashLine(VectorStrokePath@ path, CamSnap@ c, const vec3 &in a, const vec3 &in b,
                         double s0, double s1, Dash@ dash, double phase, float width, bool join = true) {
-        double ta, tb;
-        if (!VectorDashSpan(c, a, b, width, ta, tb)) { path.open = false; return; }
+        vec3 ca, cb;
+        double ta, tb, head, tail;
+        if (!VectorClipSpan(c, a, b, ca, cb, ta, tb) || !VectorDashBounds(c, ca, cb, width, head, tail)) {
+            path.open = false;
+            return;
+        }
         double length = s1 - s0;
-        double first = s0 + length * ta, last = s0 + length * tb;
+        double nearStart = s0 + length * ta, nearLength = length * (tb - ta);
+        double first = nearStart + nearLength * head, last = nearStart + nearLength * tail;
         double period = double(dash.onM) + double(dash.offM);
         for (double on = VectorOnStart(first, dash, phase); on < last; on += period) {
             double lo = on > first ? on : first, hi = on + dash.onM < last ? on + dash.onM : last;
             if (hi <= lo) continue;
-            vec3 p = VectorLerp(a, b, (lo - s0) / length);
-            vec3 q = VectorLerp(a, b, (hi - s0) / length);
-            path.Add(c, p, q, join && lo == s0);
+            vec2 p, q;
+            if (VectorProjectClip(c, VectorLerp(ca, cb, (lo - nearStart) / nearLength), p)
+                && VectorProjectClip(c, VectorLerp(ca, cb, (hi - nearStart) / nearLength), q))
+                path.Add(p, q, join && lo == s0);
             join = false;
         }
         if (last < s1 || s1 >= VectorOnStart(s1, dash, phase) + dash.onM) path.open = false;
@@ -236,8 +279,7 @@ namespace Draw3D {
         nvg::BeginPath();
         for (uint j = 0; j < count; j++) {
             vec2 px;
-            float w;
-            if (!ProjectCam(c, g_vectorClipped[j], px, w) || w >= 0) return false;
+            if (!VectorProjectClip(c, g_vectorClipped[j], px)) return false;
             if (j == 0) nvg::MoveTo(px);
             else nvg::LineTo(px);
         }
@@ -319,9 +361,19 @@ namespace Draw3D {
 
     class VectorCap {
         string kind;
-        vec2 tip, dir;
+        vec2 tip, dir, base;
         float width;
         float trim;
+
+        vec2 Base() { return base; }
+
+        void SetBase(const vec2 &in p) {
+            base = p;
+            vec2 chord = tip - base;
+            float len = chord.Length();
+            if (len > 1e-5f) dir = chord / len;
+            else width = 0; // coincident projected tip and base cannot form a head
+        }
 
         void Draw(float extra, bool tube, const vec4 &in color) {
             if (!(width > 0) || kind == "none") return;
@@ -330,7 +382,6 @@ namespace Draw3D {
                 return;
             }
             vec2 side(-dir.y, dir.x);
-            vec2 base = tip - dir * trim;
             nvg::BeginPath();
             nvg::MoveTo(tip);
             nvg::LineTo(base + side * (1.5f * width));
@@ -363,8 +414,8 @@ namespace Draw3D {
             hi = fromEnd ? g.length : e.reveal * g.length;
             loop = o.closed && e.reveal >= 1;
             if (!loop) {
-                Endpoint(start, o.startCap, lo, true);
-                Endpoint(end, o.endCap, hi, false);
+                Endpoint(start, o.startCap, lo);
+                Endpoint(end, o.endCap, hi);
             }
             coreLo = CoreEnd(true);
             coreHi = CoreEnd(false);
@@ -374,19 +425,18 @@ namespace Draw3D {
             return tube ? o.diameterM * cam.focalPx / Math::Max(cam.nearZ, -w) : o.widthPx * cam.pxScale;
         }
 
-        void Endpoint(VectorCap@ cap, const string &in kind, double s, bool first) {
+        void Endpoint(VectorCap@ cap, const string &in kind, double s) {
             if (kind == "none") return;
             vec3 p, tangent;
             Sample(g, s, p, tangent);
             vec4 v = cam.viewport;
-            vec2 px, dir;
-            float w;
-            if (!ProjectCam(cam, p, px, w) || w < -cam.farZ || w > -cam.nearZ
+            vec2 px;
+            vec3 clip = VectorClipPoint(cam, p);
+            float w = clip.z;
+            if (!VectorProjectClip(cam, clip, px) || w < -cam.farZ || w > -cam.nearZ
                 || px.x < v.x || px.x > v.x + v.z || px.y < v.y || px.y > v.y + v.w) return;
-            if (kind == "arrow" && !ScreenTangent(cam, p, tangent, dir)) return;
             cap.kind = kind;
             cap.tip = px;
-            cap.dir = first ? dir * -1.0f : dir;
             cap.width = Width(w);
             cap.trim = kind == "arrow" ? cap.width * (tube ? 2.0f : 2.6f) : 0;
         }
@@ -428,9 +478,11 @@ namespace Draw3D {
 
         // Consume projected spans from that endpoint, then convert the partial span back to metres.
         double CoreEnd(bool first) {
-            float remaining = first ? start.trim : end.trim;
+            VectorCap@ cap = first ? start : end;
+            float remaining = cap.trim;
             if (!(remaining > 0)) return first ? lo : hi;
             int i = int(SpanAt(first ? lo : hi));
+            vec2 base = cap.tip;
             for (; i >= 0 && uint(i + 1) < g.cum.Length; i += first ? 1 : -1) {
                 double from, to, ta, tb;
                 vec3 a, b;
@@ -441,17 +493,23 @@ namespace Draw3D {
                 }
                 vec2 x, y;
                 float w0, w1;
-                // An arrow may eat the entire visible run, but never a disconnected run across the near plane.
-                if (!VectorProjectedSpan(cam, a, b, x, y, ta, tb, w0, w1)) return first ? from : to;
+                // Never trim a disconnected run across the near plane.
+                if (!VectorProjectedSpan(cam, a, b, x, y, ta, tb, w0, w1)) {
+                    cap.SetBase(base);
+                    return first ? from : to;
+                }
                 float span = (y - x).Length();
                 if (span >= remaining) {
-                    float t = VectorWorldT(first ? remaining / span : 1 - remaining / span, w0, w1);
-                    return from + (to - from) * (ta + (tb - ta) * t);
+                    float u = first ? remaining / span : 1 - remaining / span;
+                    cap.SetBase(x + (y - x) * u);
+                    return from + (to - from) * (ta + (tb - ta) * VectorWorldT(u, w0, w1));
                 }
                 remaining -= span;
-                if (first && tb < 1.0) return from + (to - from) * tb;
-                if (!first && ta > 0.0) return from + (to - from) * ta;
+                base = first ? y : x;
+                if (first && tb < 1.0) { cap.SetBase(base); return from + (to - from) * tb; }
+                if (!first && ta > 0.0) { cap.SetBase(base); return from + (to - from) * ta; }
             }
+            cap.SetBase(base);
             return first ? hi : lo;
         }
 

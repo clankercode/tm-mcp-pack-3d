@@ -78,29 +78,30 @@ namespace Draw3D {
         return ClampLabel(vec2(safe.x, safe.y) + halfRange + dir * Math::Min(tx, ty), size, safe);
     }
 
+#if DEV
+    uint g_liveCalloutAnimations;
+#endif
+
     class CalloutAnim {
+#if DEV
+        CalloutAnim() { ++g_liveCalloutAnimations; }
+        ~CalloutAnim() { --g_liveCalloutAnimations; }
+#endif
+
         int quadrant = -1;
         double sinceMs;
         vec3 from, to; // label, leader, chip, blended independently (the pinned label stays put)
         vec2 origin, leader, chipDir;
         uint seen;
         uint64 sceneSeq;
-        uint revision;
-        CalloutMetrics labelMetrics, chipMetrics;
-
-        void BeginUse(uint64 seq, uint rev, uint pass) {
-            if (sceneSeq != seq || seen + 1 != pass) {
+        void BeginUse(uint64 seq, uint pass) {
+            if (sceneSeq != seq || (seen != pass && seen + 1 != pass)) {
                 quadrant = -1;
                 from = vec3();
                 to = vec3();
             }
-            if (sceneSeq != seq || revision != rev) {
-                labelMetrics.nominalPx = 0;
-                chipMetrics.nominalPx = 0;
-            }
             seen = pass;
             sceneSeq = seq;
-            revision = rev;
         }
 
         vec3 Weights(double nowMs, const vec3 &in target) {
@@ -201,15 +202,22 @@ namespace Draw3D {
         }
     }
 
+    class CalloutMeasureCache {
+        CalloutMetrics label, chip;
+    }
+
     class CalloutPass {
-        void Begin(CamSnap@ c) {
-            VectorBegin(c);
+        void Save() { nvg::Save(); }
+        void Setup(CamSnap@ c) {
+            VectorSetup(c);
             nvg::FontFace(g_calloutFont);
             nvg::TextAlign(int(nvg::Align::Left) | int(nvg::Align::Middle));
         }
         void End() { nvg::Restore(); }
+        void Fault(const string &in error) { warn("Draw3D callout pass: " + error); }
         void Draw(CalloutObj@ o, CalloutAnim@ anim, EvalObj@ e, CamSnap@ cam, bool label, bool leader,
                   const vec3 &in weights) {
+            if (o.renderCache is null) @o.renderCache = CalloutMeasureCache();
             vec4 accent = VectorColor(e);
             if (label || weights.x > 0 || weights.y > 0) DrawCalloutLabel(o, anim, e, cam, label, leader, weights, accent);
             if (weights.z > 0) DrawCalloutChip(o, anim, cam, VectorAlpha(accent, weights.z));
@@ -228,7 +236,7 @@ namespace Draw3D {
 
     void DrawCalloutLabel(CalloutObj@ o, CalloutAnim@ anim, EvalObj@ e, CamSnap@ cam,
                           bool label, bool leader, const vec3 &in weights, const vec4 &in accent) {
-        auto metrics = anim.labelMetrics;
+        auto metrics = o.renderCache.label;
         metrics.Measure(o, cam, false);
         float scale = cam.pxScale;
         vec2 size = metrics.size;
@@ -262,7 +270,7 @@ namespace Draw3D {
     }
 
     void DrawCalloutChip(CalloutObj@ o, CalloutAnim@ anim, CamSnap@ cam, const vec4 &in accent) {
-        auto metrics = anim.chipMetrics;
+        auto metrics = o.renderCache.chip;
         metrics.Measure(o, cam, true);
         float scale = cam.pxScale;
         vec2 dir = anim.chipDir, size = metrics.size;
@@ -298,22 +306,22 @@ namespace Draw3D {
                 if (o is null || o.lines.IsEmpty()) continue;
                 string state = CalloutDisplayState(e);
                 bool leader = state == "shown", label = leader || state == "leaderHidden", chip = state == "chip";
-                if (o.renderCache is null) {
-                    if (!label && !chip) continue;
-                    @o.renderCache = CalloutAnim();
-                }
-                auto anim = o.renderCache;
-                anim.BeginUse(e.sceneSeq, e.scene is null ? 0 : e.scene.revision, g_calloutPass);
+                auto anim = o.animation;
+                anim.BeginUse(e.sceneSeq, g_calloutPass);
                 vec3 weights = anim.Weights(s.nowMs, vec3(label ? 1 : 0, leader ? 1 : 0, chip ? 1 : 0));
                 if (chip) anim.chipDir = CalloutChipDirection(e, s.cam);
                 if (e.color.w * e.alpha <= 0 || (!label && !chip && weights == vec3())) continue;
                 if (!pass.FontReady()) continue;
-                if (!drawing) { pass.Begin(s.cam); drawing = true; }
+                if (!drawing) {
+                    pass.Save();
+                    drawing = true;
+                    pass.Setup(s.cam);
+                }
                 pass.Draw(o, anim, e, s.cam, label, leader, weights);
             }
         } catch {
             if (drawing) pass.End();
-            warn("Draw3D callout pass: " + getExceptionInfo());
+            pass.Fault(getExceptionInfo());
             return;
         }
         if (drawing) pass.End();

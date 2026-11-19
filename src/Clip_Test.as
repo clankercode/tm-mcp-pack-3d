@@ -7,14 +7,14 @@ namespace Tests {
         vec3 a, b;
         if (!Draw3D::ClipSegmentCam(back, front, c, a, b)) throw("crossing segment must survive");
         vec2 px;
-        float w;
-        if (!Draw3D::ProjectCam(c, a, px, w) || w >= 0) throw("clipped endpoint must not project mirrored");
-        AssertNear(w, -c.nearZ, 1e-5f, "clipped endpoint at near plane");
+        if (!Draw3D::VectorProjectClip(c, a, px)) throw("clipped endpoint must not project mirrored");
+        AssertNear(a.z, -c.nearZ, 1e-5f, "clipped endpoint at near plane");
         AssertNear(px.x, 960, 1e-3f, "clipped endpoint x");
         AssertNear(px.y, 540, 1e-3f, "clipped endpoint y");
-        AssertNear((b - front).Length(), 0, 0, "front endpoint unchanged");
+        vec3 frontClip = Draw3D::VectorClipPoint(c, front);
+        AssertNear((b - frontClip).Length(), 0, 0, "front endpoint unchanged");
         if (!Draw3D::ClipSegmentCam(front, back, c, b, a)) throw("reversed crossing segment must survive");
-        AssertNear((b - front).Length(), 0, 0, "reversed front endpoint unchanged");
+        AssertNear((b - frontClip).Length(), 0, 0, "reversed front endpoint unchanged");
     }
 
     [Test]
@@ -27,8 +27,7 @@ namespace Tests {
         auto clipped = Draw3D::ClipPolygonCam(poly, c);
         if (clipped.Length != 3) throw("one front vertex should leave a triangle");
         for (uint i = 0; i < clipped.Length; i++) {
-            vec4 clip = c.camVp * clipped[i];
-            if (clip.w > -c.nearZ + 1e-5f) throw("clipped polygon contains a vertex behind the near plane");
+            if (clipped[i].z > -c.nearZ + 1e-5f) throw("clipped polygon contains a vertex behind the near plane");
         }
     }
 
@@ -98,11 +97,43 @@ namespace Tests {
         vec3 a, b;
         if (!Draw3D::ClipSegmentCam(back, front, c, a, b)) throw("straddling 40 km span should survive");
         vec2 px;
-        float w;
-        if (!Draw3D::ProjectCam(c, a, px, w) || w >= 0) throw("crossing rounded to w=0 instead of the near plane");
-        AssertNear(w, -0.0005f, 1e-6f, "near depth for a long straddling span");
+        if (!Draw3D::VectorProjectClip(c, a, px)) throw("crossing rounded to w=0 instead of the near plane");
+        AssertNear(a.z, -0.0005f, 1e-6f, "near depth for a long straddling span");
         double t0, t1;
         if (!Draw3D::VectorDashSpan(c, back, front, 4, t0, t1)) throw("long straddling dash span should survive");
+    }
+    [Test]
+    void Arrow_BaseMeetsCoreAtBend(Tests::Context@ ctx) {
+        auto c = FrameCam();
+        auto r = TestRoute(c, {TestRoutePoint(c, 0, 0), TestRoutePoint(c, 40, 0), TestRoutePoint(c, 40, 5)}, "arrow");
+        vec3 p, tangent;
+        Draw3D::Sample(r.g, r.coreHi, p, tangent);
+        vec2 core;
+        float w;
+        Draw3D::ProjectCam(c, p, core, w);
+        vec2 base = r.end.Base();
+        AssertNear(base.x, core.x, 0.01f, "base meets core x on the preceding span");
+        AssertNear(base.y, core.y, 0.01f, "base meets core y on the preceding span");
+        AssertNear(base.x, 994.6f, 0.01f, "5.4 pixels of trim consumed on earlier span");
+        vec2 chord = (r.end.tip - base).Normalized();
+        AssertNear(Math::Dot(r.end.dir, chord), 1, 1e-5f, "arrow follows the base-to-tip chord");
+    }
+
+    [Test]
+    void NearClip_PreservesTinyDepthAt20Km(Tests::Context@ ctx) {
+        auto c = Draw3D::CamFromValues(iso4(mat4::Translate(vec3(0, 0, 20000))), 70, 16.0f / 9,
+                                       0.0005f, 50000, vec4(0, 0, 1920, 1080));
+        vec3 a = c.pos - c.dir * 2 - c.right * 0.2f;
+        vec3 b = c.pos + c.dir * 2 + c.right * 0.2f;
+        vec2 x, y;
+        double ta, tb;
+        float wa, wb;
+        if (!Draw3D::VectorProjectedSpan(c, a, b, x, y, ta, tb, wa, wb))
+            throw("projection must retain a near crossing well below one world ULP");
+        AssertNear(wa, -c.nearZ, 1e-7f, "clipped homogeneous depth");
+        AssertNear(wb, -2, 1e-5f, "front depth unchanged");
+        AssertNear(x.x, y.x, 0.1f, "unmirrored near endpoint on the same view ray");
+        if (!Draw3D::VectorDashSpan(c, a, b, 4, ta, tb)) throw("dash clipping must retain the same span");
     }
 }
 #endif

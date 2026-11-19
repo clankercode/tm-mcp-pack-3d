@@ -161,6 +161,11 @@ namespace Tests {
         Reg("NearClip_LongSpanDoesNotCancel", NearClip_LongSpanDoesNotCancel);
         Reg("Callout_WideTextFitsInset", Callout_WideTextFitsInset);
         Reg("Callout_MalformedEntriesDoNotUnbalanceBatch", Callout_MalformedEntriesDoNotUnbalanceBatch);
+        Reg("Arrow_BaseMeetsCoreAtBend", Arrow_BaseMeetsCoreAtBend);
+        Reg("NearClip_PreservesTinyDepthAt20Km", NearClip_PreservesTinyDepthAt20Km);
+        Reg("Callout_SetupFaultRestoresSave", Callout_SetupFaultRestoresSave);
+        Reg("Callout_RevisionKeepsAnimation", Callout_RevisionKeepsAnimation);
+        Reg("Callout_AnimationReleasedWithObject", Callout_AnimationReleasedWithObject);
     }
 
     Json::Value@ RunAll() {

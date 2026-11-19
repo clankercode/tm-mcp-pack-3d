@@ -280,18 +280,27 @@ def test_camera_call_timeout_reaps_child(clip, monkeypatch):
                 child.wait()
 
 
-def test_capture_settles_after_camera_timeout_before_teardown(clip, monkeypatch, tmp_path):
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_capture_settles_after_camera_timeout_before_teardown(clip, monkeypatch, tmp_path, interrupt):
     child_started = threading.Event()
     real_popen = subprocess.Popen
     children = []
 
     class Encoder:
+        returncode = None
+
         def wait(self, timeout):
             assert child_started.wait(2)
-            return 0
+            if interrupt and self.returncode is None:
+                signal.raise_signal(signal.SIGINT)
+                raise subprocess.TimeoutExpired("ffmpeg", timeout)
+            return self.returncode or 0
 
         def poll(self):
-            return 0
+            return self.returncode if interrupt else 0
+
+        def terminate(self):
+            self.returncode = -signal.SIGTERM
 
     def start(command, **kwargs):
         if command[0] == "ffmpeg":
@@ -323,10 +332,17 @@ def test_capture_settles_after_camera_timeout_before_teardown(clip, monkeypatch,
         return capture(spec, wid, path, *args)
 
     monkeypatch.setattr(clip, "capture_video", encode)
+    if interrupt:
+        def invalid_video(_):
+            raise clip.ClipError("partial MP4 cannot be probed")
+
+        monkeypatch.setattr(clip, "probe_video", invalid_video)
     assert clip.record(spec, 30500, 5, tmp_path, identity_check=False,
-                       camera_timeout=0.15, settle_s=1.25) == 1
+                       camera_timeout=0.15, settle_s=1.25) == (130 if interrupt else 1)
     assert events == [("settle", 1.25), ("teardown", -signal.SIGKILL)]
     evidence = json.loads((tmp_path / "test-clip.json").read_text())
+    if interrupt:
+        assert evidence["interrupted"] is True
     assert evidence["warnings"] == ["camera_call_timeout"]
     assert evidence["teardownRisk"]["settleDelayS"] == 1.25
     assert "may race" in evidence["teardownRisk"]["note"]
@@ -475,3 +491,64 @@ def test_interrupt_during_ffmpeg_spawn_reaps_child(clip, monkeypatch, tmp_path):
     assert clip.record(recipe(), 30500, 5, tmp_path, identity_check=False) == 130
     assert child.returncode == -signal.SIGTERM
     assert signal.getsignal(signal.SIGINT) == old_handler
+
+
+
+def test_two_sigints_during_capture_are_safe_with_event_locks_held(clip, tmp_path):
+    # Guard against a deadlock in a subprocess so a regression cannot hang pytest.
+    script = r"""
+import signal
+import subprocess
+import sys
+import threading
+from contextlib import ExitStack
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+import clip
+
+real_event = threading.Event
+locks = []
+teardown = []
+
+def event():
+    instance = real_event()
+    locks.append(instance._cond)
+    return instance
+
+class Encoder:
+    returncode = None
+
+    def wait(self, timeout):
+        if self.returncode is not None:
+            return self.returncode
+        with ExitStack() as stack:
+            for lock in locks:
+                stack.enter_context(lock)
+            signal.raise_signal(signal.SIGINT)
+            signal.raise_signal(signal.SIGINT)
+        raise subprocess.TimeoutExpired("ffmpeg", timeout)
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.returncode = -signal.SIGTERM
+
+encoder = Encoder()
+threading.Event = event
+clip.subprocess.Popen = lambda *a, **kw: encoder
+clip.resolve_window = lambda _: 12345
+clip.bridge_call = lambda port, entry: (teardown.append(entry["tool"]) is None, "")
+original_handler = signal.getsignal(signal.SIGINT)
+spec = dict(id="test-clip", durationS=4, setup=[], camera={"kind": "static"},
+            teardown=[dict(tool=tool, input={}) for tool in ("Close", "Restore")])
+assert clip.record(spec, 30500, 5, Path(sys.argv[2]), identity_check=False) == 130
+assert teardown == ["Close", "Restore"]
+assert encoder.returncode == -signal.SIGTERM
+assert signal.getsignal(signal.SIGINT) == original_handler
+"""
+    result = subprocess.run([sys.executable, "-B", "-c", script, str(clip.ROOT / "tools"), str(tmp_path)],
+                            capture_output=True, text=True, timeout=4)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.count("clip: interrupted") == 1

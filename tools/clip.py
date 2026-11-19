@@ -22,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -274,7 +275,7 @@ def drive_camera(schedule, start, duration, stop, invoke, warnings, stats):
         i += 1
 
 
-def capture_video(spec, window_id, path, invoke, interrupted, settle_s):
+def capture_video(spec, window_id, path, invoke, state, settle_s):
     duration = spec["durationS"]
     schedule = camera_schedule(spec)
     stop = threading.Event()
@@ -286,14 +287,14 @@ def capture_video(spec, window_id, path, invoke, interrupted, settle_s):
         try:
             start = time.monotonic()
             deadline = start + duration + 15
-            if not interrupted.is_set():
+            if not state.interrupted:
                 process = subprocess.Popen(capture_command(window_id, duration, path), stderr=stderr,
                                            env={**os.environ, "DISPLAY": DISPLAY}, start_new_session=True)
-            if schedule and not interrupted.is_set():
+            if schedule and not state.interrupted:
                 driver = threading.Thread(target=drive_camera,
                                           args=(schedule, start, duration, stop, invoke, warnings, stats))
                 driver.start()
-            while not interrupted.is_set():
+            while not state.interrupted:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise ClipError("ffmpeg capture timed out")
@@ -301,7 +302,7 @@ def capture_video(spec, window_id, path, invoke, interrupted, settle_s):
                     code = process.wait(timeout=min(remaining, 0.05))
                 except subprocess.TimeoutExpired:
                     continue
-                if code and not interrupted.is_set():
+                if code and not state.interrupted:
                     stderr.seek(0)
                     raise ClipError(f"ffmpeg capture exited {code}: {stderr.read().decode(errors='replace').strip()}")
                 break
@@ -370,29 +371,30 @@ def extract_jpeg(video, seconds, out, *, width=None):
 
 
 def record(spec, port, instance, out, *, identity_check=True, camera_timeout=5, settle_s=2):
-    interrupted = threading.Event()
+    state = SimpleNamespace(interrupted=False)
 
     def interrupt(*_):
-        if not interrupted.is_set():
-            interrupted.set()
-            print("clip: interrupted; waiting for cleanup", file=sys.stderr)
+        state.interrupted = True
 
     previous = signal.signal(signal.SIGINT, interrupt)
     try:
         try:
-            result = record_clip(spec, port, instance, out, identity_check, camera_timeout, settle_s, interrupted)
+            result = record_clip(spec, port, instance, out, identity_check, camera_timeout, settle_s, state)
         except (ClipError, OSError, ValueError):
-            if not interrupted.is_set():
+            if not state.interrupted:
                 raise
+            result = 130
+        if state.interrupted:
+            print("clip: interrupted", file=sys.stderr)
     finally:
         signal.signal(signal.SIGINT, previous)
-    return 130 if interrupted.is_set() else result
+    return 130 if state.interrupted else result
 
 
-def record_clip(spec, port, instance, out, identity_check, camera_timeout, settle_s, interrupted):
+def record_clip(spec, port, instance, out, identity_check, camera_timeout, settle_s, state):
     # Do not dispatch even teardown on an unverified endpoint.
     identity = verify_identity(port, instance) if identity_check else {"checked": False}
-    if interrupted.is_set():
+    if state.interrupted:
         return 130
     calls = []
     warnings = []
@@ -415,21 +417,29 @@ def record_clip(spec, port, instance, out, identity_check, camera_timeout, settl
     clip_id = spec["id"]
     with tempfile.TemporaryDirectory(prefix=f".{clip_id}-", dir=out) as staging:
         video, poster, sidecar = (Path(staging) / f"{clip_id}.{ext}" for ext in ("mp4", "jpg", "json"))
+        window_id = start = None
+        scheduled = len(camera_schedule(spec))
+        camera_stats = dict(scheduled=scheduled, issued=0, ok=0, skipped=scheduled)
+        camera_warnings = []
         try:
             window_id = resolve_window(instance)
             for call in spec["setup"]:
-                if interrupted.is_set():
-                    return 130
+                if state.interrupted:
+                    break
                 error = invoke("setup", call)
-                if interrupted.is_set():
-                    return 130
                 if error:
+                    if state.interrupted:
+                        warnings.append(error)
+                        break
                     raise ClipError(error)
-            if interrupted.is_set():
-                return 130
-            start = datetime.now(timezone.utc).isoformat()
-            camera_stats, camera_warnings = capture_video(spec, window_id, video, invoke, interrupted, settle_s)
-            warnings.extend(camera_warnings)
+            if not state.interrupted:
+                start = datetime.now(timezone.utc).isoformat()
+                camera_stats, camera_warnings = capture_video(spec, window_id, video, invoke, state, settle_s)
+                warnings.extend(camera_warnings)
+        except (ClipError, OSError, ValueError) as exc:
+            if not state.interrupted:
+                raise
+            warnings.append(str(exc))
         finally:
             for call in spec["teardown"]:
                 error = invoke("teardown", call)
@@ -437,30 +447,44 @@ def record_clip(spec, port, instance, out, identity_check, camera_timeout, settl
                     warnings.append(error)
                     print(f"clip: {error}", file=sys.stderr)
 
-        if interrupted.is_set():
-            return 130
-        metrics = probe_metrics(probe_video(video), spec["durationS"])
-        unique = unique_frames(video) if metrics["decodedFrames"] else 0
-        short = metrics.get("warning") == "short"
-        lag = camera_stats["issued"] * 10 < camera_stats["scheduled"] * 9
-        if lag:
-            metrics.setdefault("warning", "camera_lag")
         evidence = {"clipId": clip_id, "startTime": start, "requestedDurationS": spec["durationS"],
                     "windowId": window_id, "port": port, "instance": instance, "identity": identity,
-                    "bridgeCalls": calls, "cameraCalls": camera_stats, "uniqueFrames": unique, **metrics,
-                    "warnings": warnings.copy()}
+                    "bridgeCalls": calls, "cameraCalls": camera_stats, "warnings": warnings.copy()}
         if "camera_call_timeout" in warnings:
             evidence["teardownRisk"] = {"settleDelayS": settle_s,
                                         "note": "Teardown may race a still-running game-side camera call."}
-        if short:
-            evidence["warnings"].append("short")
-        if lag:
-            evidence["warnings"].append("camera_lag")
 
         def publish_sidecar():
+            if state.interrupted:
+                evidence["interrupted"] = True
             sidecar.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
             sidecar.replace(out / sidecar.name)
 
+        try:
+            if not state.interrupted:
+                metrics = probe_metrics(probe_video(video), spec["durationS"])
+                evidence.update(metrics)
+                if not state.interrupted:
+                    evidence["uniqueFrames"] = unique_frames(video) if metrics["decodedFrames"] else 0
+        except (ClipError, OSError, ValueError) as exc:
+            if not state.interrupted:
+                raise
+            evidence["warnings"].append(str(exc))
+        if state.interrupted:
+            # The encoder may not have produced a usable MP4. Keep the call
+            # and teardown evidence without claiming any new media artifacts.
+            evidence["mediaPublished"] = False
+            publish_sidecar()
+            print(out / sidecar.name)
+            return 130
+
+        short = metrics.get("warning") == "short"
+        lag = camera_stats["issued"] * 10 < camera_stats["scheduled"] * 9
+        if short:
+            evidence["warnings"].append("short")
+        if lag:
+            evidence.setdefault("warning", "camera_lag")
+            evidence["warnings"].append("camera_lag")
         video.replace(out / video.name)
         publish_sidecar()
         last_frame = max(0, metrics["decodedFrames"] - 1) / metrics["fps"]

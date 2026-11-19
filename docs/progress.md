@@ -550,3 +550,10 @@ No compile discrepancy between the game and the LSP.
 - Camera calls count as issued only after spawn. Capture stops scheduling new moves and waits for any in-flight call; only a timeout kills the camera CLI. Before teardown it waits `--settle-s` (default 2 s). The sidecar records `camera_call_timeout` and warns that the game-side coroutine may still be running; the delay cannot guarantee completion.
 - Host tests cover SIGINT during setup, teardown and ffmpeg spawn, skipped-before-spawn accounting, in-flight completion after stop, and timeout settlement before teardown. `pytest tools/test_clip.py -q`: 37 passed. Full host `pytest -q`: 46 passed.
 - Live `smoke-menu` on instance 5, port `30500`, X window `190840835`: **1920×1080, 60 fps (60/1), 180 decoded frames, 104 unique frames**, 3.000 s, no warnings. Identity verified (game PID `3734302`, Wine server/listener PID `3728802`); camera scheduled/issued/ok/skipped `0/0/0/0`. Verified the poster and three non-empty sample JPEGs under `/tmp/d3clips`. No game stopped or restarted; moving camera tested on the host only.
+
+## 2026-11-20 — Task 16a fix round 3
+
+- SIGINT now only assigns a flag. The main thread checks it at phase boundaries and during the timed encoder wait, then prints the interrupt notice once outside the handler. Teardown still runs to completion.
+- An interrupted recording publishes the bridge call log, camera counts, and warnings without requiring a usable MP4. A camera timeout retains `camera_call_timeout` and the game-side race note. The CLI exits 130; `mediaPublished: false` indicates that no new MP4 or poster was published.
+- RED: two SIGINTs with event locks held deadlocked in the timeout-guarded test; the interrupted camera-timeout test found no sidecar. GREEN: `pytest tools/test_clip.py -q`: 39 passed; full `pytest -q`: 48 passed.
+- Live `smoke-menu`, instance 5, port `30500`: 1920×1080, 60 fps, 180 decoded frames, 81 unique frames, no warnings. Identity check passed; all four camera counters were zero. Verified three non-empty sample JPEGs. No game stopped or restarted.

@@ -1,0 +1,6 @@
+native/build/
+native/dist/
+*.op
+__pycache__/
+.superpowers/
+docs/evidence/**/*.mp4

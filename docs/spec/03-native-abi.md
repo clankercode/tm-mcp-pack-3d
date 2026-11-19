@@ -72,7 +72,11 @@ bound and a new script generation can release a binding the previous one left be
   when the image holds nothing afterwards, and is synchronous. Entries are written only once an image is
   pinned, so `releaseFn` stays callable for the life of the process.
 - `releaseFn` is always called **outside** the registry lock: the caller copies the entries under the
-  lock, releases it, then calls them.
+  lock, releases it, then calls them. Before calling, it checks that `releaseFn` lies inside an
+  executable mapping of the module at `moduleBase`, using `GetModuleHandleExW(FROM_ADDRESS)`. It skips
+  (and counts) entries that fail.
+- Lock acquisition is bounded in total, not just per batch. When it times out, the operation returns
+  `D3_ERR_REGISTRY`. An image's own COM release never waits on the registry.
 
 There is no file on disk and nothing to recover after a crash: the table disappears with the process.
 
@@ -84,7 +88,7 @@ There is no file on disk and nothing to recover after a crash: the table disappe
 | `D3_ReleaseAll` | `int32_t (void)` | Calls `releaseFn` on every registered image, including this one. Reads no game memory and needs no build profile, so it is safe on any build. Returns `D3_OK`, or `D3_ERR_REGISTRY`. |
 | `D3_Bind` | `int32_t (void* device, void* ctx, void* swapchain, uint32_t flags, void* outToken)` | From any state. Releases every registered binding (as `D3_ReleaseAll`), runs the structural and identity checks (`02-renderer.md` § Binding), AddRefs, creates the overlay targets and pipelines, pins the image, registers it, and writes a new 64-bit token. `flags` must be 0 in v1. Resets the sequence state. Errors: `D3_ERR_BIND` (detail in `LastError`), `D3_ERR_REGISTRY`, `D3_ERR_RESOURCE`. On any error the image holds nothing. |
 | `D3_BindingInfo` | `int32_t (void* out, uint32_t capacity)` | Writes `{state, device, ctx, swapchain, token}` (5 × u64). Returns bytes written. |
-| `D3_Detach` | `int32_t (uint64_t token)` | Releases this image's binding (synchronously). Idempotent; safe from `OnDisabled`/`OnDestroyed`. A token that is not the current one returns `D3_ERR_ARGS` and changes nothing. |
+| `D3_Detach` | `int32_t (uint64_t token)` | Releases this image's binding (synchronously). Idempotent; safe from `OnDisabled`/`OnDestroyed`. Tokens are never 0. While bound, only the current token detaches. While the image holds no binding, `0` or the last issued token returns `D3_OK` and changes nothing. Any other token returns `D3_ERR_ARGS` and changes nothing. |
 | `D3_SubmitFrame` | `int32_t (const void* packet, uint32_t bytes, uint64_t token)` | Only when bound, with the current token. Validates and copies into the pending slot (§ Frame packet). |
 | `D3_DrawNow` | `int32_t (uint64_t token)` | One draw opportunity (`02-renderer.md` § Pass order). `D3_ERR_STATE` when not bound; `D3_ERR_ARGS` for a stale token. |
 | `D3_SetOptions` | `int32_t (uint32_t key, float value)` | `MSAA` (1 or 4, takes effect at the next target recreation), `STATS_ENABLED`. An unknown key returns `D3_ERR_ARGS`. |
@@ -95,8 +99,9 @@ There is no file on disk and nothing to recover after a crash: the table disappe
 Return codes: `0` `D3_OK`, `1` `D3_ERR_ARGS`, `2` `D3_ERR_BIND`, `3` `D3_ERR_STATE`,
 `4` `D3_ERR_DEVICE_LOST`, `5` `D3_ERR_PACKET`, `6` `D3_ERR_RESOURCE`, `7` `D3_ERR_REGISTRY`.
 
-The DLL never keeps a reference to a backbuffer outside one `D3_DrawNow` call: it gets the buffer and its
-view at the start of the pass and releases both before returning. Because that call runs inside the
+The DLL never takes a reference to a backbuffer outside one `D3_DrawNow` call: it gets the buffer and its
+view at the start of the pass and releases both before returning. (`D3_Bind` sizes the initial overlay
+targets from `IDXGISwapChain::GetDesc`, which takes no buffer reference.) Because that call runs inside the
 game's Present (`02-renderer.md` § Draw path), no `ResizeBuffers` can run at the same time.
 
 ## Frame packet

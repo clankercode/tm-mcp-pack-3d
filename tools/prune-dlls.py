@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 
 IMAGE = re.compile(r"draw3d_[0-9a-f]{4}_[0-9a-f]{8}\.dll\Z")
@@ -23,52 +24,61 @@ def file_identity(info):
 
 
 def mapped_images(proc_root):
-    """Return mapped file identities, or raise if the scan is incomplete."""
-    files = set()
+    """Return mapped identities and basenames, or raise if the scan is incomplete."""
+    files, names = set(), set()
     for process in proc_root.iterdir():
         if not process.name.isdecimal():
             continue
         try:
             if not is_trackmania(process):
                 continue
-            maps = (process / "maps").read_bytes()
-            if not maps.strip() and process.exists():
-                raise ValueError(f"Empty maps for PID {process.name}")
         except FileNotFoundError:
             if not process.exists():
                 continue  # A process that exited cannot still pin an image.
             raise
+        maps = (process / "maps").read_bytes()
+        if not maps.strip():
+            raise ValueError(f"Empty maps for PID {process.name}")
         for line in maps.splitlines():
             fields = line.split(None, 5)
             if len(fields) < 5:
                 raise ValueError(f"Invalid maps entry for PID {process.name}")
             major, minor = (int(part, 16) for part in fields[3].split(b":"))
             inode = int(fields[4])
+            path = fields[5].removesuffix(b" (deleted)") if len(fields) == 6 else b""
+            if path:
+                # Overlayfs can report different device/inode pairs for the
+                # same file. Keep same-named copies even across Wine prefixes.
+                names.add(os.path.basename(path).lower())
             if inode and (major or minor):
                 files.add((major, minor, inode))
-            elif len(fields) == 6 and fields[5].startswith(b"/"):
-                # No usable identity in maps. Resolve any file-backed pathname
-                # in the mapper's filesystem view, or leave pruning disabled.
-                path = fields[5]
-                if path.endswith(b" (deleted)"):
+            elif path.startswith(b"/"):
+                # No usable identity in maps. Resolve the file in the mapper's
+                # filesystem view, or leave pruning disabled if stat fails.
+                if fields[5] != path:
                     raise ValueError(f"Missing identity for deleted mapping in PID {process.name}")
                 path = os.fsdecode(path.replace(b"\\012", b"\n"))
                 files.add(file_identity((process / "root" / path.lstrip("/")).stat()))
-    return files
+    return files, names
 
 
 def prune(bin_dir, current, proc_root=Path("/proc")):
-    candidates = sorted(p for p in bin_dir.iterdir() if p.name != current
-                        and IMAGE.fullmatch(p.name) and p.is_file() and not p.is_symlink())
-    if not candidates:
-        return
     try:
-        files = mapped_images(proc_root)
+        candidates = {}
+        for image in sorted(bin_dir.iterdir()):
+            if image.name == current or not IMAGE.fullmatch(image.name):
+                continue
+            info = image.lstat()
+            if stat.S_ISREG(info.st_mode):
+                candidates[image] = file_identity(info)
+        if not candidates:
+            return
+        files, names = mapped_images(proc_root)
     except (OSError, ValueError) as error:
         print(f"Keeping superseded Draw3D DLLs: could not establish mapping status ({error})")
         return
-    for image in candidates:
-        if file_identity(image.stat()) not in files:
+    for image, identity in candidates.items():
+        if identity not in files and os.fsencode(image.name) not in names:
             image.unlink()
             print(f"Pruned unmapped Draw3D DLL: {image.name}")
 

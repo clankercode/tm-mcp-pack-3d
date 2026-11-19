@@ -132,3 +132,18 @@ Staged DEV LSP summary (the non-DEV source check also reported zero errors/warni
 ```text
 4523:[   ScriptRuntime] [  LOG] [18:05:29.840] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 22 passed, 0 failed
 ```
+
+## 2026-11-19 — Task 1: Fix round 3
+
+- Pruning now retains a superseded DLL if any `Trackmania` or `Trackmania.exe` maps entry matches by device/inode **or** basename. The basename check protects files whose identities differ under fuse-overlayfs; retaining same-named copies in other prefixes is an accepted tradeoff. Missing or unreadable maps, unresolved identities, and failed candidate stat calls retain the images. The fixtures also verify that an unmapped image is pruned and that a matching identity works under a different basename.
+- Managed reload now checks both IPv4 and IPv6 tables before selecting a listener owner. A wildcard IPv4 listener and an IPv4-mapped IPv6 listener on the same port with different owners cause an ambiguity error. Unrelated addresses are still ignored.
+- Before the changes, the fixtures reproduced two unsafe deletions, an uncaught stat error, and a missed listener ambiguity. No AngelScript changed and no live reload was run for this round.
+
+```text
+$ python3 tools/test_build_tools.py
+........
+----------------------------------------------------------------------
+Ran 8 tests in 1.700s
+
+OK
+```

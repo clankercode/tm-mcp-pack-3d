@@ -161,7 +161,37 @@ class BuildToolsTests(unittest.TestCase):
         prefix, _ = self.reload.listener(30020, self.proc)
         self.assertEqual(prefix, self.root / "lease-prefix")
 
-    def test_prune_same_basename_in_two_prefixes_by_identity(self):
+    def test_listener_rejects_ipv4_wildcard_and_mapped_ipv6_owners(self):
+        self.set_up_bridge()
+        port = 30020
+        (self.proc / "net/tcp").write_text(
+            f"header\n 0: 00000000:{port:04X} 00000000:0000 0A 0:0 0:0 0 1000 0 87654\n"
+        )
+        (self.proc / "net/tcp6").write_text(
+            f"header\n 0: 0000000000000000FFFF00000100007F:{port:04X} 00000000000000000000000000000000:0000 0A 0:0 0:0 0 1000 0 98766\n"
+        )
+        other = self.proc / "456" / "fd"
+        other.mkdir(parents=True)
+        (other / "10").symlink_to("socket:[98766]")
+        with self.assertRaisesRegex(RuntimeError, "Cannot identify a unique Wine listener"):
+            self.reload.listener(port, self.proc)
+
+    def test_prune_keeps_overlay_mapping_by_basename_despite_device_mismatch(self):
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        old = bin_dir / "draw3d_0100_11111111.dll"
+        old.touch()
+        info = old.stat()
+        device = f"{os.major(info.st_dev):02x}:{os.minor(info.st_dev) + 1:02x}"
+        game = self.proc / "222"
+        game.mkdir()
+        (game / "cmdline").write_bytes(b"Trackmania.exe\0")
+        (game / "maps").write_text(f"1-2 r-xp 00000000 {device} {info.st_ino} {old} (deleted)\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            load_tool("prune-dlls").prune(bin_dir, "draw3d_0100_22222222.dll", self.proc)
+        self.assertTrue(old.exists())
+
+    def test_prune_retains_same_basename_in_another_prefix(self):
         old = self.root / "prefix-1/bin/draw3d_0100_11111111.dll"
         other_image = self.root / "prefix-2/bin" / old.name
         for image in (old, other_image):
@@ -174,7 +204,7 @@ class BuildToolsTests(unittest.TestCase):
         (game / "maps").write_text(maps_entry(other_image))
         with contextlib.redirect_stdout(io.StringIO()):
             load_tool("prune-dlls").prune(old.parent, "draw3d_0100_22222222.dll", self.proc)
-        self.assertFalse(old.exists())
+        self.assertTrue(old.exists())
         self.assertTrue(other_image.exists())
 
     def test_prune_preserves_mapped_image_for_trackmania_without_exe(self):
@@ -184,7 +214,7 @@ class BuildToolsTests(unittest.TestCase):
         game = self.proc / "222"
         game.mkdir()
         (game / "cmdline").write_bytes(b"C:\\Games\\Trackmania\0")
-        (game / "maps").write_text(maps_entry(old))
+        (game / "maps").write_text(maps_entry(old).replace(old.name, "alias.dll"))
         with contextlib.redirect_stdout(io.StringIO()):
             load_tool("prune-dlls").prune(old.parent, "draw3d_0100_22222222.dll", self.proc)
         self.assertTrue(old.exists())
@@ -222,6 +252,29 @@ class BuildToolsTests(unittest.TestCase):
                 return read_bytes(path)
 
             with patch.object(Path, "read_bytes", restricted_read):
+                prune(bin_dir, current.name, self.proc)
+            self.assertTrue(old.exists())
+
+            def denied_maps(path):
+                if path == game / "maps":
+                    raise PermissionError("restricted maps")
+                return read_bytes(path)
+
+            with patch.object(Path, "read_bytes", denied_maps):
+                prune(bin_dir, current.name, self.proc)
+            self.assertTrue(old.exists())
+
+            stat, lstat = Path.stat, Path.lstat
+
+            def deny_stat(read):
+                def denied(path, *args, **kwargs):
+                    if path == old:
+                        raise PermissionError("restricted stat")
+                    return read(path, *args, **kwargs)
+                return denied
+
+            with (patch.object(Path, "stat", deny_stat(stat)),
+                  patch.object(Path, "lstat", deny_stat(lstat))):
                 prune(bin_dir, current.name, self.proc)
             self.assertTrue(old.exists())
             # A non-Trackmania process mapping the stale DLL does not block pruning.

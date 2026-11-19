@@ -77,8 +77,6 @@ def listener(port, proc_root):
             fields = row.split()
             if len(fields) > 9 and fields[3] == "0A" and fields[1] in endpoints:
                 sockets.add(f"socket:[{fields[9]}]")
-        if sockets:
-            break  # Prefer IPv4; only fall back to a possible dual-stack listener.
     if not sockets:
         raise RuntimeError(f"No local listener found on port {port}")
     owners = []

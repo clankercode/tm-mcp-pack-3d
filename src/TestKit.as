@@ -122,8 +122,10 @@ namespace Tests {
         Reg("SameEditorNewChallenge_Clears", SameEditorNewChallenge_Clears);
         Reg("TestDriveKeepsLastEditorIdentity", TestDriveKeepsLastEditorIdentity);
         Reg("NodAddress_MatchesObjectAndKeepsRefCount", NodAddress_MatchesObjectAndKeepsRefCount);
-        Reg("ObserveIdentity_MenuIsSafe", ObserveIdentity_MenuIsSafe);
+        Reg("ObserveIdentity_MatchesLiveState", ObserveIdentity_MatchesLiveState);
         Reg("Update_TicksStore", Update_TicksStore);
+        Reg("FirstSave_Keeps", FirstSave_Keeps);
+        Reg("ReopenSameMapSameEditor_Clears", ReopenSameMapSameEditor_Clears);
     }
 
     Json::Value@ RunAll() {

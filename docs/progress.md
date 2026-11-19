@@ -472,3 +472,60 @@ Staged DEV LSP summary (the source check before and after the edits also reporte
 ```text
 0 errors/warnings (5 info hidden: 3 unused field, 2 unused enum value — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
 ```
+
+## 2026-11-19 — Task 6 fix round 1
+
+Addresses the Task 6 review and controller rulings R32 and R33 (spec 04 § Lifetimes, "Two editor refinements", commit `2f9f669`).
+
+- Files changed:
+  - `src/MapEpoch.as`.
+  - `src/MapEpoch_Test.as`.
+  - `src/TestKit.as`: the MapEpoch `Reg` lines only (one rename, two new).
+  - This file.
+- Ran only on leased instance 5 (`TM_MCP_PORT=30500`), in the menu, Openplanet `1.29.14` (`6fd4200f`), game build `2026-02-03 03:51:19`, Draw3D `0.1.0` (unchanged). No loaded dependents.
+- Changes:
+  1. **R32, first save keeps marks.** In the Editor family, if the editor and challenge addresses are unchanged, the old UID was empty, the new UID is not, and no reload was seen, `Feed` adopts the new UID without incrementing.
+     - The last step of `SameEditorNewChallenge_Clears` is now kept, and a further step without a loading frame still clears.
+     - New test `FirstSave_Keeps`. It covers a save, a later UID change, a different challenge or editor, a save after a test-drive, and Play never adopting.
+  2. **R33, in-editor reload always clears.** `EpochIdentity` gains `reload`.
+     - `ObserveIdentity` splits the sub-mode reasons. Playground or test-drive frames (`CurrentPlayground` or `IsSwitchedToPlayground`) and nested non-map editors (`common is null`) are swallowed as before.
+     - A map editor with `Challenge is null` outside a playground is a reload frame.
+     - A reload frame in the same editor sets `EpochTracker.reloading`. The next plain editing frame then increments even if `SameAs` holds, and the flag clears. The flag also disables the R32 adoption.
+     - Exception: when an editor is first entered from Menu or Play, its opening load frames do not set the flag, so the open costs one increment, not two. This is covered in `MenuSameMapReopen_Clears`.
+     - New test `ReopenSameMapSameEditor_Clears`: `Editor(E1,M1,uidA)` → reload → `Editor(E1,M1,uidA)` increments. It also covers reload disabling the first-save adoption, reload followed by a playground frame, test-drive and nested-editor frames never setting the flag, and another editor's loading frame.
+     - `SameEditorNewChallenge_Clears` now has the null-challenge loading frame between challenges.
+  3. **`ObserveIdentity_MatchesLiveState`** (renamed from `ObserveIdentity_MenuIsSafe`). It derives the family from `GetApp()`. In Play or Editor it asserts `a == NodAddress(RootMap or Editor)` and `b == NodAddress(challenge)`; in the menu it asserts zeros and no UID. The always-true `ReconcileEpoch() == 0` check is gone.
+  4. **`NodAddress` exception path.** The catch now clears the slot through the nod overload with a null handle before the raw restore. The one exception is a slot that still holds a non-zero saved word, which means the zeroing never ran.
+  5. **Per-frame allocation.** `ObserveIdentity` refills one reused `g_observed`. `EpochTracker.Adopt` stores a `Clone()`, so it copies only on change and never aliases the caller's object.
+  6. **`Update_TicksStore`** now states that it advances every playing `g_store` scene by 1 s and reconciles the epoch, and that it must run only in the DEV self-check at load.
+- **Correction to the Task 6 "Address reuse" note.**
+  - A same-editor reopen that reuses the freed challenge's address is now detected, through the null-challenge loading frame (R33).
+  - A heap-reused address can still go unnoticed if the game never shows an observable intermediate frame between the two maps: no Menu frame, no editor loading frame, and no editor close. That applies to Play to Play, and to an editor swap with no loading frame.
+  - Whether the editor always shows a null-challenge frame during a reopen is unverified. G5 checks it.
+
+RED: the new and changed tests, with only the `reload` field added to `EpochIdentity` and the tracker unchanged.
+
+```text
+11537:[   ScriptRuntime] [  LOG] [22:18:21.520] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 104 registered
+11635:[   ScriptRuntime] [ WARN] [22:18:23.950] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / SameEditorNewChallenge_Clears: the new challenge saved under a UID: expected Feed to return false, got true
+11640:[   ScriptRuntime] [ WARN] [22:18:23.950] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / FirstSave_Keeps: Expected the first save to keep epoch 1
+11641:[   ScriptRuntime] [ WARN] [22:18:23.951] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / ReopenSameMapSameEditor_Clears: Expected the reopened map to start epoch 2
+11642:[   ScriptRuntime] [  LOG] [22:18:23.951] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 101 passed, 3 failed
+```
+
+GREEN: two fresh reloads, each 104/104. There were no Draw3D warnings or errors in the load sections, nor in about 8 s of menu frames after the second reload. The staged DEV tree digest is `f20c59587b66f0ab6d760f063be330c763051fdd53569382f94a3648d22c7bc7`.
+
+```text
+11727:[    ScriptEngine] [ TRAC] [22:20:49.374] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+11834:[   ScriptRuntime] [  LOG] [22:20:51.749] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 104 passed, 0 failed
+11881:[    ScriptEngine] [ TRAC] [22:20:58.509] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+11988:[   ScriptRuntime] [  LOG] [22:21:01.118] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 104 passed, 0 failed
+```
+
+Staged DEV LSP summary. The source checks before, on the RED tree and after each reported 0 errors/warnings, with no diagnostic in MapEpoch.as.
+
+```text
+0 errors/warnings (5 info hidden: 3 unused field, 2 unused enum value — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```
+
+No compile discrepancy between the game and the LSP.

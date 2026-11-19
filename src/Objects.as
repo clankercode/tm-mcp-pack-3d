@@ -102,6 +102,7 @@ namespace Draw3D {
     }
 
     class CalloutObj : Obj {
+        CalloutAnim@ renderCache; // owned by this immutable callout revision, not part of canonical data
         Anchor@ anchor;
         string text;
         array<string> lines;

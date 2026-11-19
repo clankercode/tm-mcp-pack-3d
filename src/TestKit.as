@@ -156,6 +156,11 @@ namespace Tests {
         Reg("SegmentCrossingNear_Clipped", SegmentCrossingNear_Clipped);
         Reg("PolygonBehind_Empty", PolygonBehind_Empty);
         Reg("SphereCenterBehind_Culled", SphereCenterBehind_Culled);
+        Reg("Chevron_HairpinKeepsMark", Chevron_HairpinKeepsMark);
+        Reg("Arrow_TrimCrossesShortSpans", Arrow_TrimCrossesShortSpans);
+        Reg("NearClip_LongSpanDoesNotCancel", NearClip_LongSpanDoesNotCancel);
+        Reg("Callout_WideTextFitsInset", Callout_WideTextFitsInset);
+        Reg("Callout_MalformedEntriesDoNotUnbalanceBatch", Callout_MalformedEntriesDoNotUnbalanceBatch);
     }
 
     Json::Value@ RunAll() {

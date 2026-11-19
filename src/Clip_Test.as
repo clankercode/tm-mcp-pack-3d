@@ -50,5 +50,59 @@ namespace Tests {
         AssertNear(Draw3D::VectorSphereRadius(-2, o, c), c.focalPx * o.radiusM / 2, 1e-4f,
             "front sphere radius projects at center depth");
     }
+    vec3 TestRoutePoint(Draw3D::CamSnap@ c, float x, float y) {
+        return c.pos + c.dir * 10 - c.right * (10 * x / c.focalPxX) - c.up * (10 * y / c.focalPx);
+    }
+
+    Draw3D::VectorRoute@ TestRoute(Draw3D::CamSnap@ c, const array<vec3> &in points, const string &in cap) {
+        auto o = Draw3D::PathObj();
+        o.startCap = cap;
+        o.endCap = cap;
+        string err;
+        @o.geom = Draw3D::BuildPath(points, false, false, err);
+        if (o.geom is null) throw("setup: path failed: " + err);
+        auto e = Draw3D::EvalObj();
+        e.reveal = 1;
+        return Draw3D::VectorRoute(o, e, c);
+    }
+
+    [Test]
+    void Chevron_HairpinKeepsMark(Tests::Context@ ctx) {
+        auto c = FrameCam();
+        vec3 p = TestRoutePoint(c, 0, 0);
+        auto r = TestRoute(c, {p, TestRoutePoint(c, 60, 0), TestRoutePoint(c, 50, 20), p}, "none");
+        if (!r.ChevronIntervalFits(r.lo, r.hi, 4)) throw("hairpin projects long enough despite its zero chord");
+        if (r.ChevronIntervalFits(r.lo, r.lo + (r.hi - r.lo) / 100, 4)) throw("tiny intervals should still be skipped");
+    }
+
+    [Test]
+    void Arrow_TrimCrossesShortSpans(Tests::Context@ ctx) {
+        auto c = FrameCam();
+        auto r = TestRoute(c, {TestRoutePoint(c, 0, 0), TestRoutePoint(c, 3, 0),
+            TestRoutePoint(c, 37, 0), TestRoutePoint(c, 40, 0)}, "arrow");
+        vec3 a, b, tangent;
+        Draw3D::Sample(r.g, r.coreLo, a, tangent);
+        Draw3D::Sample(r.g, r.coreHi, b, tangent);
+        vec2 px;
+        float w;
+        Draw3D::ProjectCam(c, a, px, w);
+        AssertNear(px.x, 970.4f, 0.01f, "start arrow: cut at 2.6 × 4 px, not at the end of the first span");
+        Draw3D::ProjectCam(c, b, px, w);
+        AssertNear(px.x, 989.6f, 0.01f, "end arrow: cut at 2.6 × 4 px, not at the start of the last span");
+    }
+
+    [Test]
+    void NearClip_LongSpanDoesNotCancel(Tests::Context@ ctx) {
+        auto c = Draw3D::CamFromValues(iso4(mat4::Translate(vec3())), 70, 16.0f / 9, 0.0005f, 50000, vec4(0, 0, 1920, 1080));
+        vec3 back = c.dir * -20000, front = c.dir * 20000;
+        vec3 a, b;
+        if (!Draw3D::ClipSegmentCam(back, front, c, a, b)) throw("straddling 40 km span should survive");
+        vec2 px;
+        float w;
+        if (!Draw3D::ProjectCam(c, a, px, w) || w >= 0) throw("crossing rounded to w=0 instead of the near plane");
+        AssertNear(w, -0.0005f, 1e-6f, "near depth for a long straddling span");
+        double t0, t1;
+        if (!Draw3D::VectorDashSpan(c, back, front, 4, t0, t1)) throw("long straddling dash span should survive");
+    }
 }
 #endif

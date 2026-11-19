@@ -88,7 +88,7 @@ def test_bridge_reports_tool_failure_even_if_transport_succeeded(clip, monkeypat
     assert clip.bridge_call(30500, call("SetEditorCamera")) == (False, "No map editor is active")
 
 
-@pytest.mark.parametrize("failure", [RuntimeError("capture broke"), KeyboardInterrupt()])
+@pytest.mark.parametrize("failure", [RuntimeError("capture broke")])
 def test_record_runs_teardown_on_capture_exception(clip, tmp_path, monkeypatch, failure):
     seen = []
 
@@ -131,7 +131,7 @@ def test_record_publishes_short_sidecar_and_exits_three(clip, tmp_path, monkeypa
     monkeypatch.setattr(clip, "resolve_window", lambda instance: 12345)
     monkeypatch.setattr(clip, "bridge_call", lambda *_: (True, ""))
 
-    def capture(spec, wid, path, invoke):
+    def capture(spec, wid, path, invoke, interrupted, settle_s):
         path.write_bytes(b"mp4")
         return dict(scheduled=0, issued=0, ok=0, skipped=0), []
 
@@ -167,59 +167,96 @@ def test_dry_run_does_not_need_game_or_create_output(clip, tmp_path, monkeypatch
     assert not out.exists()
 
 
-def test_second_sigint_does_not_interrupt_teardown(clip, tmp_path, monkeypatch):
+@pytest.mark.parametrize("during", ["setup", "teardown"])
+def test_sigint_preserves_teardown_and_restores_handler(clip, tmp_path, monkeypatch, capsys, during):
     events = []
     old_handler = signal.getsignal(signal.SIGINT)
 
     def bridge(port, entry):
-        if entry["tool"] == "Close":
+        tool = entry["tool"]
+        if tool == ("Open" if during == "setup" else "Close"):
             signal.raise_signal(signal.SIGINT)
-        events.append(entry["tool"])
+            signal.raise_signal(signal.SIGINT)
+        events.append(tool)
         return True, ""
 
-    def capture(*args):
-        raise KeyboardInterrupt
-
+    fake_record_outputs(clip, monkeypatch)
     monkeypatch.setattr(clip, "bridge_call", bridge)
-    monkeypatch.setattr(clip, "capture_video", capture)
-    monkeypatch.setattr(clip, "resolve_window", lambda _: 12345)
-    with pytest.raises(KeyboardInterrupt):
-        clip.record(recipe(teardown=[call("Close"), call("Restore")]), 30500, 5,
-                    tmp_path, identity_check=False)
-    assert events == ["Close", "Restore"]
+    if during == "setup":
+        monkeypatch.setattr(clip, "capture_video", lambda *a: pytest.fail("captured after SIGINT"))
+    spec = recipe(setup=[call("Open"), call("Next")], teardown=[call("Close"), call("Restore")])
+    assert clip.record(spec, 30500, 5, tmp_path, identity_check=False) == 130
+    assert events == (["Open", "Close", "Restore"] if during == "setup" else
+                      ["Open", "Next", "Close", "Restore"])
     assert signal.getsignal(signal.SIGINT) == old_handler
+    assert capsys.readouterr().err.count("clip: interrupted") == 1
 
 
-def test_camera_bridge_kills_and_reaps_child_on_stop(clip, monkeypatch):
-    child_started = threading.Event()
+def test_camera_cancelled_before_spawn_counts_as_skipped(clip, monkeypatch):
     stop = threading.Event()
-    real_popen = subprocess.Popen
-    children = []
+    monkeypatch.setattr(clip.subprocess, "Popen", lambda *a, **kw: pytest.fail("spawned after stop"))
 
-    def start(command, **kwargs):
-        child = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
-        children.append(child)
-        child_started.set()
-        return child
+    def invoke(phase, entry, stop, on_spawn):
+        stop.set()  # Stop after the scheduler selected a call, but before spawn.
+        ok, error = clip.bridge_call(30500, entry, stop=stop, on_spawn=on_spawn)
+        return None if ok else error
 
-    monkeypatch.setattr(clip.subprocess, "Popen", start)
+    stats = dict(scheduled=1, issued=0, ok=0, skipped=1)
+    clip.drive_camera([{"atS": 0, **call("Camera")}], clip.time.monotonic(), 4, stop, invoke, [], stats)
+    assert stats == dict(scheduled=1, issued=0, ok=0, skipped=1)
+
+
+def test_camera_bridge_finishes_current_call_after_stop(clip, monkeypatch):
+    started = threading.Event()
+    complete = threading.Event()
+    stop = threading.Event()
+    killed = []
+
+    class Child:
+        returncode = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def communicate(self, timeout):
+            started.set()
+            if not complete.wait(timeout):
+                raise subprocess.TimeoutExpired("camera", timeout)
+            self.returncode = 0
+            return json.dumps({"ok": True, "data": {"result": {"output": {}}}}), ""
+
+        def kill(self):
+            killed.append(True)
+            self.returncode = -signal.SIGKILL
+            complete.set()
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self):
+            return self.returncode
+
+    monkeypatch.setattr(clip.subprocess, "Popen", lambda *a, **kw: Child())
     replies = []
-    worker = threading.Thread(target=lambda: replies.append(
-        clip.bridge_call(30500, call("Camera"), stop=stop, timeout=5)))
+    worker = threading.Thread(target=lambda: replies.append(clip.bridge_call(
+        30500, call("Camera"), stop=stop, timeout=1)))
     worker.start()
     try:
-        assert child_started.wait(2)
+        assert started.wait(0.5)
         stop.set()
-        worker.join(2)
+        worker.join(0.12)
+        assert worker.is_alive()
+        assert not killed
+        complete.set()
+        worker.join(0.5)
         assert not worker.is_alive()
-        assert replies == [(False, "camera call cancelled")]
-        assert children[0].returncode == -signal.SIGKILL
+        assert replies == [(True, "")]
     finally:
-        for child in children:
-            if child.poll() is None:
-                child.kill()
-                child.wait()
-        worker.join(6)
+        complete.set()
+        worker.join(2)
 
 
 def test_camera_call_timeout_reaps_child(clip, monkeypatch):
@@ -233,8 +270,8 @@ def test_camera_call_timeout_reaps_child(clip, monkeypatch):
 
     monkeypatch.setattr(clip.subprocess, "Popen", start)
     try:
-        assert clip.bridge_call(30500, call("Camera"), stop=threading.Event(), timeout=0.1) == (
-            False, "camera call timed out after 0.1s")
+        with pytest.raises(clip.CameraCallTimeout, match="timed out after 0.1s"):
+            clip.bridge_call(30500, call("Camera"), stop=threading.Event(), timeout=0.1)
         assert children[0].returncode == -signal.SIGKILL
     finally:
         for child in children:
@@ -243,7 +280,7 @@ def test_camera_call_timeout_reaps_child(clip, monkeypatch):
                 child.wait()
 
 
-def test_capture_joins_camera_before_teardown(clip, monkeypatch, tmp_path):
+def test_capture_settles_after_camera_timeout_before_teardown(clip, monkeypatch, tmp_path):
     child_started = threading.Event()
     real_popen = subprocess.Popen
     children = []
@@ -251,10 +288,10 @@ def test_capture_joins_camera_before_teardown(clip, monkeypatch, tmp_path):
     class Encoder:
         def wait(self, timeout):
             assert child_started.wait(2)
-            return 1
+            return 0
 
         def poll(self):
-            return 1
+            return 0
 
     def start(command, **kwargs):
         if command[0] == "ffmpeg":
@@ -265,23 +302,35 @@ def test_capture_joins_camera_before_teardown(clip, monkeypatch, tmp_path):
         return child
 
     bridge = clip.bridge_call
-    returncodes_at_teardown = []
+    events = []
 
     def call_bridge(port, entry, **kwargs):
         if entry["tool"] == "Close":
-            returncodes_at_teardown.extend(child.returncode for child in children)
+            events.append(("teardown", children[0].returncode))
             return True, ""
         return bridge(port, entry, **kwargs)
 
     monkeypatch.setattr(clip.subprocess, "Popen", start)
     monkeypatch.setattr(clip, "bridge_call", call_bridge)
-    monkeypatch.setattr(clip, "resolve_window", lambda _: 12345)
+    monkeypatch.setattr(clip.time, "sleep", lambda duration: events.append(("settle", duration)))
     spec = recipe(camera={"kind": "calls", "calls": [{"atS": 0, **call("Camera")}]},
                   teardown=[call("Close")])
-    with pytest.raises(clip.ClipError, match="ffmpeg capture exited 1"):
-        clip.record(spec, 30500, 5, tmp_path, identity_check=False)
-    assert returncodes_at_teardown == [-signal.SIGKILL]
-    assert not list(tmp_path.iterdir())
+    capture = clip.capture_video
+    fake_record_outputs(clip, monkeypatch)
+
+    def encode(spec, wid, path, *args):
+        path.write_bytes(b"mp4")
+        return capture(spec, wid, path, *args)
+
+    monkeypatch.setattr(clip, "capture_video", encode)
+    assert clip.record(spec, 30500, 5, tmp_path, identity_check=False,
+                       camera_timeout=0.15, settle_s=1.25) == 1
+    assert events == [("settle", 1.25), ("teardown", -signal.SIGKILL)]
+    evidence = json.loads((tmp_path / "test-clip.json").read_text())
+    assert evidence["warnings"] == ["camera_call_timeout"]
+    assert evidence["teardownRisk"]["settleDelayS"] == 1.25
+    assert "may race" in evidence["teardownRisk"]["note"]
+    assert evidence["cameraCalls"] == dict(scheduled=1, issued=1, ok=0, skipped=0)
 
 
 def test_overdue_camera_moves_skip_to_newest_due(clip, monkeypatch):
@@ -290,7 +339,8 @@ def test_overdue_camera_moves_skip_to_newest_due(clip, monkeypatch):
     sent = []
     schedule = [{"atS": i / 2, **call("Camera", index=i)} for i in range(8)]
 
-    def invoke(phase, entry, stop):
+    def invoke(phase, entry, stop, on_spawn):
+        on_spawn()
         i = entry["input"]["index"]
         sent.append(i)
         now[0] += 1.6 if i == 0 else 0.5
@@ -308,7 +358,7 @@ def test_overdue_camera_moves_skip_to_newest_due(clip, monkeypatch):
 
 
 def fake_record_outputs(clip, monkeypatch, *, count=240, duration=4, camera_stats=None):
-    def capture(spec, wid, path, invoke):
+    def capture(spec, wid, path, invoke, interrupted, settle_s):
         path.write_bytes(b"mp4")
         return camera_stats or dict(scheduled=0, issued=0, ok=0, skipped=0), []
 
@@ -421,7 +471,7 @@ def test_interrupt_during_ffmpeg_spawn_reaps_child(clip, monkeypatch, tmp_path):
         return child
 
     monkeypatch.setattr(clip.subprocess, "Popen", start)
-    with pytest.raises(KeyboardInterrupt):
-        clip.capture_video(recipe(), 12345, tmp_path / "test.mp4", None)
+    monkeypatch.setattr(clip, "resolve_window", lambda _: 12345)
+    assert clip.record(recipe(), 30500, 5, tmp_path, identity_check=False) == 130
     assert child.returncode == -signal.SIGTERM
     assert signal.getsignal(signal.SIGINT) == old_handler

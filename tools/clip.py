@@ -7,6 +7,8 @@ SetEditorCamera); the last update reaches toDeg before capture ends.
 """
 
 import argparse
+from bisect import bisect_left, bisect_right
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from fractions import Fraction
 import json
@@ -15,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -25,6 +28,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "tools" / "clips.json"
 BRIDGE = "../tm-control-mcp/tools/call.py"
+TMC = Path("~/src/tm-ci-lease/tmc")
 WINDOW_SCRIPT = Path("~/.claude-api/skills/running-trackmania-on-x-boss/scripts/capture-instance-window.sh")
 DISPLAY = ":0"
 FPS = 60
@@ -117,15 +121,46 @@ def camera_schedule(spec):
     ]
 
 
-def bridge_call(port, call):
-    command = [sys.executable, BRIDGE, "--port", str(port), call["tool"], json.dumps(call["input"])]
+def bridge_command(port, route):
+    return [sys.executable, BRIDGE, "--port", str(port), route]
+
+
+def camera_subprocess(command, stop, timeout):
+    if stop.is_set():
+        raise ClipError("camera call cancelled")
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, errors="replace", start_new_session=True) as child:
+        try:
+            while not stop.is_set():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise ClipError(f"camera call timed out after {timeout:g}s")
+                try:
+                    stdout, stderr = child.communicate(timeout=min(remaining, 0.05))
+                    return subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
+                except subprocess.TimeoutExpired:
+                    continue
+            raise ClipError("camera call cancelled")
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait()
+
+
+def bridge_call(port, call, *, stop=None, timeout=5):
+    command = [*bridge_command(port, call["tool"]), json.dumps(call["input"])]
     try:
-        process = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=65)
+        if stop is None:
+            process = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=65)
+        else:
+            process = camera_subprocess(command, stop, timeout)
+    except (ClipError, OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+    try:
         response = json.loads(process.stdout)
         if not isinstance(response, dict) or type(response.get("ok")) is not bool:
             raise ValueError("expected a bridge response with a boolean 'ok'")
-    except (OSError, subprocess.SubprocessError) as exc:
-        return False, str(exc)
     except ValueError as exc:
         return False, process.stderr.strip() or f"invalid bridge response: {exc}"
 
@@ -151,6 +186,42 @@ def checked_output(command, label, timeout, **kwargs):
         raise ClipError(f"{label}: {exc}") from exc
 
 
+def verify_identity(port, instance):
+    label = f"cannot verify identity for instance {instance} on port {port}"
+    try:
+        status = json.loads(checked_output(bridge_command(port, "status"), label, 8, cwd=ROOT))
+        sock = status["data"]["socket"]
+        if status.get("ok") is not True or sock.get("state") != "listening" or sock.get("boundPort") != port:
+            raise ClipError(f"{label}: bridge did not report listening on {port} (boundPort={sock.get('boundPort')!r})")
+        status = json.loads(checked_output([sys.executable, str(TMC.expanduser()), "status", "-i",
+                                           str(instance), "--json"], label, 15))
+        game = status["instances"][str(instance)]
+        game_pids, wine_pids = game["game_pids"], game["wineserver_pids"]
+        if (not isinstance(game_pids, list) or len(game_pids) != 1 or not isinstance(wine_pids, list)
+                or not all(type(pid) is int and pid > 0 for pid in game_pids + wine_pids)):
+            raise ClipError(f"{label}: tmc did not identify a unique live game and its process set")
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise ClipError(f"{label}: unusable bridge or tmc status: {exc}") from exc
+
+    # tmc supplies the instance's process identities. Check the actual listener
+    # owner, not just the wanted/override port, which could belong to another game.
+    listeners = checked_output(["ss", "-H", "-ltnp", f"sport = :{port}"], label, 5)
+    pids = set()
+    for line in listeners.splitlines():
+        fields = line.split()
+        if len(fields) < 5 or fields[3].rsplit(":", 1)[0] not in ("127.0.0.1", "0.0.0.0", "*", "[::]", "[::ffff:127.0.0.1]"):
+            continue
+        owners = {int(pid) for pid in re.findall(r"\bpid=(\d+)", line)}
+        if not owners:
+            raise ClipError(f"{label}: listener owner is not visible")
+        pids.update(owners)
+    if not pids or not pids.issubset(game_pids + wine_pids):
+        raise ClipError(f"{label}: listener PIDs {sorted(pids)} do not match tmc game/Wine PIDs {game_pids + wine_pids}")
+    return {"checked": True, "boundPort": sock["boundPort"], "portOverride": sock.get("portOverride"),
+            "wantedPort": 30000 + instance * 100, "gamePids": game_pids,
+            "wineserverPids": wine_pids, "listenerPids": sorted(pids)}
+
+
 def resolve_window(instance):
     label = f"cannot resolve window for instance {instance}"
     output = checked_output(["bash", str(WINDOW_SCRIPT.expanduser()), "--print-wid", str(instance)], label, 15).strip()
@@ -166,20 +237,40 @@ def capture_command(window_id, duration, out):
             "-fps_mode", "cfr", "-t", str(duration), "-movflags", "+faststart", str(out)]
 
 
-def drive_camera(schedule, start, duration, stop, invoke, warnings):
-    for i, call in enumerate(schedule):
-        if stop.wait(max(0, start + call["atS"] - time.monotonic())):
+def drive_camera(schedule, start, duration, stop, invoke, warnings, stats):
+    offsets = [call["atS"] for call in schedule]
+    i = 0
+    while i < len(schedule):
+        if stop.wait(max(0, start + offsets[i] - time.monotonic())):
             return
-        if time.monotonic() >= start + duration:
-            warnings.append(f"camera: {len(schedule) - i} scheduled calls missed the capture deadline")
+        elapsed = time.monotonic() - start
+        if elapsed >= duration:
             return
-        try:
-            error = invoke("camera", call)
-        except Exception as exc:
-            error = f"camera {call['tool']}: {exc}"
+        # For irregular schedules the interval ends at the next distinct time.
+        # Preserve the order of multiple calls deliberately due at the same time.
+        next_time = bisect_right(offsets, offsets[i], lo=i + 1)
+        if next_time < len(schedule) and elapsed > offsets[next_time]:
+            newest = bisect_right(offsets, elapsed, lo=next_time) - 1
+            i = bisect_left(offsets, offsets[newest], lo=next_time, hi=newest)
+        call = schedule[i]
+        stats["issued"] += 1
+        stats["skipped"] -= 1
+        error = invoke("camera", call, stop)
         if error:
-            warnings.append(error)
+            if not stop.is_set():
+                warnings.append(error)
             return
+        stats["ok"] += 1
+        i += 1
+
+
+@contextmanager
+def sigint_handler(handler):
+    previous = signal.signal(signal.SIGINT, handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
 
 
 def capture_video(spec, window_id, path, invoke):
@@ -187,16 +278,28 @@ def capture_video(spec, window_id, path, invoke):
     schedule = camera_schedule(spec)
     stop = threading.Event()
     warnings = []
-    driver = None
+    stats = dict(scheduled=len(schedule), issued=0, ok=0, skipped=len(schedule))
+    process = driver = None
+    interrupted = False
+
+    def defer_interrupt(*_):
+        nonlocal interrupted
+        interrupted = True
+
     with tempfile.TemporaryFile() as stderr:
-        start = time.monotonic()
-        process = subprocess.Popen(capture_command(window_id, duration, path), stderr=stderr,
-                                   env={**os.environ, "DISPLAY": DISPLAY}, start_new_session=True)
         try:
-            if schedule:
-                driver = threading.Thread(target=drive_camera,
-                                          args=(schedule, start, duration, stop, invoke, warnings))
-                driver.start()
+            # Register cleanup before spawn and defer Ctrl-C until the child
+            # handle (and any started thread) is owned by this scope.
+            with sigint_handler(defer_interrupt):
+                start = time.monotonic()
+                process = subprocess.Popen(capture_command(window_id, duration, path), stderr=stderr,
+                                           env={**os.environ, "DISPLAY": DISPLAY}, start_new_session=True)
+                if schedule and not interrupted:
+                    driver = threading.Thread(target=drive_camera,
+                                              args=(schedule, start, duration, stop, invoke, warnings, stats))
+                    driver.start()
+            if interrupted:
+                raise KeyboardInterrupt
             try:
                 code = process.wait(timeout=duration + 15)
             except subprocess.TimeoutExpired as exc:
@@ -205,17 +308,20 @@ def capture_video(spec, window_id, path, invoke):
                 stderr.seek(0)
                 raise ClipError(f"ffmpeg capture exited {code}: {stderr.read().decode(errors='replace').strip()}")
         finally:
-            stop.set()
-            if process.poll() is None:
-                process.terminate()
+            with sigint_handler(signal.SIG_IGN):
+                stop.set()
                 try:
-                    process.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-            if driver is not None and driver.ident is not None:
-                driver.join()
-    return warnings
+                    if process is not None and process.poll() is None:
+                        process.terminate()
+                        try:
+                            process.wait(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.wait()
+                finally:
+                    if driver is not None and driver.ident is not None:
+                        driver.join()
+    return stats, warnings
 
 
 def probe_video(path):
@@ -254,6 +360,7 @@ def unique_frames(path):
 
 
 def extract_jpeg(video, seconds, out, *, width=None):
+    out.unlink(missing_ok=True)
     scale = ["-vf", f"scale={width}:-2"] if width is not None else []
     checked_output([*FFMPEG, "-ss", f"{seconds:.9f}", "-i", str(video), "-map", "0:v:0",
                     *scale, "-frames:v", "1", "-q:v", "2", str(out)], "ffmpeg JPEG extraction", 30)
@@ -261,13 +368,18 @@ def extract_jpeg(video, seconds, out, *, width=None):
         raise ClipError(f"ffmpeg produced no frame at {seconds:.3f}s in {video}")
 
 
-def record(spec, port, instance, out):
+def record(spec, port, instance, out, *, identity_check=True, camera_timeout=5):
+    # Do not dispatch even teardown on an unverified endpoint.
+    identity = verify_identity(port, instance) if identity_check else {"checked": False}
     calls = []
     warnings = []
 
-    def invoke(phase, call):
+    def invoke(phase, call, stop=None):
         try:
-            ok, error = bridge_call(port, call)
+            if stop is None:
+                ok, error = bridge_call(port, call)
+            else:
+                ok, error = bridge_call(port, call, stop=stop, timeout=camera_timeout)
         except Exception as exc:
             ok, error = False, str(exc) or type(exc).__name__
         except KeyboardInterrupt:
@@ -287,39 +399,62 @@ def record(spec, port, instance, out):
                 if error:
                     raise ClipError(error)
             start = datetime.now(timezone.utc).isoformat()
-            warnings.extend(capture_video(spec, window_id, video, invoke) or [])
+            camera_stats, camera_warnings = capture_video(spec, window_id, video, invoke)
+            warnings.extend(camera_warnings)
         finally:
-            interrupted = False
-            for call in spec["teardown"]:
-                try:
+            with sigint_handler(signal.SIG_IGN):
+                for call in spec["teardown"]:
                     error = invoke("teardown", call)
                     if error:
                         warnings.append(error)
                         print(f"clip: {error}", file=sys.stderr)
-                except KeyboardInterrupt:
-                    interrupted = True
-            if interrupted:
-                raise KeyboardInterrupt
 
         metrics = probe_metrics(probe_video(video), spec["durationS"])
-        unique = unique_frames(video)
-        extract_jpeg(video, metrics["durationS"] * 0.4, poster, width=960)
-        evidence = {"clipId": clip_id, "startTime": start, "requestedDurationS": spec["durationS"],
-                    "windowId": window_id, "port": port, "instance": instance, "bridgeCalls": calls,
-                    "uniqueFrames": unique, **metrics}
+        unique = unique_frames(video) if metrics["decodedFrames"] else 0
         short = metrics.get("warning") == "short"
-        evidence["warnings"] = [*warnings, *(["short"] if short else [])]
-        sidecar.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
-        for path in (video, poster, sidecar):
-            path.replace(out / path.name)
-    for warning in warnings:
-        if not warning.startswith("teardown "):  # Already surfaced, even if evidence generation failed.
-            print(f"clip: {warning}", file=sys.stderr)
+        lag = camera_stats["issued"] * 10 < camera_stats["scheduled"] * 9
+        if lag:
+            metrics.setdefault("warning", "camera_lag")
+        evidence = {"clipId": clip_id, "startTime": start, "requestedDurationS": spec["durationS"],
+                    "windowId": window_id, "port": port, "instance": instance, "identity": identity,
+                    "bridgeCalls": calls, "cameraCalls": camera_stats, "uniqueFrames": unique, **metrics,
+                    "warnings": warnings.copy()}
+        if short:
+            evidence["warnings"].append("short")
+        if lag:
+            evidence["warnings"].append("camera_lag")
+
+        def publish_sidecar():
+            sidecar.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+            sidecar.replace(out / sidecar.name)
+
+        video.replace(out / video.name)
+        publish_sidecar()
+        last_frame = max(0, metrics["decodedFrames"] - 1) / metrics["fps"]
+        seek = min(metrics["durationS"] * 0.4, last_frame)
+        try:
+            (out / poster.name).unlink(missing_ok=True)
+            try:
+                extract_jpeg(out / video.name, seek, poster, width=960)
+            except (ClipError, OSError):
+                if seek == 0:
+                    raise
+                extract_jpeg(out / video.name, 0, poster, width=960)
+            poster.replace(out / poster.name)
+        except (ClipError, OSError) as exc:
+            evidence["warnings"].append("poster_failed")
+            publish_sidecar()
+            print(f"clip: poster_failed: {exc}", file=sys.stderr)
+    for warning in camera_warnings:
+        print(f"clip: {warning}", file=sys.stderr)
     if short:
         print(f"clip: short: decoded {metrics['decodedFrames']} frames; expected {spec['durationS'] * FPS:g}",
               file=sys.stderr)
+    if lag:
+        print(f"clip: camera_lag: issued {camera_stats['issued']} of {camera_stats['scheduled']} scheduled calls",
+              file=sys.stderr)
     print(out / sidecar.name)
-    return 3 if short else 1 if warnings else 0
+    return 3 if short or lag else 1 if warnings else 0
 
 
 def sample_frames(video, count, out):
@@ -342,6 +477,8 @@ def main(argv=None):
     rec.add_argument("--instance", type=int, default=DEFAULT_INSTANCE)
     rec.add_argument("--out", type=Path, default=Path("clips"))
     rec.add_argument("--dry-run", action="store_true", help="print the plan without touching the game or output")
+    rec.add_argument("--camera-timeout", type=float, default=5, help="camera call timeout in seconds (default: 5)")
+    rec.add_argument("--no-identity-check", action="store_true", help=argparse.SUPPRESS)
     frames = sub.add_parser("frames", help="extract evenly spaced JPEGs")
     frames.add_argument("mp4", type=Path)
     frames.add_argument("--n", type=int, default=3)
@@ -360,6 +497,8 @@ def main(argv=None):
             else:
                 if not 1 <= args.port <= 65535 or args.instance < 0:
                     parser.error("--port must be in 1–65535 and --instance must be non-negative")
+                if not finite_number(args.camera_timeout) or args.camera_timeout <= 0:
+                    parser.error("--camera-timeout must be a positive finite number")
                 if args.clip_id not in specs:
                     parser.error(f"unknown clip {args.clip_id!r}; run clip.py list")
                 spec = specs[args.clip_id]
@@ -370,7 +509,8 @@ def main(argv=None):
                                       "capture": f"DISPLAY={DISPLAY} {shlex.join(command)}",
                                       "schedule": camera_schedule(spec)}, indent=2))
                 else:
-                    return record(spec, args.port, args.instance, out)
+                    return record(spec, args.port, args.instance, out,
+                                  identity_check=not args.no_identity_check, camera_timeout=args.camera_timeout)
         return 0
     except (ClipError, OSError, ValueError) as exc:
         print(f"clip: {exc}", file=sys.stderr)

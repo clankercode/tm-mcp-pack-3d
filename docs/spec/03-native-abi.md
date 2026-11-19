@@ -164,7 +164,10 @@ returns `D3_ERR_PACKET` with the field's offset in `LastError`, and leaves the p
 These are content failures. An unreadable `packet` pointer returns `D3_ERR_ARGS`, and failing to grow
 the DLL-owned copy buffer returns `D3_ERR_RESOURCE`. Both also leave the slot unchanged and count in
 `packetsRejected`. The packet's ABI field is accepted when `MM` matches and its `mm` is not newer than
-the DLL's; `pp` is ignored. Bits and enum values the layout does not define are reserved and must be 0.
+the DLL's; `pp` is ignored. Bits and enum values the layout does not define are reserved and must be 0,
+and so are the padding bytes between the end of one section and the next 16-byte boundary. (The producer
+reuses a buffer, so it must zero that padding explicitly.) `SolidVertex` alpha is written as 255 but is
+not validated, because the opaque pipeline ignores it.
 
 **Producer budget.** The tessellator enforces the 8 MiB limit, not only the decoder. It walks objects in
 draw order, computes each whole object's encoded size, and stops admitting objects at the first one that

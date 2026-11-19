@@ -254,7 +254,7 @@ Packets are submitted at most once per publish tick and consumed at most once.
   geometry supersedes it.
 - The DLL keeps one **pending** slot. `D3_SubmitFrame` copies the packet into the pending slot under a
   lock, replacing any older pending packet. A packet whose `seq` is not greater than the newest accepted
-  one is rejected (`D3_ERR_PACKET`, "stale seq") and does not disturb the pending packet.
+  one is rejected (`D3_ERR_PACKET`, `LastError` beginning `packet: seq: stale`) and does not disturb the pending packet.
 - A **draw opportunity** is a `D3_DrawNow` call with the current token. At each opportunity, the DLL
   atomically **claims** the pending packet (moving it out of the slot) and draws it. A claimed packet is
   never drawn again, even if its draw failed.

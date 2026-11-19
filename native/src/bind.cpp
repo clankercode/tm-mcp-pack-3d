@@ -134,6 +134,7 @@ int32_t create_targets(PreparedBinding &p, uint32_t requestedMsaa) {
 }  // namespace
 
 bool writable(void *ptr, size_t bytes) { return checked_range(ptr, bytes, writable_protection); }
+bool readable(const void *ptr, size_t bytes) { return checked_range(ptr, bytes, readable_protection); }
 
 int32_t prepare_binding(void *device, void *ctx, void *swapchain, uint32_t requestedMsaa,
                         PreparedBinding &out) {

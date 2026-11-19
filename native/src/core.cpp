@@ -53,6 +53,8 @@ public:
 template <typename T> void release(T *&p) { Com<T> owner(p); p = nullptr; }
 
 void release_binding() {
+    // Every unbind path (detach, rebind, device loss) clears the slot and seq.
+    packet_reset();
     if (!g.device) return;
     release(g.dsv);
     release(g.rtv);
@@ -177,11 +179,11 @@ int32_t __cdecl D3_Detach(uint64_t token) {
     release_binding();
     return D3_OK;
 }
-int32_t __cdecl D3_SubmitFrame(const void *, uint32_t, uint64_t token) {
+int32_t __cdecl D3_SubmitFrame(const void *packet, uint32_t bytes, uint64_t token) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;
     const int32_t rc = validate_bound(token);
-    return rc != D3_OK ? rc : fail(D3_ERR_STATE, "not implemented in this build");
+    return rc != D3_OK ? rc : packet_submit(packet, bytes, readable, g.stats, g.error, sizeof(g.error));
 }
 int32_t __cdecl D3_DrawNow(uint64_t token) {
     ApiGuard api;

@@ -16,7 +16,8 @@ function(draw3d_target target)
                            -Wall -Wextra -Wformat=2 -Werror=format -Wno-cast-function-type)
 endfunction()
 
-add_library(draw3d SHARED src/core.cpp src/registry.cpp src/bind.cpp src/compiler.cpp src/state_save.cpp)
+add_library(draw3d SHARED src/core.cpp src/registry.cpp src/bind.cpp src/compiler.cpp src/state_save.cpp
+            src/packet.cpp)
 draw3d_target(draw3d)
 target_include_directories(draw3d PRIVATE src)
 target_compile_definitions(draw3d PRIVATE DRAW3D_EXPORTS)
@@ -44,6 +45,10 @@ function(draw3d_test name)
 endfunction()
 
 draw3d_test(unit test/unit/bind_checks.cpp)
+# packet.cpp needs no D3D or image state; the host links its own copy to
+# observe the one-shot claim without a test-only DLL export.
+draw3d_test(packet test/unit/packet_test.cpp src/packet.cpp)
+target_include_directories(draw3d_packet PRIVATE src)
 draw3d_test(lifecheck test/lifecheck.cpp)
 draw3d_test(loadcheck test/loadcheck.cpp)
 draw3d_test(real_device test/real_device.cpp)

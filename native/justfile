@@ -19,6 +19,7 @@ native-build:
 
 native-unit: native-build
     DRAW3D_WINE_OVERRIDES='d3d11,dxgi=n' bash tools/wine-test.sh build/draw3d_unit.exe dist/current.dll build/fake/d3d11.dll build/fake/dxgi.dll
+    DRAW3D_WINE_OVERRIDES='d3d11,dxgi=n' bash tools/wine-test.sh build/draw3d_packet.exe dist/current.dll build/fake/d3d11.dll build/fake/dxgi.dll ../tests/golden/canonical.packet
 
 native-lifecheck: native-build
     DRAW3D_WINE_OVERRIDES='d3d11,dxgi=n' bash tools/wine-test.sh build/draw3d_lifecheck.exe dist/current.dll build/fake/d3d11.dll build/fake/dxgi.dll

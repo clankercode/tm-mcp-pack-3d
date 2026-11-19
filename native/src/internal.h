@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include "draw3d.h"
 #include "com.h"
+#include "packet.h"
 
 namespace draw3d {
 // Borrowed game pointers become COM-owned only in prepare_binding. All owners
@@ -21,6 +22,7 @@ struct PreparedBinding {
 int32_t prepare_binding(void *device, void *ctx, void *swapchain, uint32_t requestedMsaa,
                         PreparedBinding &out);
 bool writable(void *ptr, size_t bytes);
+bool readable(const void *ptr, size_t bytes);
 int32_t fail(int32_t code, const char *detail);
 int32_t resource_failure(const char *step, HRESULT hr);
 decltype(&D3DCompile) load_compiler(HMODULE &compiler);

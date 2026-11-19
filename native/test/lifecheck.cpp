@@ -309,8 +309,8 @@ void stale_token_args() {
     CHECK(a.Detach(first) == D3_ERR_ARGS);
     CHECK(a.DrawNow(first) == D3_ERR_ARGS);
     CHECK(a.SubmitFrame(nullptr, 0, first) == D3_ERR_ARGS);
-    CHECK(a.SubmitFrame(nullptr, 0, next) == D3_ERR_STATE);
-    CHECK(std::strcmp(a.LastError(), "not implemented in this build") == 0);
+    CHECK(a.SubmitFrame(nullptr, 0, next) == D3_ERR_PACKET);
+    CHECK(std::strstr(a.LastError(), "shorter than the 160-byte header") != nullptr);
     CHECK(a.DrawNow(next) == D3_ERR_STATE);
     CHECK(std::strcmp(a.LastError(), "not implemented in this build") == 0);
     CHECK(a.binding().token == next);

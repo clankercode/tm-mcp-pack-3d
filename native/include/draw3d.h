@@ -51,6 +51,43 @@ typedef struct D3Stats {
     uint32_t resizes, deviceLost, binds, wrongThreadCalls, pinned;
 } D3Stats;
 
+/* Frame packet (spec 03 § Frame packet): little-endian; after the header, each
+ * section starts at the next 16-byte boundary, in the order of the counts. */
+#define D3_PACKET_MAGIC 0x4B503344u /* 'D3PK' */
+#define D3_PACKET_MAX_BYTES 8388608u
+#define D3_DASH_NONE 0xFFFFu
+
+enum D3RangeFlags { D3_RANGE_SINGLE_COVERAGE = 1, D3_RANGE_CULL_FRONT = 2 };
+enum D3StrokeFlags { D3_STROKE_OPAQUE = 1, D3_STROKE_NEW_LAYER = 2, D3_STROKE_JOIN_AT_START = 4,
+                     D3_STROKE_OVERLAY = 8 };
+/* capFlags: start cap in bits 0-1, end cap in bits 2-3. */
+enum D3Cap { D3_CAP_NONE = 0, D3_CAP_ROUND = 1, D3_CAP_ARROW = 2, D3_CAP_DOT = 3 };
+enum D3DashKind { D3_DASH_KIND_DASH = 0, D3_DASH_KIND_CHEVRON = 1 };
+
+typedef struct D3PacketHeader {
+    uint32_t magic, abiVersion;
+    uint64_t seq;
+    float viewProj[16];
+    float cameraPos[3];
+    uint32_t cameraPad;   /* zero */
+    float viewport[4];    /* x, y, w, h in backbuffer pixels */
+    float nearZ, farZ, pxScale;
+    uint32_t reserved0;   /* zero */
+    uint32_t solidVerts, translucentVerts, translucentRanges, strokeSegs, dashStyles;
+    uint32_t reserved1[3];  /* zero */
+} D3PacketHeader;
+typedef struct D3SolidVertex { float pos[3]; int8_t normal[4]; /* w = 0 */ uint8_t rgba[4]; } D3SolidVertex;
+typedef struct D3TranslucentVertex { float pos[3]; uint8_t rgba[4]; } D3TranslucentVertex;
+typedef struct D3TranslucentRange { uint32_t firstVertex, vertexCount, flags, reserved; } D3TranslucentRange;
+typedef struct D3StrokeSeg {
+    float p0[3], s0, p1[3], s1, halfWidthPx;
+    uint8_t rgba[4];
+    uint16_t dashIndex;  /* D3_DASH_NONE or < dashStyles */
+    uint8_t layer, flags;
+    uint16_t capFlags, reserved;
+} D3StrokeSeg;
+typedef struct D3DashStyle { float onM, offM, phaseM; uint8_t kind, reserved[3]; } D3DashStyle;
+
 /* The ABI is Windows x64. Outputs use byte capacities; Images copies whole
  * entries up to capacity. While unbound, token 0 or the latest issued token detaches as a no-op.
  * On the wrong thread numeric exports return D3_ERR_STATE, and LastError
@@ -75,5 +112,15 @@ static_assert(sizeof(D3BindingInfo) == 40 && offsetof(D3BindingInfo, token) == 3
 static_assert(sizeof(D3Image) == 32 && offsetof(D3Image, releaseFn) == 24);
 static_assert(sizeof(D3Stats) == 92 && offsetof(D3Stats, gpuMsLast) == 64 &&
               offsetof(D3Stats, pinned) == 88);
+static_assert(sizeof(D3PacketHeader) == 160 && offsetof(D3PacketHeader, seq) == 8 &&
+              offsetof(D3PacketHeader, viewProj) == 16 && offsetof(D3PacketHeader, cameraPos) == 80 &&
+              offsetof(D3PacketHeader, viewport) == 96 && offsetof(D3PacketHeader, nearZ) == 112 &&
+              offsetof(D3PacketHeader, reserved0) == 124 && offsetof(D3PacketHeader, solidVerts) == 128 &&
+              offsetof(D3PacketHeader, dashStyles) == 144 && offsetof(D3PacketHeader, reserved1) == 148);
+static_assert(sizeof(D3SolidVertex) == 20 && sizeof(D3TranslucentVertex) == 16 &&
+              sizeof(D3TranslucentRange) == 16 && sizeof(D3StrokeSeg) == 48 && sizeof(D3DashStyle) == 16);
+static_assert(offsetof(D3StrokeSeg, halfWidthPx) == 32 && offsetof(D3StrokeSeg, dashIndex) == 40 &&
+              offsetof(D3StrokeSeg, layer) == 42 && offsetof(D3StrokeSeg, capFlags) == 44 &&
+              offsetof(D3DashStyle, kind) == 12);
 #endif
 #endif

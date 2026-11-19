@@ -9,6 +9,7 @@ void Main() {
 #if DEV
     Tests::RunAll();
 #endif
+    Meta::StartWithRunContext(Meta::RunContext::UpdateSceneEngine, Draw3D::PublishLoop);
 }
 
 // dt is milliseconds. Task 7's publish loop also reconciles the epoch at each tick.

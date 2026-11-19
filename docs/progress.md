@@ -557,3 +557,48 @@ No compile discrepancy between the game and the LSP.
 - An interrupted recording publishes the bridge call log, camera counts, and warnings without requiring a usable MP4. A camera timeout retains `camera_call_timeout` and the game-side race note. The CLI exits 130; `mediaPublished: false` indicates that no new MP4 or poster was published.
 - RED: two SIGINTs with event locks held deadlocked in the timeout-guarded test; the interrupted camera-timeout test found no sidecar. GREEN: `pytest tools/test_clip.py -q`: 39 passed; full `pytest -q`: 48 passed.
 - Live `smoke-menu`, instance 5, port `30500`: 1920×1080, 60 fps, 180 decoded frames, 81 unique frames, no warnings. Identity check passed; all four camera counters were zero. Verified three non-empty sample JPEGs. No game stopped or restarted.
+
+## 2026-11-19 — Task 7: camera and snapshot
+
+- `Camera3D.as`: `CamSnap`, `ReadCamera` (copied from `Openplanet/Plugins/Camera/Main.as`), `CamFromValues` (the test seam), `ProjectCam` (Camera/Impl.as convention, `w < 0` in front, `w == 0` invalid), and `WireMatrix` (`-vp`, spec 03 order). `dir` is derived from `vp` (the clip-x and clip-y rows) and tested to project to the viewport centre with `w < 0`. `pxScale = viewport.w / 1080`.
+- `Frame.as`: `EvalObj`, `FrameSnapshot`, `BuildSnapshotWith(cam, nowMs[, car])`, `BuildSnapshot`, `g_snap`, `g_lastDrawnSnap`, `PublishLoop` (started in `Main()` in `UpdateSceneEngine`) and a `Publish()` stub. Anchors resolve in dependency order (object, `top`, `start`/`end`/`t`, point, car with world or car frame). Follow pose, reveal, dash phase and pulse come from `Clock.as`. Snapshots and `EvalObj`s are pooled, and path bounds are cached per `PathGeom`.
+- States use spec 05's names (`onscreen`, `partial`, `offscreen`, `behind`, `tooSmall`, `hidden`, `anchorUnavailable`, `noCamera`), plus `beyondMaxDistance` for callouts. The brief's `ok` is `onscreen`.
+- Fade: per spec 05 § CreateScene, only `CloseScene` (single and `all`) calls `Draw3D::FadeOut`. TTL expiry, epoch changes and owner loss remove marks at once, so `Tick` and `OnEpoch` are unchanged. Ghosts keep their last `EvalObj`s and fall linearly to 0 over `fade` (rounded to whole ms). `fade: 0` removes at once. Scenes also fade in over `fade` from their first snapshot.
+
+RED: the four new files with compile-only stubs and 11 new `Reg` lines.
+
+```text
+14264:[    ScriptEngine] [ TRAC] [00:28:49.793] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+14266:[   ScriptRuntime] [  LOG] [00:28:49.796] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 115 registered
+14371:[   ScriptRuntime] [ WARN] [00:28:52.335] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / NativeAndCameraAgree: Expected the fixed camera to be ok
+14372:[   ScriptRuntime] [ WARN] [00:28:52.335] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / WSignsOpposite: Camera w should be negative in front, front 0: 1
+14373:[   ScriptRuntime] [ WARN] [00:28:52.335] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / WZeroInvalid: Test setup: expected w = 0 exactly, got 1
+14374:[   ScriptRuntime] [ WARN] [00:28:52.335] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / CamDir_ProjectsToViewportCentre: dir length: expected 1, got 0
+14375:[   ScriptRuntime] [ WARN] [00:28:52.336] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Snapshot_NoCameraIsSafe: Expected 6 evaluated objects, got 0
+14376:[   ScriptRuntime] [ WARN] [00:28:52.338] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Anchor_ChainResolvesInOrder: Expected 'ball' in the snapshot for selfcheck-frame-chain
+14377:[   ScriptRuntime] [ WARN] [00:28:52.338] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / CarAnchor_NoCar_AnchorUnavailable: Expected 'tag' in the snapshot for selfcheck-frame-car
+14378:[   ScriptRuntime] [ WARN] [00:28:52.339] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / FadeOnClose_KeepsLastStateForFade: Bad test JSON: ... 'center':[-nan(ind),...] (stub camera)
+14379:[   ScriptRuntime] [ WARN] [00:28:52.339] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / TooSmall_BelowOnePx: Bad test JSON: ... (stub camera)
+14380:[   ScriptRuntime] [ WARN] [00:28:52.339] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Callout_BeyondMaxDistance: Bad test JSON: ... (stub camera)
+14381:[   ScriptRuntime] [ WARN] [00:28:52.339] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Classify_BehindOffscreenPartialHidden: Bad test JSON: ... (stub camera)
+14382:[   ScriptRuntime] [  LOG] [00:28:52.339] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 104 passed, 11 failed
+```
+
+The first implementation run failed to compile in game. The LSP had reported 0 errors on `CDx11Viewport@ viewport = app.Viewport`, but the game said: `Camera3D.as (77, 39) : ERR : Can't implicitly convert from 'CHmsViewport@&' to 'CDx11Viewport@'.` I replaced it with `auto`. The next run was 114/115 (log line 14888): a ghost ended at alpha 1.2e-8 because `0.2f × 1000` is not 200. Fade durations are now rounded to whole ms.
+
+GREEN: two fresh reloads, each 115/115. There were no Draw3D warnings or errors after the second load, with the publish loop running in the menu (no camera). The staged DEV tree digest (sorted `sha256sum` listing excluding `bin/`, then SHA-256) is `e2c773d9bd18ddd7e0b5f1cdc023912ea0d117883d2b7552fb3b7d791a53874f`.
+
+```text
+14944:[    ScriptEngine] [ TRAC] [00:46:07.551] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+15062:[   ScriptRuntime] [  LOG] [00:46:10.102] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 115 passed, 0 failed
+15116:[    ScriptEngine] [ TRAC] [00:46:27.212] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+15234:[   ScriptRuntime] [  LOG] [00:46:29.952] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 115 passed, 0 failed
+```
+
+Staged DEV LSP summary:
+
+```text
+0 errors/warnings (5 info hidden: 3 unused field, 2 unused enum value — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```
+
+Files changed: `src/Camera3D.as`, `src/Frame.as`, `src/Camera3D_Test.as`, `src/Frame_Test.as` (new); `src/TestKit.as` (11 `Reg` lines); `src/Main.as` (the `StartWithRunContext` line); `src/Scenes.as` (two `FadeOut` calls in `Close`).

@@ -126,6 +126,17 @@ namespace Tests {
         Reg("Update_TicksStore", Update_TicksStore);
         Reg("FirstSave_Keeps", FirstSave_Keeps);
         Reg("ReopenSameMapSameEditor_Clears", ReopenSameMapSameEditor_Clears);
+        Reg("NativeAndCameraAgree", NativeAndCameraAgree);
+        Reg("WSignsOpposite", WSignsOpposite);
+        Reg("WZeroInvalid", WZeroInvalid);
+        Reg("CamDir_ProjectsToViewportCentre", CamDir_ProjectsToViewportCentre);
+        Reg("Snapshot_NoCameraIsSafe", Snapshot_NoCameraIsSafe);
+        Reg("Anchor_ChainResolvesInOrder", Anchor_ChainResolvesInOrder);
+        Reg("CarAnchor_NoCar_AnchorUnavailable", CarAnchor_NoCar_AnchorUnavailable);
+        Reg("FadeOnClose_KeepsLastStateForFade", FadeOnClose_KeepsLastStateForFade);
+        Reg("TooSmall_BelowOnePx", TooSmall_BelowOnePx);
+        Reg("Callout_BeyondMaxDistance", Callout_BeyondMaxDistance);
+        Reg("Classify_BehindOffscreenPartialHidden", Classify_BehindOffscreenPartialHidden);
     }
 
     Json::Value@ RunAll() {

@@ -758,6 +758,7 @@ namespace Draw3D {
             if (all) {
                 for (uint i = 0; i < scenes.Length; i++) {
                     if (scenes[i].owner == owner) closed.Add(Json::Value(scenes[i].name));
+                    if (scenes[i].owner == owner && this is g_store) FadeOut(scenes[i]);
                 }
                 DropOwner(owner);
             } else {
@@ -769,6 +770,7 @@ namespace Draw3D {
                     auto conflict = CheckRevision(v, input, scenes[i]);
                     if (!v.ok()) return Fail(v);
                     if (conflict !is null) return conflict;
+                    if (this is g_store) FadeOut(scenes[i]);
                     scenes.RemoveAt(uint(i));
                     closed.Add(Json::Value(name));
                 }

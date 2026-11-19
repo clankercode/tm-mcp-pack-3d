@@ -35,7 +35,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "objects[0].center"
+   "path": "objects[0].center",
+   "hint": "Use min and max for an axis-aligned box, or center, size and angles for an oriented one."
   }
  }
 }

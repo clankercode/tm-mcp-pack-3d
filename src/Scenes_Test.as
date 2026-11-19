@@ -220,6 +220,18 @@ namespace Tests {
         if (Revision(store, "mcp", "tour") != 2 || Ids(store, "mcp", "tour") != "ball") throw("Expected the scene unchanged at revision 2");
     }
 
+    // schema, expectRevision and count are published as JSON numbers, so the pack rejects fractions itself.
+    [Test]
+    void IntegerFields_RejectFractions(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kBall + "],'schema':1")), "schema 1");
+        ExpectErr(store.Create("mcp", SceneReq("frac", "'schema':1.5")), "bad_value", "schema", "fractional schema");
+        ExpectErr(store.Create("mcp", SceneReq("two", "'schema':2")), "bad_request", "schema", "schema 2");
+        ExpectErr(store.Apply("mcp", SceneReq("tour", "'expectRevision':1.5")), "bad_value", "expectRevision", "fractional revision");
+        ExpectErr(Draw3D::SamplePathTool("mcp", Jq("{'points':[[0,0,0],[10,0,0]],'count':2.5}")), "bad_value", "count", "fractional count");
+        if (Revision(store, "mcp", "tour") != 1) throw("Expected the scene unchanged at revision 1");
+    }
+
     [Test]
     void CloseMissing_SucceedsWithWarning(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();

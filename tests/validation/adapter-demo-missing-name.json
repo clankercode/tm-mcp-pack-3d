@@ -7,7 +7,8 @@
   "adapter": "invalid_input",
   "pack": {
    "code": "bad_request",
-   "path": "name"
+   "path": "name",
+   "hint": "Use tour, region, route or callout."
   }
  }
 }

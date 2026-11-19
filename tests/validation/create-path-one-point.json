@@ -22,7 +22,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "objects[0].points"
+   "path": "objects[0].points",
+   "hint": "Use 2 to 2048 points."
   }
  }
 }

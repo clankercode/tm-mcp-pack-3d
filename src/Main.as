@@ -10,10 +10,12 @@ namespace Draw3D {
     void Start() {
         if (g_started) return;
         g_started = true;
+        // The publish coroutine first, so drawing never depends on the bridge.
+        if (!g_publishStarted) {
+            g_publishStarted = true;
+            Meta::StartWithRunContext(Meta::RunContext::UpdateSceneEngine, PublishLoop);
+        }
         StartPack();
-        if (g_publishStarted) return;
-        g_publishStarted = true;
-        Meta::StartWithRunContext(Meta::RunContext::UpdateSceneEngine, PublishLoop);
     }
 
     // OnDisabled and OnDestroyed: clear all scenes and unregister the pack, once.

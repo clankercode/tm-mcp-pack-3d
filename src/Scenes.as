@@ -182,8 +182,13 @@ namespace Draw3D {
             auto v = V(input);
             v.NoUnknownKeys(input, keys, "");
             if (v.ok() && input.HasKey("schema")) {
+                // Published as a JSON number, so a fraction reaches the pack: bad_value. Another whole
+                // version is bad_request (spec 05 § Common input fields).
                 auto schema = input["schema"];
-                if (schema.GetType() != Json::Type::Number || double(schema) != 1)
+                double d = schema.GetType() == Json::Type::Number ? double(schema) : 0.5;
+                if (d != double(int64(d)))
+                    v.Fail("bad_value", "schema", "Expected a whole number.", "This pack supports schema 1.");
+                else if (d != 1)
                     v.Fail("bad_request", "schema", "Unsupported request format version.", "This pack supports schema 1.");
             }
             return v;

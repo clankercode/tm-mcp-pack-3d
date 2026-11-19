@@ -1,0 +1,48 @@
+{
+ "tool": "ApplyScene",
+ "input": {
+  "scene": "{scene}",
+  "expectRevision": 1.5,
+  "ops": []
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "expectRevision",
+   "hint": "Use the revision returned by the last write."
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "follow": {
+      "path": "route"
+     }
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

@@ -10,7 +10,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_request",
-   "path": "set.ttl"
+   "path": "set.ttl",
+   "hint": "Remove the key or check its spelling."
   }
  },
  "setup": [

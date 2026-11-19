@@ -1293,7 +1293,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "points"
+   "path": "points",
+   "hint": "Use [[x,y,z], ...]."
   }
  }
 }

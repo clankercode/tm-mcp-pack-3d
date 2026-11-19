@@ -25,7 +25,8 @@
   "adapter": null,
   "pack": {
    "code": "degenerate_geometry",
-   "path": "objects[0].max"
+   "path": "objects[0].max",
+   "hint": "Give min and max different values on every axis."
   }
  }
 }

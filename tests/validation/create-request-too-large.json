@@ -28,7 +28,8 @@
   "adapter": null,
   "pack": {
    "code": "request_too_large",
-   "path": ""
+   "path": "",
+   "hint": "Split the objects over several ApplyScene calls."
   }
  }
 }

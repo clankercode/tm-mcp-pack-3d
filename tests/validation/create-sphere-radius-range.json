@@ -21,7 +21,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "objects[0].radiusM"
+   "path": "objects[0].radiusM",
+   "hint": "Use a finite number between 0.02 and 100 (inclusive)."
   }
  }
 }

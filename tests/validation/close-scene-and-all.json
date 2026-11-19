@@ -8,7 +8,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "all"
+   "path": "all",
+   "hint": "Remove one of them."
   }
  }
 }

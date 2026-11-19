@@ -8,7 +8,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "distanceM"
+   "path": "distanceM",
+   "hint": "Use a finite number between 10 and 1000 (inclusive)."
   }
  }
 }

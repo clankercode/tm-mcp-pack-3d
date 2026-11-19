@@ -27,7 +27,8 @@
   "adapter": null,
   "pack": {
    "code": "degenerate_geometry",
-   "path": "objects[0].points"
+   "path": "objects[0].points",
+   "hint": "Use at least two points more than 1 mm apart."
   }
  }
 }

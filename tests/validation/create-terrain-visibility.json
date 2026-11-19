@@ -21,7 +21,8 @@
   "adapter": null,
   "pack": {
    "code": "unsupported_visibility",
-   "path": "objects[0].visibility"
+   "path": "objects[0].visibility",
+   "hint": "Use \"always\"; marks draw over terrain in v1."
   }
  }
 }

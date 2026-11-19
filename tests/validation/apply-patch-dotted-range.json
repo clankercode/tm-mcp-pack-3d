@@ -16,7 +16,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "ops[0].set.follow.durationSec"
+   "path": "ops[0].set.follow.durationSec",
+   "hint": "Use a finite number between 0.1 and 3600 (inclusive)."
   }
  },
  "setup": [

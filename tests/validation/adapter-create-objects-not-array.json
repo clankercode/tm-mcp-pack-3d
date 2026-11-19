@@ -8,7 +8,8 @@
   "adapter": "invalid_input",
   "pack": {
    "code": "bad_value",
-   "path": "objects"
+   "path": "objects",
+   "hint": "Use an array of objects."
   }
  }
 }

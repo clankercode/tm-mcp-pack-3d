@@ -29,7 +29,8 @@
   "adapter": null,
   "pack": {
    "code": "duplicate_id",
-   "path": "objects[1].id"
+   "path": "objects[1].id",
+   "hint": "Give every object a unique id."
   }
  }
 }

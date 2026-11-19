@@ -25,7 +25,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_reference",
-   "path": "objects[0].anchor.object"
+   "path": "objects[0].anchor.object",
+   "hint": "Break the cycle by anchoring one object to a point or to an object without an anchor."
   }
  }
 }

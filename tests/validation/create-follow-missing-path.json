@@ -18,7 +18,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_reference",
-   "path": "objects[0].follow.path"
+   "path": "objects[0].follow.path",
+   "hint": "Remove or retarget 's' in the same request, or point it at an existing object."
   }
  }
 }

@@ -11,7 +11,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_request",
-   "path": "schema"
+   "path": "schema",
+   "hint": "This pack supports schema 1."
   }
  }
 }

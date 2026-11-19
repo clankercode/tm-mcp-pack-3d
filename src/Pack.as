@@ -125,6 +125,13 @@ namespace Draw3D {
             // an earlier script generation, so it is replaced.
             if (registered && owner == selfId && entryGeneration == generation) return;
             registered = false;
+            // Another plugin owns the id: report it and look again next tick, without rebuilding the pack.
+            if (owner.Length > 0 && owner != selfId) {
+                if (collision != owner) warn("Draw3D: pack id Draw3D is registered by '" + owner + "'; leaving it alone.");
+                collision = owner;
+                lastError = "collision";
+                return;
+            }
             Register(bridge, selfId);
         }
 
@@ -156,11 +163,19 @@ namespace Draw3D {
         return Api::Call(kMcpOwner, name, handle);
     }
 
+    // A failure here never stops the plugin: registration is left marked failed and the once-per-second
+    // reconciliation retries it.
     void StartPack() {
         if (g_packStarted) return;
         g_packStarted = true;
-        RefreshStatusCache();
-        if (g_pack.Register(g_packBridge, SelfId())) print("Draw3D: registered pack Draw3D (generation " + g_pack.generation + ")");
+        try {
+            RefreshStatusCache();
+            if (g_pack.Register(g_packBridge, SelfId())) print("Draw3D: registered pack Draw3D (generation " + g_pack.generation + ")");
+        } catch {
+            g_pack.registered = false;
+            g_pack.lastError = "exception";
+            warn("Draw3D: pack registration threw: " + getExceptionInfo() + "; retrying from reconciliation");
+        }
     }
 
     // From Update: once per second, the pack registration and Status's cached fields.

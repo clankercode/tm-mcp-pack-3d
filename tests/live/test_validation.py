@@ -5,7 +5,7 @@ only when they pass that check; every case asserts the pack's code and path, or 
 `invalid_input` for an adapter case that the bridge also rejects. Adapter path: cases with
 expect.adapter = "invalid_input" are sent through `tm-control-mcp serve` over stdio and must be rejected
 before the pack runs. In every case the target scene's revision is unchanged, and a request that named no
-existing scene creates none (spec 05 § Published schemas).
+existing scene creates none (spec 05 § Published schemas). Pack errors carry the case's exact hint (spec 08 A9).
 """
 import json
 from pathlib import Path
@@ -56,6 +56,17 @@ def scene_revision(bridge, scene):
     return result["output"]["revision"] if result.get("success") else None
 
 
+def fill_scenes(bridge, fill, created):
+    """setupFill: create scenes from fill["input"] until this caller owns fill["count"], counting the ones
+    that already exist. Names go into `created` as they are made, so the caller can close them."""
+    have = len(bridge.ok("Draw3D.ListScenes")["scenes"])
+    for i in range(max(0, fill["count"] - have)):
+        payload = json.loads(json.dumps(fill["input"]).replace("{i}", str(i)))
+        bridge.ok("Draw3D.CreateScene", payload)
+        created.append(payload["scene"])
+    assert len(bridge.ok("Draw3D.ListScenes")["scenes"]) == fill["count"], "setupFill did not reach its count"
+
+
 @pytest.fixture
 def case_scene(request, run_token, bridge):
     name = f"{run_token}-v{abs(hash(request.node.name)) % 10**8}"
@@ -66,8 +77,19 @@ def case_scene(request, run_token, bridge):
 @pytest.mark.parametrize("path", CASES, ids=[p.stem for p in CASES])
 def test_case_bridge(bridge, case_scene, path):
     case = load(path, case_scene)
-    for setup in case.get("setup", []):
-        bridge.ok("Draw3D.CreateScene", setup)
+    filled = []
+    try:
+        for setup in case.get("setup", []):
+            bridge.ok("Draw3D.CreateScene", setup)
+        if "setupFill" in case:
+            fill_scenes(bridge, case["setupFill"], filled)
+        check_bridge_case(bridge, case_scene, path, case)
+    finally:
+        for name in filled:
+            bridge.call("Draw3D.CloseScene", {"scene": name})
+
+
+def check_bridge_case(bridge, case_scene, path, case):
     before = scene_revision(bridge, case_scene)
     response = bridge.raw("Draw3D." + case["tool"], case["input"], timeout=30)
     expect = case["expect"]
@@ -82,7 +104,7 @@ def test_case_bridge(bridge, case_scene, path):
         else:
             assert result.get("code") == expect["pack"]["code"], f"{path.stem}: {result}"
             assert result.get("path", "") == expect["pack"]["path"], f"{path.stem}: {result}"
-            assert result.get("hint"), f"{path.stem}: every pack error carries a hint: {result}"
+            assert result.get("hint") == expect["pack"]["hint"], f"{path.stem}: hint {result.get('hint')!r}"
             assert result.get("retryable") is False
             if result["code"] == "revision_conflict":
                 assert isinstance(result.get("currentRevision"), int)

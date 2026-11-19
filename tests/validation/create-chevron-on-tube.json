@@ -33,7 +33,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "objects[0].dash.kind"
+   "path": "objects[0].dash.kind",
+   "hint": "Use kind \"dash\" on tubes and box outlines, or stroke.style \"screen\"."
   }
  }
 }

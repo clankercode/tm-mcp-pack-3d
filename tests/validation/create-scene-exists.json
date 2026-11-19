@@ -10,7 +10,8 @@
   "adapter": null,
   "pack": {
    "code": "scene_exists",
-   "path": "scene"
+   "path": "scene",
+   "hint": "Pass replace:true to replace it, or edit it with ApplyScene."
   }
  },
  "setup": [

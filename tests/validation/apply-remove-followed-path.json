@@ -13,7 +13,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_reference",
-   "path": "ops[0].id"
+   "path": "ops[0].id",
+   "hint": "Remove or retarget 'ball' in the same request, or point it at an existing object."
   }
  },
  "setup": [

@@ -13,7 +13,8 @@
   "adapter": null,
   "pack": {
    "code": "no_such_object",
-   "path": "ops[0].id"
+   "path": "ops[0].id",
+   "hint": "Check GetScene for the current ids."
   }
  },
  "setup": [

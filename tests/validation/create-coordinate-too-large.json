@@ -20,7 +20,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "objects[0].center[1]"
+   "path": "objects[0].center[1]",
+   "hint": "Use a finite number between -100000 and 100000 (inclusive)."
   }
  }
 }

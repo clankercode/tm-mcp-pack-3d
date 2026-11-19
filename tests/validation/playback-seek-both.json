@@ -10,7 +10,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "timeSec"
+   "path": "timeSec",
+   "hint": "Use t (0..1 of the horizon) or timeSec (seconds)."
   }
  },
  "setup": [

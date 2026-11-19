@@ -46,7 +46,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "ops[2].object.radiusM"
+   "path": "ops[2].object.radiusM",
+   "hint": "Use a finite number between 0.02 and 100 (inclusive)."
   }
  },
  "setup": [

@@ -83,6 +83,7 @@ namespace Tests {
         Reg("References_CycleRejected", References_CycleRejected);
         Reg("References_ChainOver4Rejected", References_ChainOver4Rejected);
         Reg("ExpectRevision_Conflict", ExpectRevision_Conflict);
+        Reg("IntegerFields_RejectFractions", IntegerFields_RejectFractions);
         Reg("CloseMissing_SucceedsWithWarning", CloseMissing_SucceedsWithWarning);
         Reg("Ttl_Expires", Ttl_Expires);
         Reg("Ttl0_McpWarns", Ttl0_McpWarns);
@@ -175,6 +176,7 @@ namespace Tests {
         Reg("Api_StatusShape", Api_StatusShape);
         Reg("Demo_PlacementScaleAndYaw", Demo_PlacementScaleAndYaw);
         Reg("Demo_YawMatchesBoxRotation", Demo_YawMatchesBoxRotation);
+        Reg("Demo_TemplateXIsScreenRight", Demo_TemplateXIsScreenRight);
         Reg("Demo_MetricsScaleAndClamp", Demo_MetricsScaleAndClamp);
         Reg("Demo_ReplaceOnlyOwnAndNoCamera", Demo_ReplaceOnlyOwnAndNoCamera);
         Reg("Inspect_SuggestedViewFitsBothAxes", Inspect_SuggestedViewFitsBothAxes);

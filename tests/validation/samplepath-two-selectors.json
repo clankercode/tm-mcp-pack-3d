@@ -22,7 +22,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "count"
+   "path": "count",
+   "hint": "Remove count or at."
   }
  }
 }

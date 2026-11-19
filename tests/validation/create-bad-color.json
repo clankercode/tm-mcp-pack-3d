@@ -26,7 +26,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "objects[0].color"
+   "path": "objects[0].color",
+   "hint": "Use accent, info, good, bad, focus, neutral, #RRGGBB or #RRGGBBAA."
   }
  }
 }

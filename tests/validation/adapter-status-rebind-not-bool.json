@@ -7,7 +7,8 @@
   "adapter": "invalid_input",
   "pack": {
    "code": "bad_value",
-   "path": "rebind"
+   "path": "rebind",
+   "hint": "Supply a boolean for this field."
   }
  }
 }

@@ -3,9 +3,10 @@ namespace Tests {
     // Task 9: the pack surface, Api::Call, Demo placement, Inspect framing, Project and registration.
     // Demo and Inspect tests use private stores and fixed cameras; nothing here touches the bridge.
 
-    // A level camera at the origin looking along +z (yaw 0), or turned by yawDeg about +y.
+    // A camera at (100, 50, -20), turned by yawDeg and pitched by pitchDeg, with no roll (CamFromValues inverts
+    // the location's rotation, so pitch is applied before yaw here).
     Draw3D::CamSnap@ DemoCam(float yawDeg = 0, float pitchDeg = 0, float fovDeg = 70, const vec4 &in viewport = vec4(0, 0, 1920, 1080)) {
-        mat4 r = mat4::Rotate(Math::ToRad(yawDeg), vec3(0, 1, 0)) * mat4::Rotate(Math::ToRad(pitchDeg), vec3(1, 0, 0));
+        mat4 r = mat4::Rotate(Math::ToRad(pitchDeg), vec3(1, 0, 0)) * mat4::Rotate(Math::ToRad(yawDeg), vec3(0, 1, 0));
         auto c = Draw3D::CamFromValues(iso4(mat4::Translate(vec3(100, 50, -20)) * r), fovDeg, viewport.z / viewport.w, 0.1f, 50000, viewport);
         if (c is null || !c.ok) throw("Bad test camera");
         return c;
@@ -135,6 +136,11 @@ namespace Tests {
         for (int i = 0; i < 1100; i++) objs.Add(Json::Value(pad));
         big["objects"] = objs;
         ExpectErr(Draw3D::Api::Guarded("mcp", "CreateScene", big, ThrowingHandler, false), "request_too_large", "", "over 1 MiB");
+        // The size check serialises once per call: the store handlers trust Api's measurement.
+        uint before = Draw3D::g_requestMeasures;
+        OkOut(Draw3D::Api::Call("mcp", "ListScenes", Json::Object()), "ListScenes through Api");
+        if (Draw3D::g_requestMeasures - before != 1) throw("Expected one size measurement per call, got " + (Draw3D::g_requestMeasures - before));
+        if (Draw3D::g_sizeChecked !is null) throw("The checked input must be cleared after the call");
         // Unknown tools and Demo through an export are bad_request.
         ExpectErr(Draw3D::Api::Dispatch("mcp", "Nope", Json::Object()), "bad_request", "", "unknown tool");
         ExpectErr(Draw3D::Api::Dispatch("plugin:x", "Demo", Jq("{'name':'tour'}")), "bad_request", "", "Demo from an export");
@@ -212,17 +218,53 @@ namespace Tests {
             vec3 fwd = Draw3D::RotateYaw(vec3(0, 0, 1), Draw3D::CameraYaw(cam));
             vec3 flat = vec3(cam.dir.x, 0, cam.dir.z).Normalized();
             if ((fwd - flat).Length() > 1e-4f) throw("camera yaw " + camYaws[i] + ": +z maps to " + fwd.ToString() + ", forward is " + flat.ToString());
-            // Template +x is screen right, so a demo is never seen mirrored.
-            auto frame = Draw3D::PlaceDemo(cam, 60, vec3(1, 1, 1));
-            vec3 right = frame.Dir(vec3(1, 0, 0));
-            if (!(Math::Dot(right, cam.right) > 0.99f)) throw("camera yaw " + camYaws[i] + ": template +x maps to " + right.ToString()
-                + ", screen right is " + cam.right.ToString());
         }
         // Straight down, the screen's up stands in for forward.
         auto down = DemoCam(0, 90);
         if (!(Math::Abs(down.dir.y) > 0.999f)) down = DemoCam(0, -90);
         float yawDown = Draw3D::CameraYaw(down);
         if (Math::IsNaN(yawDown)) throw("straight-down yaw is NaN");
+    }
+
+    // u (pixel x) of a demo's local-metre point, placed through the real transform and projected with the
+    // Camera convention (ProjectCam). Throws if the point does not project in front.
+    float DemoPixelX(Draw3D::DemoFrame@ f, const vec3 &in local, Draw3D::CamSnap@ cam) {
+        vec2 px;
+        float w;
+        if (!Draw3D::ProjectCam(cam, Draw3D::DemoPoint(f, local, vec3()), px, w) || !(w < 0)) throw("a demo point did not project in front");
+        return px.x;
+    }
+
+    [Test]
+    void Demo_TemplateXIsScreenRight(Tests::Context@ ctx) {
+        // I1: the world is left-handed against the screen (CamSnap.right is screen LEFT), so a pure yaw puts
+        // world +x on screen left. The local-metre templates are written with x negated; check through
+        // pixels that their -x side (their "right") lands at the larger pixel x, at several yaws and pitches.
+        array<float> yaws = {0, 90, -135, 37, 180};
+        array<float> pitches = {0, -30, -70};
+        for (uint i = 0; i < yaws.Length; i++) {
+            for (uint k = 0; k < pitches.Length; k++) {
+                auto cam = DemoCam(yaws[i], pitches[k]);
+                auto f = Draw3D::PlaceDemo(cam, 60, vec3(10, 10, 10));
+                float plus = DemoPixelX(f, vec3(5, 0, 0), cam), minus = DemoPixelX(f, vec3(-5, 0, 0), cam);
+                string at = "yaw " + yaws[i] + " pitch " + pitches[k];
+                if (!(plus < minus)) throw(at + ": world-handed +x should be screen left: +x u " + plus + ", -x u " + minus);
+                // The route template runs from its first point on the left to its arrowhead on the right.
+                auto line = Json::Parse(Draw3D::DemoTemplate("route"))[0]["points"];
+                vec3 first = Draw3D::ReadV3(line[0]), last = Draw3D::ReadV3(line[line.Length - 1]);
+                float uFirst = DemoPixelX(f, first * 0.05f, cam), uLast = DemoPixelX(f, last * 0.05f, cam);
+                if (!(uFirst < uLast)) throw(at + ": the route runs right to left (u " + uFirst + " -> " + uLast + ")");
+            }
+        }
+        // End to end through Demo: the created route's first point projects left of its last.
+        auto cam = DemoCam(37, -20);
+        auto res = DemoOk(Draw3D::SceneStore(), "{'name':'route'}", cam);
+        auto pts = res["input"]["objects"][0]["points"];
+        vec2 a, b;
+        float w;
+        Draw3D::ProjectCam(cam, Draw3D::ReadV3(pts[0]), a, w);
+        Draw3D::ProjectCam(cam, Draw3D::ReadV3(pts[pts.Length - 1]), b, w);
+        if (!(a.x < b.x)) throw("Demo route: first point u " + a.x + " is not left of last point u " + b.x);
     }
 
     [Test]
@@ -445,6 +487,12 @@ namespace Tests {
         b.replies = {Jq("{'success':true,'output':{'generation':'5'}}")};
         s.Reconcile(b, "tm-mcp-pack-3d");
         if (b.sent.Length != 1 || s.generation != "5") throw("reconcile repair: " + Json::Write(s.StatusJson()));
+        // Another owner at reconciliation: a collision, with no registration attempt (no pack rebuild).
+        @b.list = PackList("someone-else", "3");
+        uint before = b.sent.Length;
+        s.Reconcile(b, "tm-mcp-pack-3d");
+        s.Reconcile(b, "tm-mcp-pack-3d");
+        if (b.sent.Length != before || s.registered || s.collision != "someone-else") throw("reconcile collision: " + Json::Write(s.StatusJson()));
         b.enabled = false;
         s.Reconcile(b, "tm-mcp-pack-3d");
         if (s.registered) throw("a disabled bridge leaves us unregistered");

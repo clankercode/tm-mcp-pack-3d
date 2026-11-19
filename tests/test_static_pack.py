@@ -115,10 +115,17 @@ class PackSurface(unittest.TestCase):
         self.assertEqual(sorted(annotations), sorted(tool_names()))
         self.assertEqual(sorted(outputs), sorted(tool_names()))
         reads = {"GetScene", "ListScenes", "Inspect", "SamplePath", "Project"}
+        # Spec 05 (0281d2b): MCP defaults destructiveHint to true without readOnlyHint, so the other writes
+        # say false explicitly.
+        explicit_false = {"Status", "CreateScene", "ApplyScene", "SetPlayback", "Demo"}
         for tool, a in annotations.items():
             self.assertIs(a["openWorldHint"], False, tool)
             self.assertEqual(a.get("readOnlyHint", False), tool in reads, tool)
             self.assertEqual(a.get("destructiveHint", False), tool == "CloseScene", tool)
+            if tool in explicit_false:
+                self.assertIs(a.get("destructiveHint"), False, f"{tool} must carry destructiveHint: false")
+            if tool == "CloseScene":
+                self.assertIs(a.get("destructiveHint"), True, tool)
             self.assertLessEqual(set(a), {"title", "readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"})
         for tool, schema in outputs.items():
             jsonschema.Draft202012Validator.check_schema(schema)
@@ -138,13 +145,45 @@ class Corpus(unittest.TestCase):
         names = set(tool_names())
         codes = spec_codes()
         for name, c in all_cases.items():
-            self.assertLessEqual(set(c), {"tool", "input", "expect", "setup", "note"}, name)
+            self.assertLessEqual(set(c), {"tool", "input", "expect", "setup", "setupFill", "note"}, name)
             self.assertIn(c["tool"], names, name)
             self.assertIn(c["expect"]["adapter"], ("invalid_input", None), name)
+            self.assertEqual(set(c["expect"]["pack"]), {"code", "path", "hint"}, name)
             self.assertIn(c["expect"]["pack"]["code"], codes, name)
             self.assertIsInstance(c["expect"]["pack"]["path"], str, name)
+            # Spec 08 A9: the exact hint, a non-empty sentence.
+            hint = c["expect"]["pack"]["hint"]
+            self.assertIsInstance(hint, str, name)
+            self.assertTrue(hint.endswith("."), f"{name}: {hint!r}")
             for setup in c.get("setup", []):
                 self.assertEqual(setup["scene"], "{scene}", name)
+            if "setupFill" in c:
+                fill = c["setupFill"]
+                self.assertEqual(set(fill), {"count", "input"}, name)
+                self.assertTrue(fill["input"]["scene"].startswith("{scene}-") and "{i}" in fill["input"]["scene"], name)
+
+    def test_hints_appear_in_the_source(self):
+        """Every expected hint is a literal in src/*.as, or the output of one of the pack's concatenations."""
+        source = "".join(p.read_text() for p in (ROOT / "src").glob("*.as") if not p.stem.endswith("_Test"))
+        source = source.replace('\\"', '"')
+        templates = {  # hint pattern -> the concatenation in the source that builds it
+            r"Use a finite number between -?[0-9.]+ and -?[0-9.]+ \(inclusive\)\.":
+                '"Use a finite number between " + lo + " and " + hi + " (inclusive)."',
+            r"Supply (a|an) \w+ for this field\.": '"Supply " + expected + " for this field."',
+            r"Use one of: [a-z, ]+\.": '"Use one of: " + Text::Join(allowed, ", ") + "."',
+            r"Remove or retarget '[^']+' in the same request, or point it at an existing object\.":
+                '"Remove or retarget \'" + o.id + "\' in the same request, or point it at an existing object."',
+            r"Use 2 to 2048 points\.": '"Use 2 to " + kMaxPathInputPoints + " points."',
+            r"Use 1 to 4096\.": '"Use 1 to " + kMaxSamples + "."',
+            r"Remove count or at\.": '"Remove " + selectors[i] + " or " + selector + "."',
+        }
+        for name, c in cases().items():
+            hint = c["expect"]["pack"]["hint"]
+            if hint in source:
+                continue
+            built = [code for pattern, code in templates.items() if re.fullmatch(pattern, hint)]
+            self.assertTrue(built, f"{name}: hint {hint!r} is neither a literal nor a known concatenation")
+            self.assertIn(built[0], source, f"{name}: the concatenation for {hint!r} is gone")
 
     def test_every_reachable_code_is_covered(self):
         covered = {c["expect"]["pack"]["code"] for c in cases().values()}
@@ -162,8 +201,9 @@ class Corpus(unittest.TestCase):
                 self.assertTrue(errors, f"{name}: the adapter would accept it")
             else:
                 self.assertFalse(errors, f"{name}: the adapter would reject it: {[e.message for e in errors]}")
-            for setup in c.get("setup", []):
-                setup = json.loads(json.dumps(setup).replace("{scene}", "t9-x"))
+            fills = [c["setupFill"]["input"]] if "setupFill" in c else []
+            for setup in c.get("setup", []) + fills:
+                setup = json.loads(json.dumps(setup).replace("{scene}", "t9-x").replace("{i}", "0"))
                 self.assertFalse(list(jsonschema.Draft202012Validator(input_schema("CreateScene")).iter_errors(setup)), name)
 
 

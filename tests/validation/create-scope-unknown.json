@@ -10,7 +10,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "scope"
+   "path": "scope",
+   "hint": "Use one of: map, session."
   }
  }
 }

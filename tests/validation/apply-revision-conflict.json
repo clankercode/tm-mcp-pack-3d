@@ -9,7 +9,8 @@
   "adapter": null,
   "pack": {
    "code": "revision_conflict",
-   "path": "expectRevision"
+   "path": "expectRevision",
+   "hint": "Read the scene again with GetScene, then retry with its revision."
   }
  },
  "setup": [

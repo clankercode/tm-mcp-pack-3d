@@ -11,23 +11,32 @@ namespace Draw3D {
         }
 
         // A null input is {} (spec 06). The request is size-checked and the map epoch reconciled before
-        // dispatch; anything thrown becomes code "internal" (spec 04 § Errors), logged with the stack.
+        // dispatch; anything thrown becomes code "internal" (spec 04 § Errors), logged with the message.
         Json::Value@ Guarded(const string &in owner, const string &in tool, Json::Value@ input, ApiHandler@ handler,
                              bool log = true) {
+            Json::Value@ outerChecked = g_sizeChecked; // restored on the way out, for a nested call
             try {
                 if (input is null) @input = Json::Object();
-                if (!RequestFits(input)) return RequestTooLarge(input);
+                // The only serialisation for the size check: handlers see the input as already measured.
+                uint bytes = RequestBytes(input);
+                if (bytes > kMaxRequestBytes) return RequestTooLarge(bytes);
                 ReconcileEpoch();
+                @g_sizeChecked = input;
                 auto r = handler(owner, tool, input);
+                @g_sizeChecked = outerChecked;
                 if (r is null) throw("no result");
                 return r;
             } catch {
+                @g_sizeChecked = outerChecked;
                 return Internal(tool, getExceptionInfo(), log);
             }
         }
 
         Json::Value@ Internal(const string &in tool, const string &in info, bool log) {
             if (log) {
+                // OpenplanetCore exposes only getExceptionInfo() (the message) and PrintActiveContextStack().
+                // By the catch the stack has unwound, so the printed stack is the path to Guarded, not the
+                // throw site; the message is the only throw-site detail available.
                 error("Draw3D: internal error in " + tool + ": " + info);
                 PrintActiveContextStack(true);
             }

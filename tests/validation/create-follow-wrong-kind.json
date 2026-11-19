@@ -27,7 +27,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_reference",
-   "path": "objects[1].follow.path"
+   "path": "objects[1].follow.path",
+   "hint": "Point follow.path at a path object."
   }
  }
 }

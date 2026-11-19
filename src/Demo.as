@@ -10,8 +10,12 @@ namespace Draw3D {
     const float kDemoTtlSec = 120;
     const array<string> kDemoNames = {"tour", "region", "route", "callout"};
 
-    // Templates. Coordinates are local metres: x right, y up, z away from the camera. "tour" is the brief's
-    // canonical example verbatim (its world coordinates are recentred on their bounds by the transform).
+    // Templates. "tour" is the brief's canonical example verbatim, in world coordinates (recentred on its
+    // bounds and turned by the camera's yaw, so it keeps the world's handedness). The other three are in
+    // local metres: y up, z away from the camera, and x towards SCREEN LEFT, because the game's world is
+    // left-handed against the screen: under a pure yaw, world +x lands on screen left (CamSnap.right). Their
+    // x coordinates are written negated so that what is drawn on the right here is drawn on screen right
+    // (DEV test Demo_TemplateXIsScreenRight).
     string DemoTemplate(const string &in name) {
         if (name == "tour") return """[
 {"id":"zone","kind":"box","min":[480,9,520],"max":[544,25,584],"color":"info"},
@@ -23,7 +27,7 @@ namespace Draw3D {
 {"id":"door","kind":"ring","center":[0,0.3,-38],"radiusM":6,"color":"focus","pulse":true},
 {"id":"note","kind":"callout","anchor":{"object":"zone","at":"top"},"text":"Look at this area","target":{"screen":[0.2,0.2]}}]""";
         if (name == "route") return """[
-{"id":"line","kind":"path","points":[[-90,0,-30],[-55,3,-12],[-20,6,14],[18,6,20],[52,3,6],[90,0,-24]],"smooth":"catmull","color":"good","stroke":{"style":"screen","widthPx":4,"halo":{"widthPx":10,"opacity":0.3}},"dash":{"kind":"chevron","onM":4,"offM":3,"speedMps":2},"endCap":"arrow"},
+{"id":"line","kind":"path","points":[[90,0,-30],[55,3,-12],[20,6,14],[-18,6,20],[-52,3,6],[-90,0,-24]],"smooth":"catmull","color":"good","stroke":{"style":"screen","widthPx":4,"halo":{"widthPx":10,"opacity":0.3}},"dash":{"kind":"chevron","onM":4,"offM":3,"speedMps":2},"endCap":"arrow"},
 {"id":"note","kind":"callout","anchor":{"object":"line","at":"end"},"text":"Take this line","target":"auto"}]""";
         if (name == "callout") return """[
 {"id":"base","kind":"ring","center":[0,0,0],"radiusM":2,"color":"focus"},
@@ -71,12 +75,11 @@ namespace Draw3D {
     class DemoFrame {
         vec3 origin;     // the template's bounds centre in the world
         float yaw;       // radians about +y; template +z maps to (sin yaw, 0, cos yaw)
-        float flipX = 1; // -1 when the world's handedness puts screen right at template -x
         float scale;
         bool ok;
 
-        // Template axes (x right, y up, z away) to world directions.
-        vec3 Dir(const vec3 &in local) { return RotateYaw(vec3(local.x * flipX, local.y, local.z), yaw); }
+        // Template axes to world directions: a pure yaw (spec 05: turned to face the camera's yaw).
+        vec3 Dir(const vec3 &in local) { return RotateYaw(local, yaw); }
     }
 
     // Template +z is "away from the camera" (spec 05: turned to face the camera's yaw).
@@ -91,20 +94,14 @@ namespace Draw3D {
         return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
     }
 
-    // +1 when RotateYaw(+x) is the camera's screen right, -1 when it is screen left, so templates are never
-    // drawn mirrored whatever the world's handedness.
-    float CameraFlipX(CamSnap@ cam, float yaw) {
-        return Math::Dot(RotateYaw(vec3(1, 0, 0), yaw), cam.right) < 0 ? -1.0f : 1.0f;
-    }
-
     // The largest uniform scale at which every corner of the half-extent box h (in template axes, rotated
     // by yaw and centred at distance d along the view ray) projects inside kDemoFill of both viewport axes
     // and lies between the near and far planes. Each corner gives a linear bound on the scale.
-    float DemoFitScale(CamSnap@ cam, float d, const vec3 &in h, float yaw, float flipX = 1) {
+    float DemoFitScale(CamSnap@ cam, float d, const vec3 &in h, float yaw) {
         float best = 1e30f;
         float fx = kDemoFill * cam.tanX, fy = kDemoFill * cam.tanY;
         for (int i = 0; i < 8; i++) {
-            vec3 q = RotateYaw(vec3(((i & 1) != 0 ? h.x : -h.x) * flipX, (i & 2) != 0 ? h.y : -h.y, (i & 4) != 0 ? h.z : -h.z), yaw);
+            vec3 q = RotateYaw(vec3((i & 1) != 0 ? h.x : -h.x, (i & 2) != 0 ? h.y : -h.y, (i & 4) != 0 ? h.z : -h.z), yaw);
             float a = Math::Abs(Math::Dot(q, cam.right)), b = Math::Abs(Math::Dot(q, cam.up)), z = Math::Dot(q, cam.dir);
             // |a s| <= fx (d + z s)  →  s (a - fx z) <= fx d
             float ka = a - fx * z, kb = b - fy * z;
@@ -181,9 +178,8 @@ namespace Draw3D {
         f.ok = cam !is null && cam.ok;
         if (!f.ok) return f;
         f.yaw = CameraYaw(cam);
-        f.flipX = CameraFlipX(cam, f.yaw);
         f.origin = cam.pos + cam.dir * d;
-        f.scale = DemoFitScale(cam, d, half, f.yaw, f.flipX);
+        f.scale = DemoFitScale(cam, d, half, f.yaw);
         f.ok = f.scale > 0 && f.scale < 1e29f;
         return f;
     }
@@ -243,8 +239,7 @@ namespace Draw3D {
             } else {
                 o["center"] = DemoV3(DemoPoint(f, ReadV3(o["center"]), center));
                 o["size"] = DemoV3(ReadV3(o["size"]) * f.scale);
-                // A mirrored frame mirrors the box's own yaw; the box itself is symmetric, so this is exact.
-                o["yawDeg"] = Math::Round((o.HasKey("yawDeg") ? float(o["yawDeg"]) * f.flipX : 0) + yawDeg, 3);
+                o["yawDeg"] = Math::Round((o.HasKey("yawDeg") ? float(o["yawDeg"]) : 0) + yawDeg, 3);
             }
         }
         if (kind == "path") {
@@ -284,6 +279,7 @@ namespace Draw3D {
         vec3 center, half;
         if (!DemoBounds(objects, center, half)) {
             @err = Err("internal", "The '" + name + "' demo template did not evaluate.", "name", "Report this.");
+            err["retryable"] = true; // spec 04: internal is retryable
             return null;
         }
         auto f = PlaceDemo(cam, distanceM, half);

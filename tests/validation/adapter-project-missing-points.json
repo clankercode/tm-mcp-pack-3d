@@ -5,7 +5,8 @@
   "adapter": "invalid_input",
   "pack": {
    "code": "bad_request",
-   "path": "points"
+   "path": "points",
+   "hint": "Give 1 to 256 points [[x,y,z], ...]."
   }
  }
 }

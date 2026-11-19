@@ -24,7 +24,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "objects[0].sizePx"
+   "path": "objects[0].sizePx",
+   "hint": "Use a finite number between 14 and 40 (inclusive)."
   }
  }
 }

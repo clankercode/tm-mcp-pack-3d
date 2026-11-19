@@ -9,7 +9,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "rate"
+   "path": "rate",
+   "hint": "Use a finite number between 0 and 8 (inclusive)."
   }
  },
  "setup": [

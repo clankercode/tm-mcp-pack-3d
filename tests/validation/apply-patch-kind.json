@@ -16,7 +16,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "ops[0].set.kind"
+   "path": "ops[0].set.kind",
+   "hint": "Put a new object to change its kind."
   }
  },
  "setup": [

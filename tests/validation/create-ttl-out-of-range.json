@@ -10,7 +10,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "ttlSec"
+   "path": "ttlSec",
+   "hint": "Use a finite number between 0 and 86400 (inclusive)."
   }
  }
 }

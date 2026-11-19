@@ -23,7 +23,8 @@
   "adapter": null,
   "pack": {
    "code": "bad_value",
-   "path": "objects[0].text"
+   "path": "objects[0].text",
+   "hint": "Lines wrap at 32 characters. Shorten the text or use fewer line breaks."
   }
  }
 }

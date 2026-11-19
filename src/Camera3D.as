@@ -14,8 +14,9 @@ namespace Draw3D {
         float pxScale;   // viewport height / 1080: px values are relative to 1080
         float focalPx;   // px per metre at 1 m depth, vertically
         float focalPxX;  // px per metre at 1 m depth, horizontally (projection and viewport aspects can differ)
-        vec3 right;      // camera-space unit axes in world space, from vp
-        vec3 up;
+        // World direction in which clip x grows; this is SCREEN LEFT (w < 0 in front). Screen right is -right.
+        vec3 right;
+        vec3 up;         // camera-space unit axis in world space, from vp
         float tanX;      // half-extent of the frustum per metre of depth, horizontally and vertically
         float tanY;
         uint frame;

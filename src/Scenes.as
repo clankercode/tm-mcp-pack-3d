@@ -71,23 +71,8 @@ namespace Draw3D {
             @byId[o.id] = o;
         }
 
-        // Horizon (spec 04 § Playback): the longest delaySec + one traversal over follows and reveals.
-        double Horizon() {
-            double h = 0;
-            for (uint i = 0; i < objects.Length; i++) {
-                auto p = cast<PathObj>(objects[i]);
-                if (p !is null && p.reveal !is null) h = MaxD(h, double(p.reveal.delaySec) + double(p.reveal.durationSec));
-                auto s = cast<SphereObj>(objects[i]);
-                if (s is null || s.follow is null) continue;
-                double d = s.follow.durationSec;
-                if (s.follow.bySpeed) {
-                    auto target = cast<PathObj>(Find(s.follow.path));
-                    d = target is null || target.geom is null ? 0.0 : target.geom.length / double(s.follow.speedMps);
-                }
-                h = MaxD(h, double(s.follow.delaySec) + d);
-            }
-            return h;
-        }
+        // Horizon (spec 04 § Playback), defined in Clock.as.
+        double Horizon() { return SceneHorizon(this); }
     }
 
     class StoreErr {

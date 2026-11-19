@@ -313,3 +313,63 @@ Staged DEV LSP summary (the non-DEV source check also reported 0 errors/warnings
 ```text
 0 errors/warnings (6 info hidden: 4 unused field, 2 unused enum value — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
 ```
+
+## 2026-11-19 — Task 5: clock and evaluators
+
+- Files changed:
+  - `src/Clock.as`: evaluators added after the Task 4 `MsToSec` and `Clock`, which are unchanged. New: `FloorD`, `FollowDuration`, `SceneHorizon`, `EaseInOut`, `EaseInOutInv`, `EvaluatedActive`, `FollowFraction`, `RevealFraction`, `DashPhase`, `PulseScale`.
+  - New `src/Clock_Test.as`, holding the 13 tests named in the brief.
+  - `src/TestKit.as`: 13 `Reg` lines only.
+  - `src/Scenes.as`: `Scene::Horizon()` now delegates to `SceneHorizon(this)`. Its Task 4 body moved to Clock.as unchanged in meaning, so the horizon and `D` are each defined once. SetPlayback already rejected a `t` seek at horizon 0 with `bad_value` at `t`, so no other wiring was needed. `MaxD` is now unused (LSP info only) and was left in place to keep the diff small.
+  - This file.
+- Ran only on leased instance 5 (`TM_MCP_PORT=30500`), Openplanet `1.29.14` (`6fd4200f`), game build `2026-02-03 03:51:19`, Draw3D `0.1.0` (unchanged). No loaded dependents.
+- Design notes, for review:
+  - **D.** `FollowDuration(scene, sphere)` gives `durationSec`, or the followed path's `geom.length / speedMps`. It returns 0 if the path cannot be resolved. A non-positive `D` holds the `startT` pose. The evaluators take `D` as a parameter, as the brief's signatures show.
+  - **Horizon.** The maximum of `delaySec + D` over follows and of `delaySec + durationSec` over reveals. Dash scrolling and ring pulses never extend it, so a scene that only has dashes and pulses still has horizon 0 (`Seek_T_ZeroHorizonRejected`).
+  - **Follow evaluator.** It implements spec 04 steps 1–3 in double precision.
+    - The zero-evaluated-active-time rule returns `startT` directly. It covers before and at `delaySec`, and the first reduced step, so `startT: 1` on `loop` holds 1.
+    - `Math::Floor` is float-only, so `FloorD` keeps the wrap and reflect exact.
+    - Pingpong reverses only when `r > 1`, so `r == 1` (the far end) is still outbound.
+  - **Reduced follow.** Active time is floored to multiples of `D/4` and fed through the same evaluator, so easing, wrap and reversal keep their meaning. `once` shows the end pose from its unquantised arrival time `(1 − E⁻¹(startT)) × D`, per the motion table. Example: `startT 0.3`, `D 4` shows 0.8 at 2.79 s and 1 at 2.8 s.
+  - **`EaseInOutInv`.** Bisection on [0, 1] in double precision, 20 halvings (interval 2^-20 < 1e-6). Inputs ≤ 0 map to 0 and inputs ≥ 1 to 1.
+  - **Reveal.** `RevealFraction` returns the visible share; the renderer applies `from`. Reduced motion gives 0 before `delaySec + durationSec` and 1 from then on. `secondary` still grows.
+  - **Dash.** `DashPhase(obj, dash, t, reduced)` is the scroll offset in metres, `t × speedMps` wrapped into `[0, onM + offM)`. Negative speeds wrap to a positive offset. It is 0 (static) for `secondary`, for reduced motion and for `speedMps: 0`.
+  - **Pulse.** `PulseScale(ring, t, reduced, alpha)` returns the radius multiplier `scale[0] → scale[1]` over each period, with `alpha` falling from 1 to 0. A ring that is not pulsing, is `secondary`, or is under reduced motion returns 1 with alpha 1 (static, at its base radius).
+  - **`Update(dt)`.** Main.as has no frame callback yet. `Advance_MsToSeconds` drives `MsToSec(250)` through `Clock.Advance` and `SceneStore.Tick`, which is the path `Update` will take.
+
+RED: the 13 new tests and the `Scene::Horizon()` delegate, run against signature-only evaluator stubs.
+- 11 failed: the 10 evaluator and horizon tests, plus Task 4's `Clock_AdvanceAndSeek`, which reads the horizon.
+- `Advance_MsToSeconds` and `Paused_DoesNotAdvance` already passed on Task 4's `Clock`. `Seek_T_ZeroHorizonRejected` passed because the stub horizon is 0.
+
+```text
+9240:[   ScriptRuntime] [  LOG] [21:19:23.077] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 88 registered
+9308:[   ScriptRuntime] [ WARN] [21:19:24.609] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Clock_AdvanceAndSeek: Unexpected rate output {"scene":"tour","timeSec":0,"revision":2,"rate":2,"durationSec":0,...}
+9311:[   ScriptRuntime] [ WARN] [21:19:24.611] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Seek_T_UsesHorizon: seek t: expected success, got {"path":"t","error":"The scene has no follow or reveal, so its horizon is 0.",...,"code":"bad_value"}
+9313:[   ScriptRuntime] [ WARN] [21:19:24.612] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Seek_DoesNotChangeState: seek manual: expected success, got {"path":"t",...,"code":"bad_value"}
+9314:[   ScriptRuntime] [ WARN] [21:19:24.612] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Follow_StartTHalf_OnceArrivesAt: before the delay: expected 0.5, got 0
+9315:[   ScriptRuntime] [ WARN] [21:19:24.612] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Follow_LoopStartT1_HoldsEndDuringDelay: scene time 0: expected 1, got 0
+9316:[   ScriptRuntime] [ WARN] [21:19:24.612] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Follow_Pingpong_ReflectsAndReverses: outbound: expected 0.25, got 0
+9317:[   ScriptRuntime] [ WARN] [21:19:24.612] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Follow_InOut_InverseRoundTrip: E(E^-1(0.1)): expected 0.1, got 0
+9318:[   ScriptRuntime] [ WARN] [21:19:24.612] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Reduced_QuarterSteps: normal at 2.4: expected 0.6, got 0
+9319:[   ScriptRuntime] [ WARN] [21:19:24.612] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Reduced_RevealAllOrNothing: no reveal is fully shown: expected 1, got 0
+9320:[   ScriptRuntime] [ WARN] [21:19:24.612] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Secondary_StopsDashNotFollow: primary dash at 1 s: expected 2, got 0
+9321:[   ScriptRuntime] [ WARN] [21:19:24.613] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Horizon_IsMaxDelayPlusD: Expected the reveal horizon 6.5, got 0
+9329:[   ScriptRuntime] [  LOG] [21:19:25.285] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 77 passed, 11 failed
+```
+
+GREEN: two fresh reloads, each 88/88, with no Draw3D warnings or errors in the load sections. Staged DEV tree digest (sorted `sha256sum` listing excluding `bin/`, then SHA-256): `f383a27b784a68d7a9516a4db9f22cbd2245c6c4738136a9cb80c8f472503ffb`.
+
+```text
+9429:[    ScriptEngine] [ TRAC] [21:22:40.794] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+9520:[   ScriptRuntime] [  LOG] [21:22:43.108] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 88 passed, 0 failed
+9567:[    ScriptEngine] [ TRAC] [21:22:56.320] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+9658:[   ScriptRuntime] [  LOG] [21:22:58.562] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 88 passed, 0 failed
+```
+
+Staged DEV LSP summary (the source check before and after the edits also reported 0 errors/warnings):
+
+```text
+0 errors/warnings (7 info hidden: 4 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```
+
+No compile discrepancy between the game and the LSP.

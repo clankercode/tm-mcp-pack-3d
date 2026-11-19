@@ -600,6 +600,35 @@ namespace Tests {
     }
 
     [Test]
+    void Cache_HiddenSceneDropsRemovedPaths(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-hiddenprune";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            FrameCreate(name, "{'id':'route','kind':'path','points':" + ZigZag(2000) + "},"
+                "{'id':'ball','kind':'sphere','center':" + FramePt(cam, 20) + "},"
+                "{'id':'note','kind':'callout','text':'hi','anchor':{'object':'ball'}}", ",'fade':0");
+            Draw3D::BuildSnapshotWith(cam, 1000);
+            if (Draw3D::BoundsCacheSize() != 1) throw("Expected the path's bounds cached, got " + Draw3D::BoundsCacheSize());
+            if (Draw3D::IdIndexOf(FrameScene(name)) is null) throw("Expected an id index after the first build");
+            // Hide the scene, then remove its path: the next build evaluates nothing for it, but the
+            // removed path's bounds (and the stale id index) must still go.
+            OkOut(Draw3D::g_store.Apply("mcp", SceneReq(name, "'set':{'visible':false}")), "hide");
+            Draw3D::BuildSnapshotWith(cam, 1016);
+            OkOut(Draw3D::g_store.Apply("mcp", SceneReq(name, "'ops':[{'op':'remove','id':'route'}]")), "remove the path");
+            auto s = Draw3D::BuildSnapshotWith(cam, 1032);
+            if (FindEval(s, name, "ball") !is null) throw("A hidden scene must not be evaluated");
+            if (Draw3D::BoundsCacheSize() != 0) throw("Expected no bounds for the removed path, got " + Draw3D::BoundsCacheSize());
+            if (Draw3D::IdIndexOf(FrameScene(name)) !is null) throw("Expected the stale id index dropped");
+            if (Draw3D::SceneCacheCount() > Draw3D::g_store.scenes.Length) throw("More scene caches than live scenes");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
     void Classify_BehindOffscreenPartialHidden(Tests::Context@ ctx) {
         const string name = "selfcheck-frame-classify";
         string err = "";

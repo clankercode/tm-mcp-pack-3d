@@ -763,3 +763,31 @@ Before committing, Task 8 landed `836ac92` on top of `c883584`; it touched neith
 ```
 
 Files changed: `src/Frame.as`, `src/Frame_Test.as`, and `src/TestKit.as` (3 `Reg` lines).
+
+## 2026-11-20 — Task 7 fix round 3
+
+Re-review 2 of `5065581`: the three round-2 items are fixed, and earlier items 3 and 8 are closed. One Important finding remained. Revision pruning of a scene's cache ran only inside `EvalScene`, which skips hidden scenes, so the `PathGeom`s of paths removed from a hidden scene stayed referenced by the bounds cache until the scene was shown or closed.
+
+- The cache walk in `FinishSnapshot` now calls `PruneSceneBounds` for every scene, visible or hidden, before the visibility check. It is one integer compare per scene when nothing changed. Nothing else is evaluated for a hidden scene.
+- On a new revision, `PruneSceneBounds` also drops an id index built for an older revision; `EvalOf` rebuilds it on the next object anchor.
+- Test: `Cache_HiddenSceneDropsRemovedPaths`. A scene with a 2,000-point path and an anchored callout is built, hidden, built again, then has its path removed. The next build evaluates nothing for it, caches no bounds, and drops the stale id index.
+
+Files changed: `src/Frame.as`, `src/Frame_Test.as`, and `src/TestKit.as` (1 `Reg` line).
+
+RED and GREEN ran from the isolated copy `my-plugins/.task7-iso` (`HEAD` `5065581` plus this round's files), staged to instance 5 / port 30500 after the controller's go. RED is the new test against `Frame.as` as committed in `5065581`:
+
+```text
+18907:[    ScriptEngine] [ TRAC] [01:54:21.810] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+18909:[   ScriptRuntime] [  LOG] [01:54:21.812] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 134 registered
+19037:[   ScriptRuntime] [ WARN] [01:54:25.860] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Cache_HiddenSceneDropsRemovedPaths: Expected no bounds for the removed path, got 1
+19045:[   ScriptRuntime] [  LOG] [01:54:25.861] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 133 passed, 1 failed
+```
+
+GREEN: two fresh reloads, each 134/134, with no Draw3D warnings or errors after the second load. The staged LSP check reported 0 errors/warnings.
+
+```text
+19100:[    ScriptEngine] [ TRAC] [01:54:33.949] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+19238:[   ScriptRuntime] [  LOG] [01:54:37.899] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 134 passed, 0 failed
+19292:[    ScriptEngine] [ TRAC] [01:54:46.614] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+19430:[   ScriptRuntime] [  LOG] [01:54:50.605] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 134 passed, 0 failed
+```

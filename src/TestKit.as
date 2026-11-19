@@ -148,6 +148,7 @@ namespace Tests {
         Reg("Ghost_FullStoreCloseFades", Ghost_FullStoreCloseFades);
         Reg("Classify_MinRadiusBeforeSides", Classify_MinRadiusBeforeSides);
         Reg("Cache_IdIndexStableAcrossBuilds", Cache_IdIndexStableAcrossBuilds);
+        Reg("Cache_HiddenSceneDropsRemovedPaths", Cache_HiddenSceneDropsRemovedPaths);
         Reg("Wrap_Boundaries", Wrap_Boundaries);
         Reg("PinnedCorner_FixedByPoint", PinnedCorner_FixedByPoint);
         Reg("Auto_TriesNEFirst", Auto_TriesNEFirst);

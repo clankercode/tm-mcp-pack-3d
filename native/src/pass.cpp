@@ -32,7 +32,6 @@ struct Stream {
 struct PassState {
     Overlay overlay;
     Pipelines pipes;
-    bool pipesReady;
     Stream solid, translucent, strokes, dashes;
 };
 PassState s{};
@@ -65,11 +64,24 @@ int32_t ensure_composite_source(ID3D11Device *device, Overlay &o) {
         d.SampleDesc = {1, 0};
         d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
         const HRESULT hr = device->CreateTexture2D(&d, nullptr, &o.resolved);
-        if (FAILED(hr) || !o.resolved) return step_failure("CreateTexture2D resolve", hr);
+        if (FAILED(hr) || !o.resolved) {
+            drop(o.resolved);
+            return step_failure("CreateTexture2D resolve", FAILED(hr) ? hr : E_POINTER);
+        }
         source = o.resolved;
     }
-    const HRESULT hr = device->CreateShaderResourceView(source, nullptr, &o.srv);
-    return SUCCEEDED(hr) && o.srv ? D3_OK : step_failure("CreateShaderResourceView overlay", hr);
+    HRESULT hr = device->CreateShaderResourceView(source, nullptr, &o.srv);
+#ifdef DRAW3D_TEST_SEAMS
+    if (test_seams.failCompositeView) {
+        test_seams.failCompositeView = false;
+        drop(o.srv);
+        hr = E_OUTOFMEMORY;
+    }
+#endif
+    if (SUCCEEDED(hr) && o.srv) return D3_OK;
+    // Nothing half-built survives: the next draw retries from scratch.
+    drop(o.srv), drop(o.resolved);
+    return step_failure("CreateShaderResourceView overlay", FAILED(hr) ? hr : E_POINTER);
 }
 
 // Recreates the overlay when the backbuffer size changed; a failure keeps the
@@ -117,18 +129,21 @@ int32_t upload(ID3D11Device *device, ID3D11DeviceContext *ctx, Stream &b, const 
         d.BindFlags = bind;
         d.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         HRESULT hr = device->CreateBuffer(&d, nullptr, &b.buffer);
-        std::snprintf(step, sizeof(step), "CreateBuffer %s", name);
-        if (FAILED(hr) || !b.buffer) return step_failure(step, hr);
+        if (FAILED(hr) || !b.buffer) {
+            release_stream(b);
+            std::snprintf(step, sizeof(step), "CreateBuffer %s", name);
+            return step_failure(step, FAILED(hr) ? hr : E_POINTER);
+        }
         if (view) {
             D3D11_SHADER_RESOURCE_VIEW_DESC v{};
             v.Format = DXGI_FORMAT_R32G32B32A32_UINT;
             v.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
             v.Buffer.NumElements = capacity / 16;
             hr = device->CreateShaderResourceView(b.buffer, &v, &b.srv);
-            std::snprintf(step, sizeof(step), "CreateShaderResourceView %s", name);
             if (FAILED(hr) || !b.srv) {
                 release_stream(b);
-                return step_failure(step, hr);
+                std::snprintf(step, sizeof(step), "CreateShaderResourceView %s", name);
+                return step_failure(step, FAILED(hr) ? hr : E_POINTER);
             }
         }
         b.capacity = capacity;
@@ -141,8 +156,10 @@ int32_t upload(ID3D11Device *device, ID3D11DeviceContext *ctx, Stream &b, const 
         hr = DXGI_ERROR_DEVICE_REMOVED;
     }
 #endif
-    std::snprintf(step, sizeof(step), "Map %s", name);
-    if (FAILED(hr) || !map.pData) return step_failure(step, FAILED(hr) ? hr : E_POINTER);
+    if (FAILED(hr) || !map.pData) {
+        std::snprintf(step, sizeof(step), "Map %s", name);  // formatted only on failure
+        return step_failure(step, FAILED(hr) ? hr : E_POINTER);
+    }
     std::memcpy(map.pData, data, bytes);
     ctx->Unmap(b.buffer, 0);
     return D3_OK;
@@ -407,7 +424,7 @@ struct ExtraState {
 };
 }  // namespace
 
-void pass_adopt(OverlayTargets &overlay) {
+void pass_adopt(OverlayTargets &overlay, PipelinesOwner &pipelines) {
     pass_release();
     s.overlay.colour = overlay.colour.take();
     s.overlay.depth = overlay.depth.take();
@@ -416,12 +433,12 @@ void pass_adopt(OverlayTargets &overlay) {
     s.overlay.msaa = overlay.msaa;
     s.overlay.width = overlay.width;
     s.overlay.height = overlay.height;
+    s.pipes = pipelines.take();
 }
 
 void pass_release() {
     release_overlay(s.overlay);
     pipelines_release(s.pipes);
-    s.pipesReady = false;
     release_stream(s.solid), release_stream(s.translucent), release_stream(s.strokes), release_stream(s.dashes);
 }
 
@@ -463,10 +480,6 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
     mesh_capture_output_aliases(in.ctx, &saved, backRtv.get(), nullptr);
 
     int32_t rc = ensure_overlay(in.device, desc.Width, desc.Height, in.requestedMsaa, stats);
-    if (!rc && !s.pipesReady) {
-        rc = pipelines_create(in.device, s.pipes);
-        s.pipesReady = rc == D3_OK;
-    }
     if (!rc) rc = ensure_composite_source(in.device, s.overlay);
     if (!rc) rc = draw_frame(in, f, backRtv.get(), mode, desc.Width, desc.Height);
     composited = rc == D3_OK;

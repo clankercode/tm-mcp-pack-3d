@@ -123,17 +123,35 @@ bool read_texture(ID3D11Texture2D *tex, Target &out) {
     return out.read();
 }
 
+// The worst deviation, in LSB, seen per scenario (minor 8 of fix round 1).
+// DRAW3D_TOL_REPORT=1 prints it as each scenario ends.
+float worstLsb = 0.f;
+int worstTol = 0, worstLine = 0;
+void tolerance_report(const char *scenario) {
+    if (GetEnvironmentVariableA("DRAW3D_TOL_REPORT", nullptr, 0))
+        std::printf("  tolerance %-42s worst %.2f LSB (allowed %d, line %d)\n", scenario, double(worstLsb), worstTol,
+                    worstLine);
+    worstLsb = 0.f, worstTol = 0, worstLine = 0;
+}
+namespace {
+void note(float lsb, int tol, int line) {
+    if (lsb > worstLsb) worstLsb = lsb, worstTol = tol, worstLine = line;
+}
+}
 void expect_channel(const Target &t, unsigned x, unsigned y, int ch, float v, int tol, int line, const char *what) {
     static const char names[] = "RGBA";
     if (t.is_float()) {
+        // One fp16 LSB: the spacing at |v| (10-bit mantissa), floored at 2^-14.
         const float got = t.value(x, y, ch), mag = std::fabs(v);
         const float lsb = mag * (1.f / 1024.f) > 1.f / 16384.f ? mag * (1.f / 1024.f) : 1.f / 16384.f;
+        note(std::fabs(got - v) / lsb, tol, line);
         checkf(std::fabs(got - v) <= tol * lsb, line, "%s: (%u,%u).%c = %.6f, expected %.6f +- %d fp16 LSB", what,
                x, y, names[ch], double(got), double(v), tol);
         return;
     }
     const float clamped = v < 0.f ? 0.f : v > 1.f ? 1.f : v;
     const int want = int(clamped * float(t.max_code(ch)) + 0.5f), got = int(t.code(x, y, ch));
+    note(float(got > want ? got - want : want - got), tol, line);
     checkf(got - want <= tol && want - got <= tol, line, "%s: (%u,%u).%c = %d, expected %d +- %d", what, x, y,
            names[ch], got, want, tol);
 }

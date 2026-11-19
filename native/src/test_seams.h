@@ -14,6 +14,8 @@ struct TestSeams {
     bool failPipelines;       // pipeline creation fails, as if CreatePixelShader had
     uint32_t tooSmallBuffer;  // this upload finds its buffer too small and cannot grow it
     uint32_t loseDevice;      // this upload's Map reports DXGI_ERROR_DEVICE_REMOVED
+    bool failCompositeView;   // the next composite-source SRV creation fails (once)
+    uint32_t compiles;        // D3DCompile calls made by the image (observed, never forced)
 };
 extern TestSeams test_seams;
 // D3_DrawNow, drawing into `target` instead of the swapchain's buffer 0.

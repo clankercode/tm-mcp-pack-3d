@@ -177,6 +177,9 @@ int32_t prepare_binding(void *device, void *ctx, void *swapchain, uint32_t reque
     }
     const HRESULT removed = out.device->GetDeviceRemovedReason();
     if (removed != S_OK) return resource_failure("device_lost", removed);
-    return create_targets(out, requestedMsaa);
+    rc = create_targets(out, requestedMsaa);
+    // Spec 03 § D3_Bind: the pipelines too, so a bind that cannot build its
+    // shaders holds nothing and no draw ever compiles inside Present.
+    return rc ? rc : pipelines_create(out.device.get(), out.pipelines.p);
 }
 }  // namespace draw3d

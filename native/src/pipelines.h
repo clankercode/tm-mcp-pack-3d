@@ -2,9 +2,10 @@
 #include <d3d11.h>
 #include <stdint.h>
 
-// The four pipelines of spec 02 § Pipelines, created together on the first
-// non-empty draw of a binding and released with it. Raw pointers in a
-// zero-initialised struct, so nothing runs at image load or unload.
+// The four pipelines of spec 02 § Pipelines, created together by D3_Bind
+// (spec 03: a bind that cannot build them holds nothing) and released with
+// the binding. Raw pointers in a zero-initialised struct, so nothing runs at
+// image load or unload.
 namespace draw3d {
 struct Pipelines {
     ID3D11VertexShader *solidVs, *translucentVs, *strokeVs, *compositeVs;
@@ -35,4 +36,10 @@ constexpr uint32_t kStrokeVertices = 6 + 48 + 48;
 // All or nothing: on failure, LastError names the step and `out` is empty.
 int32_t pipelines_create(ID3D11Device *device, Pipelines &out);
 void pipelines_release(Pipelines &p);
+// Scoped owner for a binding that is still being prepared.
+struct PipelinesOwner {
+    Pipelines p{};
+    ~PipelinesOwner() { pipelines_release(p); }
+    Pipelines take() { const Pipelines out = p; p = Pipelines{}; return out; }
+};
 }  // namespace draw3d

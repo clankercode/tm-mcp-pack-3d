@@ -401,3 +401,175 @@ There is still no static `d3dcompiler`, `d3d11` or `dxgi` import. Every D3D call
 - `gpuMsLast` is 0: no timestamp queries.
 - The winding and light conventions above are this DLL's contract. The AS tessellator (Task 11a) must produce outward `(b−a)×(c−a)` winding and expect the light from the camera's upper left.
 - With no new AngelScript, the openplanet-lsp check did not apply.
+
+## 2026-11-19 — Task 12 fix round 1
+
+Requirements: `.superpowers/sdd/2026-11-19-draw3d-pack/task-12-fix-1.md`. Spec amendments in `8078b16`: chevron depth pull, per-path overlay `newLayer`, `bad_format` durable signal, `gpuMsLast` always 0 in v1, and draw-step failure accounting. Base: `8078b16` on `native-lane`.
+
+Evidence is appended per item as each lands.
+
+### Important 1 — pipelines are built by `D3_Bind`
+
+- **Change.** `prepare_binding` now calls `pipelines_create` after the overlay targets. That builds all four pipelines' shaders, the three input layouts, the five rasterizer states, the six depth-stencil states, the three blend states and the frame constant buffer.
+- **Failure.** Any failure returns `D3_ERR_RESOURCE` with the step in LastError. A scoped `PipelinesOwner` inside `PreparedBinding` releases whatever was created. The binding never reaches registration or pinning, and device/ctx/swapchain are released by their `Com<>` owners.
+- **Draw path.** `pass_adopt` takes both the overlay and the pipelines, and the draw path no longer creates pipelines. The only device objects still created on demand are the dynamic vertex/segment/dash buffers (grown geometrically) and the composite's resolve texture and view.
+- **Fake device.**
+  - `test/fake_device.h` and `test/fake_runtime.cpp` now hand out one counted dummy per pipeline-object kind: VS, PS, layout, rasterizer, depth state, blend, buffer.
+  - `pixelShaderResult` forces `CreatePixelShader` to fail.
+  - `balanced()` covers the dummies.
+  - Lifecheck binds compile real HLSL through the isolated prefix's `d3dcompiler_47`; the fake device only receives the bytecode.
+
+Tests:
+- Lifecheck `bind_creates_pipelines`: one bind creates 4 VS, 4 PS, 3 layouts, 5 rasterizers, 6 depth states, 3 blends and 1 constant buffer. The 26 pipeline references are all held, and detach returns every fake object to baseline.
+- Lifecheck `shader_failure_bind_holds_nothing`:
+  - On idle image `a`, a `CreatePixelShader` failure returns `D3_ERR_RESOURCE` with "CreatePixelShader". The image is idle, every fake refcount is at baseline, and the overlay colour/RTV/DSV are back to one reference.
+  - On never-bound image `b`, the same failure leaves it **fresh**: not pinned, and the registry image count is unchanged.
+  - The same fixture then binds and detaches cleanly.
+- Render `bind_compiles_draw_never_does`: `test_seams.compiles` (counts every `D3DCompile` call) rises by exactly 8 at `D3_Bind` (4 pipelines × VS/PS) and by 0 over 5 draws and a missed opportunity.
+- Render `state_restore_sentinels`, scenario 2: the shader-creation failure is now forced inside `D3_Bind` with the sentinels bound. The result is `D3_ERR_RESOURCE`, the image idle, and the context snapshot byte-identical. A forced composite-source failure in `DrawNow` takes its place as a draw-path failure, and is also byte-identical.
+- Lifecheck `second_image_bind_releases_first` compared `bindCount == 3`. It now compares against `a.stats().binds`, because the new tests add binds of image `a`.
+
+### Minor 1 — resolve texture on SRV failure
+
+- **Change.** `ensure_composite_source` releases both the view and the resolve texture whenever either creation fails, so the next frame rebuilds from scratch. A test seam (`failCompositeView`) fails the SRV once.
+- **Test.** Render `composite_source_failure_releases_resolve`. Each D3D11 child object holds one device reference, so the device's reference count measures live objects:
+  - a clean first draw on a fresh binding adds +3 (resolve texture, its view, the solid vertex buffer);
+  - after a rebind, the forced failure leaves the count unchanged;
+  - the retry adds exactly +3 and draws.
+- **Mutant.** Removing the release gives `device refs 37 -> 38` after the failure and `+4 vs +3` after the retry: caught (2 failed).
+
+### Minor 2 — no per-frame formatting
+
+`upload` formats its step name (`"Map %s"`, `"CreateBuffer %s"`, `"CreateShaderResourceView %s"`) only inside the failure branches. A successful frame makes no `snprintf` call in the pass.
+
+### Important 2 — chevron depth on depth-sloped cores
+
+- **Change.** In `shaders/stroke.hlsl`, an overlay segment's NDC depth at both ends is pulled toward the camera by `|z1 − z0| / lengthPx × halfWidthPx + 2^-24`, then clamped at 0. That is the spec 02 "Chevron depth" pull, applied in the vertex shader after the near-plane clip. I followed the spec's pull rather than a slope-scaled depth bias.
+- **Test.** New render `chevron_on_receding_core`:
+  - An opaque core runs from pixel (16, 64) at z 6 to (112, 64) at z 20.
+  - Two chevrons, with tips at x 48 and x 96, have arm endpoints carrying the core's depth at their arc-length position: the core's depth under that pixel, solved from the view ray.
+  - The test samples 84 pixels along both arms of both marks and across each arm's width, every one over the core band, and asserts each is the mark colour.
+  - `chevron_visible_over_opaque_core` (constant z) is kept.
+- **Evidence.**
+  - RED, with the pull removed from the shader: `chevron covers its full width over a receding core: 58 of 84 sampled pixels hidden`.
+  - With the pull: PASS.
+  - `chevron_on_receding_core.png` shows both marks complete over the receding core.
+
+### Minor 3 — per-path overlay layer
+
+- **Native.** No change: the stencil ref still advances on `newLayer`, the step's first segment and a core/overlay switch. Spec 03 (8078b16) makes the producer set `newLayer` on each path's first overlay segment.
+- **Test.** New render `chevrons_of_two_paths_both_draw`, run once with opaque marks and once with translucent ones. Two consecutive paths (horizontal and vertical cores) have red and blue marks whose arms coincide at (57, 57), and each path's first overlay segment carries `newLayer`.
+  - Opaque: (57, 57) is path B's blue; B is drawn over A, not suppressed.
+  - Translucent: (57, 57) is premultiplied B over A.
+- **Mutant.** Ignoring `newLayer` on overlay segments makes B's mark suppressed by A's stencil, reading red, or A only: caught (4 failed).
+
+### Minor 4 — stencil ref wrap
+
+- **Test.** New render `stencil_sequence_wraps`:
+  - Layer 1 (ref 1) covers R1 at alpha 0.5.
+  - Layers 2–255 cover a separate R2.
+  - Layer 256 wraps: the stencil is cleared and ref restarts at 1. It covers R1 with two triangles that both contain every R1 pixel.
+  - R1 must read `a + (1−a)·a` = 0.752: layer 256 blends once over layer 1.
+- **Mutants.**
+  - Removing the wrap clear: layer 256 is suppressed by layer 1's stale stencil of 1, so R1 reads 0.502. Caught.
+  - Single coverage off: R1 reads 0.876 (blended twice). Caught.
+- **R2 check.** R2 only checks that layers 2–255 drew, with B in (0.9, 1). Its exact value after 254 fp16 blends depends on the rasterizer's blend rounding: WARP gives 0.9688, while a round-to-nearest model gives 0.9834. So it is a bound, not a value.
+
+### Minor 5 — mirrored camera
+
+- **Test.** New render `mirrored_camera_culls_by_world_winding`. A cube under the normal camera and under a mirrored one (`viewProj[0] = −1`, determinant < 0) shows its white, lit front face at the centre, `0.55 + 0.45·n·l` = 0.81, in both cases. This follows spec 02's winding rule: `(b−a)×(c−a)` outward, in world space.
+- **Mutant.** Fixing `FrontCounterClockwise` instead of deriving it from the determinant makes the mirrored camera draw the red back face: 0.55, 0, 0. Caught.
+
+### Minor 7 — heap claim
+
+The test was `warm_pass_does_not_allocate`; it is now `warm_pass_heap_bounded`.
+
+The brief's measurement, 64 frames against 1024 frames, after a 16-frame warm-up:
+- 35,056 B over 64 frames;
+- 666,208 B and 653,688 B over 1024 frames (two runs).
+
+This scales, at about 650 B per frame, so I bisected it with `DRAW3D_HEAP_BISECT=1`, 512 frames each:
+
+| Loop (512 iterations) | Process heap growth |
+| --- | --- |
+| `D3_SubmitFrame` only | 0 B |
+| `D3_DrawNow` with nothing pending | 0 B |
+| `D3_SubmitFrame` + `D3_DrawNow` (full pass) | 357,320 – 369,840 B |
+| raw `ctx->Map(WRITE_DISCARD)`/`Unmap` on one dynamic buffer, **no Draw3D code** | 78,616 – 103,872 B |
+| raw `mesh_capture_state` + `mesh_restore_state` | 0 B |
+
+So the growth comes from the D3D runtime's `WRITE_DISCARD` buffer renaming under Wine, which the pass triggers with its 4–5 maps per frame. It is not a Draw3D allocation.
+
+It is not a leak. In six consecutive 1024-frame windows, the first grows by 707 KB while the pool fills, and the next five by +23, +105, −108, +133 and −133 KB: a plateau.
+
+The test now:
+- warms up for 2048 frames;
+- measures 64 frames, then four 1024-frame windows;
+- asserts that the net growth over the 4160 frames is under 512 KiB.
+
+A per-frame allocation of even 128 B would add 532 KB, and the pre-plateau rate would add 2.9 MB.
+
+Two runs, after the 2048-frame warm-up:
+- 64 frames: +34,960 B.
+- 1024-frame windows: −174,800 / +199,272 / −178,296 / −69,920 B; and −174,800 / +195,776 / −174,800 / −73,416 B.
+- Net over 4160 frames: **−188,784 B** and **−192,280 B**. PASS.
+
+The pass code itself makes no heap call per frame. Dynamic buffers are reused (geometric growth only), and minor 2 removed the per-frame `snprintf`.
+
+### Minor 6 — sentinel reference counts (G2)
+
+- **Change.** In `state_restore_sentinels`, every baseline (`BASE()`) now also records the reference count of each of the 45 owned sentinel objects, read by an AddRef/Release probe, and every comparison (`SAME_REFS`) checks it. That covers both the snapshot bytes and "no sentinel reference gained or lost", across the successful pass, the bind-time shader failure, the composite-source failure, the too-small buffer, device loss, the empty packet, 50 passes, and ClearState.
+- **Mutant.** A restore that keeps one extra rasterizer-state reference: `1 of 45 sentinel refcounts changed` in 5 scenarios. Caught.
+- **Known gaps, parked to the live G2 gate (ruling R39), not implemented here:**
+  - HS/DS sentinels are null-only, because Wine's compiler can't build `hs_5_0`/`ds_5_0`;
+  - class instances are not seeded;
+  - D3D11.1 constant-buffer offsets (`*SetConstantBuffers1`) are not saved;
+  - OM UAV slots 8–63 (D3D11.1) are not covered.
+
+### Minor 8 — tolerances
+
+- **Instrumentation.** `expect_channel` now records the worst deviation per scenario, measured in LSB (fp16: the spacing at the expected value). `DRAW3D_TOL_REPORT=1` prints it.
+- **Measured.** Before tightening, the largest deviation in any scenario was 0.62 LSB, in `chevrons_of_two_paths_both_draw`. The others:
+  - `solid_box_readback` 0.30;
+  - `translucent_premul_over` 0.48;
+  - `stencil_no_double_alpha_at_joint` 0.56;
+  - `chevron_visible_over_opaque_core` 0.28;
+  - `chevron_on_receding_core` 0.18;
+  - `stencil_sequence_wraps` 0.01;
+  - `mirrored_camera_culls_by_world_winding` 0.30;
+  - `nearer_solid_hides_chevron` 0.52;
+  - `composite_each_format` 0.25;
+  - `msaa_fallback_1x` 0.02.
+- **Change.** Every value comparison in the render suite is now **±1 LSB**; the 2 and 3 LSB tolerances are gone. The "unchanged" comparisons stay exact (0). Three runs passed.
+- **Exception.** `stencil_sequence_wraps` R2 is a bound, not a value: it checks that layers drew, while R1 decides single coverage. See minor 4.
+- **Mutant.** Scaling the SDR composite encode by 0.995 is caught by `composite_each_format`, `resize_recreates_overlay` and `composite_source_failure_releases_resolve` (7 failed).
+
+### Spec 02 draw-step failure accounting (8078b16)
+
+`state_restore_sentinels` scenario 3 now also asserts that a failed draw step (the forced too-small buffer) leaves `framesDrawn` unchanged and records LastError. The code already behaved this way, since `framesDrawn` counts only a frame whose composite ran.
+
+### Verification — `just native-all`
+
+Command from the worktree root: `just native-all` (exit 0), artifact `draw3d_0100_d46a998a.dll`.
+
+| Suite | Result |
+| --- | --- |
+| Structural unit | `PASSED: 35 checks, 0 failed` |
+| Packet (golden SKIP, unchanged) | `PASSED: 1007 checks, 0 failed` |
+| Fake-device lifecheck | `PASSED: 223 checks, 0 failed` (was 193) |
+| Real D3D11/WARP bind and detach (now compiles shaders at bind) | `PASSED: 16 checks, 0 failed`; `Device refcount before bind=3 after detach=3` |
+| Loadcheck | `PASSED: 35 checks, 0 failed` |
+| Render | `PASSED: 422 checks, 0 failed`, 20 scenarios (was 409 checks / 14). The heap test's 64 per-frame CHECKFs became one count. |
+| **Total** | **1738 checks, 0 failed** |
+| Export oracle / imports | `Export oracle: 11 names match`; `KERNEL32.dll`, `msvcrt.dll` |
+| No-swapchain and forbidden-import regressions | PASS |
+
+New render scenarios:
+- `chevron_on_receding_core`;
+- `chevrons_of_two_paths_both_draw`;
+- `stencil_sequence_wraps`;
+- `mirrored_camera_culls_by_world_winding`;
+- `bind_compiles_draw_never_does`;
+- `composite_source_failure_releases_resolve`.
+
+Renamed: `warm_pass_heap_bounded`. New lifecheck scenarios: `bind_creates_pipelines` and `shader_failure_bind_holds_nothing`. New image: `test/render/out/chevron_on_receding_core.png`, which shows two complete `>` marks on a core receding from z 6 to z 20.

@@ -24,6 +24,9 @@ int32_t compile(decltype(&D3DCompile) fn, const char *source, const char *name, 
     Com<ID3DBlob> *const blobs[2] = {&out.vs, &out.ps};
     for (int i = 0; i < 2; ++i) {
         Com<ID3DBlob> errors;
+#ifdef DRAW3D_TEST_SEAMS
+        ++test_seams.compiles;
+#endif
         const HRESULT hr = fn(source, std::strlen(source), name, nullptr, nullptr, entries[i], profiles[i],
                               D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, blobs[i]->put(),
                               errors.put());

@@ -50,7 +50,7 @@ void solid_box_readback() {
     cube(c, {0, 0, 10}, 2.f, faces);
     REQUIRE_VOID(lit.render(c));
     const float k = shade({0, 0, -1});
-    EXPECT_RGB(lit.out, 64, 64, k, k, k, 2, "front face lit 0.55 + 0.45 n.l");
+    EXPECT_RGB(lit.out, 64, 64, k, k, k, 1, "front face lit 0.55 + 0.45 n.l");
     write_png("solid_box_readback.png", f.out);
 }
 
@@ -63,9 +63,9 @@ void translucent_premul_over() {
     p.trans_rect(48, 48, 112, 112, 10.f, front, 0);
     REQUIRE_VOID(f.render(p));
     const float a = 128 / 255.f;
-    EXPECT_RGB(f.out, 30, 30, 0.f, 0.f, a, 2, "back only: premultiplied over black");
-    EXPECT_RGB(f.out, 100, 100, a, 0.f, 0.f, 2, "front only");
-    EXPECT_RGB(f.out, 64, 64, a, 0.f, a * (1.f - a), 2, "front over back, ONE/INV_SRC_ALPHA");
+    EXPECT_RGB(f.out, 30, 30, 0.f, 0.f, a, 1, "back only: premultiplied over black");
+    EXPECT_RGB(f.out, 100, 100, a, 0.f, 0.f, 1, "front only");
+    EXPECT_RGB(f.out, 64, 64, a, 0.f, a * (1.f - a), 1, "front over back, ONE/INV_SRC_ALPHA");
     // Over a grey SDR backbuffer the composite blends in encoded space.
     Frame sdr(DXGI_FORMAT_B8G8R8A8_UNORM, 0.5f);
     REQUIRE_VOID(sdr.render(p));
@@ -79,8 +79,8 @@ void translucent_premul_over() {
     q.trans_rect(16, 16, 112, 112, 30.f, front, 0);
     REQUIRE_VOID(hidden.render(q));
     const float grey = 128 / 255.f;
-    EXPECT_RGB(hidden.out, 64, 64, grey, grey, grey, 2, "nearer solid hides the translucent fill");
-    EXPECT_RGB(hidden.out, 24, 24, a, 0.f, 0.f, 2, "fill around the solid");
+    EXPECT_RGB(hidden.out, 64, 64, grey, grey, grey, 1, "nearer solid hides the translucent fill");
+    EXPECT_RGB(hidden.out, 24, 24, a, 0.f, 0.f, 1, "fill around the solid");
     write_png("translucent_premul_over.png", sdr.out);
 }
 
@@ -94,10 +94,10 @@ void stencil_no_double_alpha_at_joint() {
     p.seg(p.at(64, 64, 10), 4.8f, p.at(64, 16, 10), 9.6f, 8.f, c, D3_STROKE_JOIN_AT_START);
     REQUIRE_VOID(f.render(p));
     const float a = 102 / 255.f;
-    EXPECT_RGB(f.out, 30, 64, 0.f, a, 0.f, 2, "first segment");
-    EXPECT_RGB(f.out, 64, 30, 0.f, a, 0.f, 2, "second segment");
-    EXPECT_RGB(f.out, 64, 64, 0.f, a, 0.f, 2, "joint: single coverage, no doubled alpha");
-    EXPECT_RGB(f.out, 68, 68, 0.f, a, 0.f, 2, "round join disc");
+    EXPECT_RGB(f.out, 30, 64, 0.f, a, 0.f, 1, "first segment");
+    EXPECT_RGB(f.out, 64, 30, 0.f, a, 0.f, 1, "second segment");
+    EXPECT_RGB(f.out, 64, 64, 0.f, a, 0.f, 1, "joint: single coverage, no doubled alpha");
+    EXPECT_RGB(f.out, 68, 68, 0.f, a, 0.f, 1, "round join disc");
     // Two layers (halo, then core) do overlap: the core composites over the halo.
     Frame two(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
     Packet q;
@@ -106,8 +106,8 @@ void stencil_no_double_alpha_at_joint() {
     q.seg(q.at(16, 64, 10), 0.f, q.at(112, 64, 10), 9.6f, 4.f, core, D3_STROKE_NEW_LAYER);
     REQUIRE_VOID(two.render(q));
     const float ha = 51 / 255.f;
-    EXPECT_RGB(two.out, 64, 54, 0.f, 0.f, ha, 2, "halo outside the core");
-    EXPECT_RGB(two.out, 64, 64, a, 0.f, ha * (1.f - a), 2, "core over halo (separate layers)");
+    EXPECT_RGB(two.out, 64, 54, 0.f, 0.f, ha, 1, "halo outside the core");
+    EXPECT_RGB(two.out, 64, 64, a, 0.f, ha * (1.f - a), 1, "core over halo (separate layers)");
     // A translucent tube range with singleCoverage: overlapping walls once.
     Frame tube(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
     Packet t;
@@ -124,7 +124,7 @@ void stencil_no_double_alpha_at_joint() {
     float acc = a;
     acc = a + (1.f - a) * acc;
     acc = a + (1.f - a) * acc;
-    EXPECT_RGB(tube.out, 85, 40, 0.f, 0.f, acc, 3, "single-coverage range once, plain range twice");
+    EXPECT_RGB(tube.out, 85, 40, 0.f, 0.f, acc, 1, "single-coverage range once, plain range twice");
     write_png("stencil_no_double_alpha_at_joint.png", f.out);
 }
 
@@ -139,9 +139,9 @@ void chevron_visible_over_opaque_core() {
     p.seg(p.at(64, 64, 10), 5.f, p.at(52, 76, 10), 4.f, 2.f, mark, D3_STROKE_OPAQUE | D3_STROKE_OVERLAY);
     REQUIRE_VOID(f.render(p));
     const float c = 200 / 255.f, m = 10 / 255.f;
-    EXPECT_RGB(f.out, 30, 64, c, c, c, 2, "core");
-    EXPECT_RGB(f.out, 60, 60, m, m, m, 2, "chevron arm on the core (LESS_EQUAL)");
-    EXPECT_RGB(f.out, 63, 64, m, m, m, 2, "chevron tip on the core");
+    EXPECT_RGB(f.out, 30, 64, c, c, c, 1, "core");
+    EXPECT_RGB(f.out, 60, 60, m, m, m, 1, "chevron arm on the core (LESS_EQUAL)");
+    EXPECT_RGB(f.out, 63, 64, m, m, m, 1, "chevron tip on the core");
     // The same with translucent cores: halo/core/chevron order of step 4.
     Frame t(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
     const uint8_t tcore[4] = {0, 128, 0, 128}, tmark[4] = {5, 5, 5, 128};
@@ -152,8 +152,148 @@ void chevron_visible_over_opaque_core() {
     REQUIRE_VOID(t.render(q));
     const float a = 128 / 255.f;
     const float m5 = 5 / 255.f;
-    EXPECT_RGB(t.out, 60, 60, m5, m5 + (1.f - a) * a, m5, 3, "translucent chevron over translucent core");
+    EXPECT_RGB(t.out, 60, 60, m5, m5 + (1.f - a) * a, m5, 1, "translucent chevron over translucent core");
     write_png("chevron_visible_over_opaque_core.png", f.out);
+}
+
+// Spec 02 "Chevron depth": on a core receding from the camera (z 6 → 20 over
+// the screen), the mark's wings sit at different points along the line than
+// the core pixels under them; the depth pull keeps the whole mark visible.
+// Arm endpoints take the core's depth at their arc-length position (the
+// tessellator's rule), placed at the mark's screen position.
+float core_depth_at(float px) {
+    // Core: world (-4.5, 0, 6) → (15, 0, 20), i.e. pixels (16, 64) → (112, 64).
+    const float k = px / 64.f - 1.f, u = (6.f * k + 4.5f) / (19.5f - 14.f * k);
+    return 6.f + 14.f * u;
+}
+void chevron_on_receding_core() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    const uint8_t core[4] = {200, 200, 200, 255}, mark[4] = {10, 10, 10, 255};
+    Packet p;
+    p.seg(p.at(16, 64, 6), 0.f, p.at(112, 64, 20), 24.f, 6.f, core, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+    // Two marks: one near (tip at px 48), one far (tip at px 96). Arms 12 px
+    // back from the tip, ±12 px across; core half-width 6, arm half-width 2.
+    const float tips[2] = {48.f, 96.f};
+    for (float tip : tips) {
+        const float tail = tip - 12.f, zt = core_depth_at(tip), zb = core_depth_at(tail);
+        p.seg(p.at(tail, 52, zb), 0.f, p.at(tip, 64, zt), 1.f, 2.f, mark, D3_STROKE_OPAQUE | D3_STROKE_OVERLAY);
+        p.seg(p.at(tip, 64, zt), 1.f, p.at(tail, 76, zb), 0.f, 2.f, mark, D3_STROKE_OPAQUE | D3_STROKE_OVERLAY);
+    }
+    REQUIRE_VOID(f.render(p));
+    const float c = 200 / 255.f, m = 10 / 255.f;
+    EXPECT_RGB(f.out, 24, 64, c, c, c, 1, "receding core (near end)");
+    EXPECT_RGB(f.out, 108, 64, c, c, c, 1, "receding core (far end)");
+    // Across the mark: every sampled pixel inside the core band (|y - 64| < 5)
+    // and inside an arm (within 1 px of its centre line) is the mark colour.
+    unsigned sampled = 0, hidden = 0;
+    for (float tip : tips)
+        for (int arm = 0; arm < 2; ++arm)
+            for (float u = 0.55f; u <= 1.0f; u += 0.05f) {      // along the arm, toward the tip
+                const float x = tip - 12.f * (1.f - u), yc = (arm ? 76.f : 52.f) + (64.f - (arm ? 76.f : 52.f)) * u;
+                for (float across = -1.f; across <= 1.f; across += 1.f) {  // across the arm's width
+                    const float ox = across * 0.7071f * (arm ? 1.f : -1.f), oy = across * 0.7071f;
+                    const int px = int(x + ox), py = int(yc + oy);
+                    if (py < 60 || py > 68 || px < 0) continue;  // over the core only
+                    ++sampled;
+                    hidden += std::fabs(f.out.value(unsigned(px), unsigned(py), 0) - m) > 0.02f;
+                }
+            }
+    CHECKF(sampled > 40, "sampled %u mark pixels over the core", sampled);
+    CHECKF(hidden == 0, "chevron covers its full width over a receding core: %u of %u sampled pixels hidden",
+           hidden, sampled);
+    write_png("chevron_on_receding_core.png", f.out);
+}
+
+// Spec 03: the producer sets newLayer on each path's first overlay segment, so
+// two consecutive paths' chevrons never share a stencil layer. Path A and path
+// B cross at (64, 64); their marks overlap there. B's mark must draw over A's
+// (packet order) rather than be suppressed by single coverage.
+void chevrons_of_two_paths_both_draw() {
+    for (int translucent = 0; translucent < 2; ++translucent) {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        const uint8_t core[4] = {200, 200, 200, 255};
+        const uint8_t markA[4] = {200, 0, 0, 255}, markB[4] = {0, 0, 200, 255};
+        const uint8_t tA[4] = {100, 0, 0, 128}, tB[4] = {0, 0, 100, 128};
+        const uint8_t opaque = translucent ? 0 : D3_STROKE_OPAQUE;
+        Packet p;
+        // Path A: horizontal core, a mark with its tip at (64, 64).
+        p.seg(p.at(16, 64, 10), 0.f, p.at(112, 64, 10), 10.f, 6.f, core, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+        p.seg(p.at(52, 52, 10), 4.f, p.at(64, 64, 10), 5.f, 3.f, translucent ? tA : markA,
+              uint8_t(opaque | D3_STROKE_OVERLAY | D3_STROKE_NEW_LAYER));
+        p.seg(p.at(64, 64, 10), 5.f, p.at(52, 76, 10), 4.f, 3.f, translucent ? tA : markA,
+              uint8_t(opaque | D3_STROKE_OVERLAY));
+        // Path B: vertical core, a mark with its tip at (64, 64) pointing down.
+        p.seg(p.at(64, 16, 10), 0.f, p.at(64, 112, 10), 10.f, 6.f, core, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+        p.seg(p.at(52, 52, 10), 4.f, p.at(64, 64, 10), 5.f, 3.f, translucent ? tB : markB,
+              uint8_t(opaque | D3_STROKE_OVERLAY | D3_STROKE_NEW_LAYER));
+        p.seg(p.at(64, 64, 10), 5.f, p.at(76, 52, 10), 4.f, 3.f, translucent ? tB : markB,
+              uint8_t(opaque | D3_STROKE_OVERLAY));
+        REQUIRE_VOID(f.render(p));
+        // (57, 57) lies on the shared arm (52,52)→(64,64) of both marks.
+        if (!translucent) {
+            EXPECT_RGB(f.out, 57, 57, 0.f, 0.f, 200 / 255.f, 1, "path B's opaque mark draws over path A's");
+            EXPECT_RGB(f.out, 57, 71, 200 / 255.f, 0.f, 0.f, 1, "path A's own arm");
+            EXPECT_RGB(f.out, 71, 57, 0.f, 0.f, 200 / 255.f, 1, "path B's own arm");
+        } else {
+            // (57, 57) is 7 px from both cores' centre lines (half-width 6), so
+            // the background there is black. Premultiplied B over A: both blend.
+            const float a = 128 / 255.f, k = 1.f - a, v = 100 / 255.f;
+            float rgb[3] = {0.f, 0.f, 0.f};
+            rgb[0] = v + k * rgb[0], rgb[1] = k * rgb[1], rgb[2] = k * rgb[2];  // A
+            rgb[0] = k * rgb[0], rgb[1] = k * rgb[1], rgb[2] = v + k * rgb[2];  // B
+            EXPECT_RGB(f.out, 57, 57, rgb[0], rgb[1], rgb[2], 1, "path B's translucent mark blends over path A's");
+        }
+    }
+}
+
+// Spec 02 § Single coverage: past 255 the stencil alone is cleared and the
+// sequence restarts at 1. Layer 1 (ref 1) covers R1 only; layers 2..255 cover
+// R2; layer 256 (ref 1 again, after the clear) covers R1 with two overlapping
+// triangles. A missing clear suppresses layer 256 in R1 (stale 1 == ref 1);
+// broken single coverage would blend it twice.
+void stencil_sequence_wraps() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    const uint8_t half[4] = {0, 128, 0, 128}, faint[4] = {0, 0, 4, 4};
+    Packet p;
+    p.trans_rect(8, 8, 40, 40, 10.f, half, D3_RANGE_SINGLE_COVERAGE);  // layer 1: R1
+    for (int i = 2; i <= 255; ++i) p.trans_rect(80, 80, 120, 120, 10.f, faint, D3_RANGE_SINGLE_COVERAGE);  // R2
+    // Layer 256: two triangles each covering all of R1 (a 32 px square) with
+    // margin, so every R1 pixel is covered by both.
+    p.trans_tri(p.at(8, 8, 10), p.at(72, 8, 10), p.at(8, 72, 10), half);
+    p.trans_tri(p.at(40, 40, 10), p.at(-24, 40, 10), p.at(40, -24, 10), half);
+    p.close_range(D3_RANGE_SINGLE_COVERAGE);
+    REQUIRE_VOID(f.render(p));
+    const float a = 128 / 255.f, once = a + (1.f - a) * a;
+    EXPECT_RGB(f.out, 24, 24, 0.f, once, 0.f, 1, "after the wrap: layer 256 blends once over layer 1");
+    EXPECT_RGB(f.out, 12, 36, 0.f, once, 0.f, 1, "after the wrap, elsewhere in R1");
+    // R2 only shows that layers 2..255 drew (254 faint blends accumulate). The
+    // exact value depends on the rasterizer's fp16 blend rounding over 254
+    // steps (WARP gives 0.969; round-to-nearest models give 0.983), so it is a
+    // bound, not a value; single coverage itself is decided by R1 above.
+    const float r2 = f.out.value(100, 100, 2);
+    CHECKF(r2 > 0.9f && r2 < 1.f, "layers 2..255 all drew in R2: B = %.4f", double(r2));
+}
+
+// Spec 02 § Colour / tessellation conventions: winding is defined in world
+// space ((b−a)×(c−a) outward), so a mirrored camera (det < 0) still draws a
+// cube's outward faces and culls its back faces.
+void mirrored_camera_culls_by_world_winding() {
+    const uint8_t faces[6][3] = {{255, 255, 255}, {255, 0, 0}, {0, 255, 0}, {0, 255, 0}, {0, 0, 255}, {0, 0, 255}};
+    for (int mirror = 0; mirror < 2; ++mirror) {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        Packet c;
+        if (mirror) c.h.viewProj[0] = -1.f;  // screen x = -world x: det < 0
+        cube(c, {0, 0, 10}, 2.f, faces);
+        REQUIRE_VOID(f.render(c));
+        const float k = shade({0, 0, -1});
+        // The front face (-z, white) is drawn; were the back face (+z, red)
+        // drawn instead (culling inverted), the centre would read red.
+        char what[64];
+        std::snprintf(what, sizeof(what), "%s camera: front face", mirror ? "mirrored" : "normal");
+        EXPECT_RGB(f.out, 64, 64, k, k, k, 1, what);
+        // Light follows the camera basis; with the camera mirrored, "right" is
+        // world -x, so the shade stays the same for the camera-facing face.
+    }
 }
 
 void nearer_solid_hides_chevron() {
@@ -168,10 +308,10 @@ void nearer_solid_hides_chevron() {
     p.seg(p.at(80, 56, 10), 6.f, p.at(88, 64, 10), 7.f, 2.f, tmark, D3_STROKE_OVERLAY | D3_STROKE_NEW_LAYER);
     REQUIRE_VOID(f.render(p));
     const float b[3] = {20 / 255.f, 40 / 255.f, 220 / 255.f};
-    EXPECT_RGB(f.out, 60, 60, b[0], b[1], b[2], 2, "solid hides the chevron arm");
-    EXPECT_RGB(f.out, 63, 64, b[0], b[1], b[2], 2, "solid hides the chevron tip");
-    EXPECT_RGB(f.out, 84, 60, b[0], b[1], b[2], 2, "solid hides a translucent chevron");
-    EXPECT_RGB(f.out, 52, 54, 10 / 255.f, 10 / 255.f, 10 / 255.f, 2, "chevron visible outside the solid");
+    EXPECT_RGB(f.out, 60, 60, b[0], b[1], b[2], 1, "solid hides the chevron arm");
+    EXPECT_RGB(f.out, 63, 64, b[0], b[1], b[2], 1, "solid hides the chevron tip");
+    EXPECT_RGB(f.out, 84, 60, b[0], b[1], b[2], 1, "solid hides a translucent chevron");
+    EXPECT_RGB(f.out, 52, 54, 10 / 255.f, 10 / 255.f, 10 / 255.f, 1, "chevron visible outside the solid");
 }
 
 void caps_and_dashes() {
@@ -251,12 +391,16 @@ void composite_each_format() {
 }  // namespace
 
 void run_draw_tests() {
-    test::run("solid_box_readback", solid_box_readback);
-    test::run("translucent_premul_over", translucent_premul_over);
-    test::run("stencil_no_double_alpha_at_joint", stencil_no_double_alpha_at_joint);
-    test::run("chevron_visible_over_opaque_core", chevron_visible_over_opaque_core);
-    test::run("nearer_solid_hides_chevron", nearer_solid_hides_chevron);
-    test::run("caps_and_dashes", caps_and_dashes);
-    test::run("composite_each_format", composite_each_format);
+    rt::run("solid_box_readback", solid_box_readback);
+    rt::run("translucent_premul_over", translucent_premul_over);
+    rt::run("stencil_no_double_alpha_at_joint", stencil_no_double_alpha_at_joint);
+    rt::run("chevron_visible_over_opaque_core", chevron_visible_over_opaque_core);
+    rt::run("chevron_on_receding_core", chevron_on_receding_core);
+    rt::run("chevrons_of_two_paths_both_draw", chevrons_of_two_paths_both_draw);
+    rt::run("stencil_sequence_wraps", stencil_sequence_wraps);
+    rt::run("mirrored_camera_culls_by_world_winding", mirrored_camera_culls_by_world_winding);
+    rt::run("nearer_solid_hides_chevron", nearer_solid_hides_chevron);
+    rt::run("caps_and_dashes", caps_and_dashes);
+    rt::run("composite_each_format", composite_each_format);
 }
 }  // namespace rt

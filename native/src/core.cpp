@@ -151,7 +151,7 @@ int32_t __cdecl D3_Bind(void *device, void *ctx, void *swapchain, uint32_t flags
     g.stats.overlayW = binding.overlay.width;
     g.stats.overlayH = binding.overlay.height;
     g.stats.backbufferFormat = binding.format;
-    pass_adopt(binding.overlay);
+    pass_adopt(binding.overlay, binding.pipelines);
     ++g.stats.binds;
     std::memcpy(outToken, &g.lastToken, sizeof(g.lastToken));
     return D3_OK;

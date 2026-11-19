@@ -24,6 +24,7 @@ template <typename T> const GUID &iid_of() {
     else if constexpr (std::is_same_v<T, ID3D11DeviceContext>) return IID_ID3D11DeviceContext;
     else if constexpr (std::is_same_v<T, ID3D11Texture2D>) return IID_ID3D11Texture2D;
     else if constexpr (std::is_same_v<T, ID3D11RenderTargetView>) return IID_ID3D11RenderTargetView;
+    else if constexpr (std::is_same_v<T, IUnknown>) return IID_IUnknown;
     else return IID_ID3D11DepthStencilView;
 }
 template <typename T> HRESULT STDMETHODCALLTYPE query(T *p, REFIID iid, void **out) {
@@ -118,6 +119,38 @@ void STDMETHODCALLTYPE immediate(ID3D11Device *p, ID3D11DeviceContext **out) {
     add(*out);
 }
 HRESULT STDMETHODCALLTYPE removed(ID3D11Device *p) { called(p); return obj(p).owner->removed; }
+// Pipeline objects: one counted dummy per kind, handed out with an AddRef.
+template <typename T> HRESULT hand_out(ID3D11Device *p, FakeKind kind, T **out) {
+    called(p);
+    auto &f = *obj(p).owner;
+    if (kind == kFakePS && FAILED(f.pixelShaderResult)) {
+        if (out) *out = nullptr;
+        return f.pixelShaderResult;
+    }
+    if (!out) return S_FALSE;
+    auto *dummy = &f.pipeline[kind].iface;
+    add(dummy);
+    ++f.created[kind];
+    *out = reinterpret_cast<T *>(dummy);
+    return S_OK;
+}
+HRESULT STDMETHODCALLTYPE create_vs(ID3D11Device *p, const void *, SIZE_T, ID3D11ClassLinkage *,
+                                    ID3D11VertexShader **out) { return hand_out(p, kFakeVS, out); }
+HRESULT STDMETHODCALLTYPE create_ps(ID3D11Device *p, const void *, SIZE_T, ID3D11ClassLinkage *,
+                                    ID3D11PixelShader **out) { return hand_out(p, kFakePS, out); }
+HRESULT STDMETHODCALLTYPE create_layout(ID3D11Device *p, const D3D11_INPUT_ELEMENT_DESC *, UINT, const void *,
+                                        SIZE_T, ID3D11InputLayout **out) { return hand_out(p, kFakeLayout, out); }
+HRESULT STDMETHODCALLTYPE create_raster(ID3D11Device *p, const D3D11_RASTERIZER_DESC *,
+                                        ID3D11RasterizerState **out) { return hand_out(p, kFakeRaster, out); }
+HRESULT STDMETHODCALLTYPE create_depth_state(ID3D11Device *p, const D3D11_DEPTH_STENCIL_DESC *,
+                                             ID3D11DepthStencilState **out) {
+    return hand_out(p, kFakeDepthState, out);
+}
+HRESULT STDMETHODCALLTYPE create_blend(ID3D11Device *p, const D3D11_BLEND_DESC *, ID3D11BlendState **out) {
+    return hand_out(p, kFakeBlend, out);
+}
+HRESULT STDMETHODCALLTYPE create_buffer(ID3D11Device *p, const D3D11_BUFFER_DESC *, const D3D11_SUBRESOURCE_DATA *,
+                                        ID3D11Buffer **out) { return hand_out(p, kFakeBuffer, out); }
 void STDMETHODCALLTYPE ctx_device(ID3D11DeviceContext *p, ID3D11Device **out) {
     called(p);
     *out = &obj(p).owner->device.iface;
@@ -139,6 +172,13 @@ auto device = [] {
     v.CheckMultisampleQualityLevels = msaa;
     v.GetDeviceRemovedReason = removed;
     v.GetImmediateContext = immediate;
+    v.CreateVertexShader = create_vs;
+    v.CreatePixelShader = create_ps;
+    v.CreateInputLayout = create_layout;
+    v.CreateRasterizerState = create_raster;
+    v.CreateDepthStencilState = create_depth_state;
+    v.CreateBlendState = create_blend;
+    v.CreateBuffer = create_buffer;
     return v;
 }();
 auto ctx = [] {
@@ -150,6 +190,7 @@ auto ctx = [] {
 auto texture = [] { auto v = basics<ID3D11Texture2D>(); v.GetDesc = desc; return v; }();
 auto rtv = basics<ID3D11RenderTargetView>();
 auto dsv = basics<ID3D11DepthStencilView>();
+auto unknown = basics<IUnknown>();
 #endif
 }  // namespace
 
@@ -157,7 +198,7 @@ extern "C" __declspec(dllexport) void *fake_vtable(unsigned which) {
 #ifdef D3_FAKE_DXGI
     return which == 2 ? &swap : nullptr;
 #else
-    void *const tables[] = {&device, &ctx, nullptr, &texture, &rtv, &dsv};
-    return which < 6 ? tables[which] : nullptr;
+    void *const tables[] = {&device, &ctx, nullptr, &texture, &rtv, &dsv, &unknown};
+    return which < 7 ? tables[which] : nullptr;
 #endif
 }

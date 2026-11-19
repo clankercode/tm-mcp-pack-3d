@@ -65,7 +65,9 @@ void second_image_bind_releases_first() {
     D3Image entries[2]{};
     CHECK(b.Images(entries, sizeof(entries)) == sizeof(entries));
     CHECK(entries[0].moduleBase == reinterpret_cast<uint64_t>(a.module));
-    CHECK(entries[0].abiVersion == 0x00010000 && entries[0].state == D3_IDLE && entries[0].bindCount == 3);
+    // Every successful bind of image a so far, this one included.
+    CHECK(entries[0].abiVersion == 0x00010000 && entries[0].state == D3_IDLE &&
+          entries[0].bindCount == a.stats().binds);
     CHECK(entries[1].moduleBase == reinterpret_cast<uint64_t>(b.module));
     CHECK(entries[1].state == D3_BOUND && entries[1].bindCount == 1 && entries[1].releaseFn);
     CHECK(b.Detach(second) == D3_OK && next.balanced());
@@ -96,6 +98,42 @@ void failed_bind_holds_nothing() {
     CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_BIND);
     CHECK(f.balanced());
     idle(a);
+}
+// Spec 03 § D3_Bind: Bind creates the pipelines; when it cannot, it fails
+// D3_ERR_RESOURCE and holds nothing.
+void bind_creates_pipelines() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    CHECK(f.created[kFakeVS] == 4 && f.created[kFakePS] == 4 && f.created[kFakeLayout] == 3);
+    CHECK(f.created[kFakeRaster] == 5 && f.created[kFakeDepthState] == 6 && f.created[kFakeBlend] == 3);
+    CHECK(f.created[kFakeBuffer] == 1);  // frame constants; vertex streams grow on demand at draw
+    CHECK(f.pipelineRefs() == 4 + 4 + 3 + 5 + 6 + 3 + 1);
+    CHECK(a.Detach(token) == D3_OK && f.balanced() && f.pipelineRefs() == 0);
+    idle(a);
+}
+void shader_failure_bind_holds_nothing() {
+    // An idle image (pinned by earlier binds) stays idle and holds nothing.
+    auto f = fixture->make();
+    f.pixelShaderResult = E_OUTOFMEMORY;
+    uint64_t token = 0;
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_RESOURCE);
+    CHECK(std::strstr(a.LastError(), "CreatePixelShader") != nullptr);
+    CHECK(f.created[kFakeVS] == 1 && f.balanced() && f.pipelineRefs() == 0);
+    CHECK(f.colour.count.refs == 1 && f.rtv.count.refs == 1 && f.dsv.count.refs == 1);
+    idle(a);
+    // A never-bound image stays fresh: not pinned, not registered.
+    D3Image before[8]{};
+    const int imagesBefore = b.Images(before, sizeof(before));
+    CHECK(b.binding().state == D3_FRESH);
+    CHECK(b.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_RESOURCE);
+    CHECK(b.binding().state == D3_FRESH && b.stats().pinned == 0 && f.balanced());
+    D3Image after[8]{};
+    CHECK(b.Images(after, sizeof(after)) == imagesBefore);
+    // The same fixture binds once shader creation works again.
+    f.pixelShaderResult = S_OK;
+    CHECK(bind(a, f, token) == D3_OK && f.pipelineRefs() > 0);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
 }
 void device_lost_releases() {
     auto f = fixture->make();
@@ -364,6 +402,9 @@ int main(int argc, char **argv) {
     fixture = &runtimes;
     run("bind_detach_zero_refs", bind_detach_zero_refs);
     run("releaseall_from_unbound_image_releases_bound", releaseall_from_unbound_image_releases_bound);
+    run("bind_creates_pipelines", bind_creates_pipelines);
+    // Before image b's first successful bind: it must still be fresh.
+    run("shader_failure_bind_holds_nothing", shader_failure_bind_holds_nothing);
     run("second_image_bind_releases_first", second_image_bind_releases_first);
     run("failed_bind_holds_nothing", failed_bind_holds_nothing);
     run("device_lost_releases", device_lost_releases);

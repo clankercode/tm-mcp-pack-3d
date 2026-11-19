@@ -54,6 +54,6 @@ void dll_draws_into_swapchain_buffer() {
 
 void run_dll_tests(const char *path) {
     dllPath = path;
-    test::run("dll_draws_into_swapchain_buffer", dll_draws_into_swapchain_buffer);
+    rt::run("dll_draws_into_swapchain_buffer", dll_draws_into_swapchain_buffer);
 }
 }  // namespace rt

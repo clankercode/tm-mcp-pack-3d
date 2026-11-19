@@ -6,6 +6,7 @@
 #include "draw3d.h"
 #include "com.h"
 #include "packet.h"
+#include "pipelines.h"
 
 namespace draw3d {
 // The private overlay: MSAA colour and depth-stencil, sized to the backbuffer.
@@ -22,6 +23,7 @@ struct PreparedBinding {
     Com<ID3D11DeviceContext> ctx;
     Com<IDXGISwapChain> swapchain;
     OverlayTargets overlay;
+    PipelinesOwner pipelines;
     uint32_t format{};
 };
 int32_t prepare_binding(void *device, void *ctx, void *swapchain, uint32_t requestedMsaa,

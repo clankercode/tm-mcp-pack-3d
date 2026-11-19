@@ -217,6 +217,16 @@ struct Sentinels {
         if (p) owned.push_back(p);
         return p;
     }
+    // Every sentinel's reference count (context bindings included), so a
+    // capture/restore that leaks or drops a reference shows as a change.
+    std::vector<ULONG> refs() const {
+        std::vector<ULONG> out;
+        for (IUnknown *p : owned) {
+            p->AddRef();
+            out.push_back(p->Release());
+        }
+        return out;
+    }
     ~Sentinels() {
         for (auto it = owned.rbegin(); it != owned.rend(); ++it) (*it)->Release();
     }
@@ -430,10 +440,22 @@ void state_restore_sentinels() {
                 s.ps != nullptr, s.gs != nullptr, s.hs != nullptr, s.ds != nullptr, s.cs != nullptr,
                 s.predicate != nullptr);
     Snapshot base, after;
+    std::vector<ULONG> baseRefs;
+    // Each baseline also records every sentinel's reference count; every
+    // comparison checks the snapshot bytes and that no reference was gained or lost.
+#define BASE() (take(base), baseRefs = s.refs())
+#define SAME_REFS(when) do { \
+        SAME(base, after, when); \
+        const std::vector<ULONG> now = s.refs(); \
+        unsigned changed = 0; \
+        for (size_t i = 0; i < now.size(); ++i) changed += now[i] != baseRefs[i]; \
+        CHECKF(changed == 0 && now.size() == baseRefs.size(), "%s: %u of %u sentinel refcounts changed", when, \
+               changed, unsigned(now.size())); \
+    } while (0)
 
     // 1. A pass that really draws.
     s.bind();
-    take(base);
+    BASE();
     CHECKF(base.stage[kGS].shader && base.stage[kCS].shader && base.predicate && base.so[0] && base.scissors == 2,
            "GS, CS, predicate, stream-out and scissor sentinels bound");
     CHECKF(base.rtv[0] && base.omUav[4] && base.stage[kPS].srv[5] && base.stage[kCS].srv[3] && base.viewports == 3,
@@ -442,38 +464,55 @@ void state_restore_sentinels() {
     CHECKF(submit(everything()) == D3_OK, "submit");
     CHECKF(draw(out) == D3_OK, "draw with sentinels: %s", D3_LastError());
     take(after);
-    SAME(base, after, "after a successful pass");
+    SAME_REFS("after a successful pass");
     unsigned drawn = 0;
     if (out.read())
         for (unsigned y = 0; y < kSize; ++y)
             for (unsigned x = 0; x < kSize; ++x) drawn += out.covered(x, y, before);
     CHECKF(drawn > 4000, "the pass drew: %u px", drawn);
 
-    // 2. Pipeline creation fails (a fresh binding has none yet).
+    // 2. Shader creation fails. Pipelines are built by D3_Bind (spec 03), so
+    // the failure is a failed bind that holds nothing and touches no context
+    // state; then the composite source fails on the first draw of the next
+    // binding (the resolve texture is released and rebuilt next frame).
+    s.bind();
+    BASE();
+    draw3d::test_seams.failPipelines = true;
+    int32_t rc = rebind();
+    const char *err = D3_LastError();
+    CHECKF(rc == D3_ERR_RESOURCE && err && std::strstr(err, "CreatePixelShader"), "shader failure at bind: %d %s",
+           rc, err ? err : "");
+    draw3d::test_seams.failPipelines = false;
+    CHECKF(stats().state == D3_IDLE, "a failed bind holds nothing: state %u", stats().state);
+    take(after);
+    SAME_REFS("after a shader creation failure in D3_Bind");
     CHECKF(rebind() == D3_OK, "rebind");
     out.clear(0.25f, 0.25f, 0.25f, 1.f);
     s.bind();
-    take(base);
-    draw3d::test_seams.failPipelines = true;
+    BASE();
+    draw3d::test_seams.failCompositeView = true;
     CHECKF(submit(everything()) == D3_OK, "submit");
-    int32_t rc = draw(out);
-    const char *err = D3_LastError();
-    CHECKF(rc == D3_ERR_RESOURCE && err && std::strstr(err, "CreatePixelShader"), "shader failure: %d %s", rc,
-           err ? err : "");
-    draw3d::test_seams.failPipelines = false;
+    rc = draw(out);
+    err = D3_LastError();
+    CHECKF(rc == D3_ERR_RESOURCE && err && std::strstr(err, "CreateShaderResourceView overlay"),
+           "composite source failure: %d %s", rc, err ? err : "");
     take(after);
-    SAME(base, after, "after a shader creation failure");
+    SAME_REFS("after a composite-source failure");
     CHECKF(out.read() && !out.covered(64, 64, before) && !out.covered(30, 30, before), "nothing composited");
 
     // 3. A buffer too small for the packet (after solid and stroke draws).
     draw3d::test_seams.tooSmallBuffer = draw3d::kUploadTranslucent;
     CHECKF(submit(everything()) == D3_OK, "submit");
+    const uint32_t drawnBefore = stats().framesDrawn;
     rc = draw(out);
     err = D3_LastError();
     CHECKF(rc == D3_ERR_RESOURCE && err && std::strstr(err, "too small"), "too-small buffer: %d %s", rc, err ? err : "");
+    // Spec 02 (8078b16): a failed draw step is recorded in LastError and not counted in framesDrawn.
+    CHECKF(stats().framesDrawn == drawnBefore, "a failed frame is not counted: framesDrawn %u -> %u", drawnBefore,
+           stats().framesDrawn);
     draw3d::test_seams.tooSmallBuffer = draw3d::kUploadNone;
     take(after);
-    SAME(base, after, "after a too-small packet buffer");
+    SAME_REFS("after a too-small packet buffer");
     CHECKF(out.read() && !out.covered(30, 30, before), "nothing composited after a mid-pass failure");
     CHECKF(stats().state == D3_BOUND, "a resource failure keeps the binding");
 
@@ -484,17 +523,17 @@ void state_restore_sentinels() {
     rc = draw(out);
     draw3d::test_seams.loseDevice = draw3d::kUploadNone;
     take(after);
-    SAME(base, after, "after a device-loss injection");
+    SAME_REFS("after a device-loss injection");
     CHECKF(rc == D3_ERR_DEVICE_LOST && stats().deviceLost == lost + 1 && stats().state == D3_IDLE,
            "device loss: rc %d, deviceLost %u, state %u", rc, stats().deviceLost, stats().state);
     CHECKF(rebind() == D3_OK, "rebind after device loss");
 
     // 5. An empty packet captures nothing and changes nothing.
     s.bind();
-    take(base);
+    BASE();
     CHECKF(submit(Packet()) == D3_OK && draw(out) == D3_OK, "empty packet");
     take(after);
-    SAME(base, after, "after an empty packet");
+    SAME_REFS("after an empty packet");
 
     // 6. Fifty passes against sentinels bound once: no drift.
     for (int i = 0; i < 50; ++i) {
@@ -502,18 +541,20 @@ void state_restore_sentinels() {
         draw(out);
     }
     take(after);
-    SAME(base, after, "after 50 passes");
+    SAME_REFS("after 50 passes");
 
     // 7. A null prior state stays null (our objects are never left bound).
     ctx->ClearState();
-    take(base);
+    BASE();
     CHECKF(submit(everything()) == D3_OK && draw(out) == D3_OK, "draw over a cleared context");
     take(after);
-    SAME(base, after, "after a pass over ClearState");
+    SAME_REFS("after a pass over ClearState");
+#undef SAME_REFS
+#undef BASE
 }
 }  // namespace
 
 void run_state_tests() {
-    test::run("state_restore_sentinels", state_restore_sentinels);
+    rt::run("state_restore_sentinels", state_restore_sentinels);
 }
 }  // namespace rt

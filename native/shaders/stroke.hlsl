@@ -74,6 +74,14 @@ SegOut vs_main(SegIn v) {
     float2 t = len > 1e-4 ? d / len : float2(1.0, 0.0);
     float2 side = float2(-t.y, t.x);
     float hw = v.halfWidth * depthMap.z;
+    if ((flags & 8u) != 0u) {
+        // Spec 02 "Chevron depth": an overlay mark is pulled toward the camera
+        // by its depth slope across the half-width, plus one D24 LSB, so the
+        // LESS_EQUAL test against a receding core passes across its width.
+        float pull = abs(zb - za) / max(len, 1e-4) * hw + 1.0 / 16777216.0;
+        za = max(za - pull, 0.0);
+        zb = max(zb - pull, 0.0);
+    }
     float width = 2.0 * hw;
     float arrowH = 2.6 * width;
 

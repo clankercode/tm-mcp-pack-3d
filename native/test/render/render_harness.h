@@ -62,6 +62,12 @@ void expect_channel(const Target &t, unsigned x, unsigned y, int ch, float v, in
     ::rt::expect_channel(t, x, y, 1, g, tol, __LINE__, what); \
     ::rt::expect_channel(t, x, y, 2, b, tol, __LINE__, what); } while (0)
 void expect_same(const Target &t, const Target &before, unsigned x, unsigned y, int tol, int line, const char *what);
+// Prints (with DRAW3D_TOL_REPORT=1) and resets the scenario's worst deviation.
+void tolerance_report(const char *scenario);
+inline void run(const char *name, void (*fn)()) {
+    test::run(name, fn);
+    tolerance_report(name);
+}
 #define EXPECT_SAME(t, before, x, y, tol, what) ::rt::expect_same(t, before, x, y, tol, __LINE__, what)
 
 float srgb_encode(float linear);

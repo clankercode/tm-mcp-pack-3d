@@ -84,7 +84,7 @@ void msaa_fallback_1x() {
     p.trans_rect(16, 16, 112, 40, 5.f, half, 0);
     CHECKF(submit(p) == D3_OK && draw(t) == D3_OK && t.read(), "draw at 1×");
     expect_channel(t, 64, 64, 0, 1.f, 1, __LINE__, "1× solid");
-    expect_channel(t, 64, 28, 2, 128 / 255.f, 2, __LINE__, "1× translucent");
+    expect_channel(t, 64, 28, 2, 128 / 255.f, 1, __LINE__, "1× translucent");
     // Below the translucent band (y 16..40) the solid box's edges are hard at
     // 1×: every red value is 0 or 1.
     unsigned partial = 0;
@@ -138,42 +138,143 @@ void unknown_format_skips() {
            "a listed format draws again");
 }
 
-void warm_pass_does_not_allocate() {
-    // Same-size packets after warm-up: no buffer or target recreation. Process
-    // private bytes are a coarse proxy; the decisive part is the code path.
+ULONG device_refs() {
+    dev->AddRef();
+    return dev->Release();
+}
+
+// Spec 03 § D3_Bind: shaders are compiled by Bind; no draw ever compiles.
+void bind_compiles_draw_never_does() {
+    const uint32_t beforeBind = draw3d::test_seams.compiles;
+    CHECKF(rebind() == D3_OK, "rebind");
+    const uint32_t atBind = draw3d::test_seams.compiles;
+    CHECKF(atBind == beforeBind + 8, "Bind compiles 4 pipelines x 2 stages: %u", atBind - beforeBind);
     Target t;
     REQUIRE_VOID(t.create(kSize, kSize, DXGI_FORMAT_R8G8B8A8_UNORM));
     Packet p = box();
-    const uint8_t c[4] = {0, 255, 0, 255};
-    p.seg(p.at(10, 10, 10), 0.f, p.at(100, 100, 10), 9.f, 4.f, c, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
-    for (int i = 0; i < 8; ++i) CHECKF(submit(p) == D3_OK && draw(t) == D3_OK, "warm-up %d", i);
-    const D3Stats s0 = stats();
+    const uint8_t c[4] = {0, 128, 0, 128};
+    p.trans_rect(10, 10, 60, 60, 5.f, c, D3_RANGE_SINGLE_COVERAGE);
+    p.seg(p.at(10, 100, 10), 0.f, p.at(110, 100, 10), 5.f, 3.f, c, D3_STROKE_NEW_LAYER, D3_CAP_ROUND);
+    for (int i = 0; i < 5; ++i) CHECKF(submit(p) == D3_OK && draw(t) == D3_OK, "draw %d", i);
+    CHECKF(draw(t) == D3_OK, "missed opportunity");
+    CHECKF(draw3d::test_seams.compiles == atBind, "DrawNow never compiles: %u calls after bind",
+           draw3d::test_seams.compiles - atBind);
+    CHECKF(stats().framesDrawn >= 5, "frames drawn");
+}
+
+// Minor 1: a failed composite-source view releases the resolve texture, and
+// the retry on the next frame rebuilds it without leaking the first one.
+void composite_source_failure_releases_resolve() {
+    CHECKF(rebind() == D3_OK, "rebind");
+    if (stats().msaa != 4) {
+        std::printf("  SKIP: 4x MSAA unsupported, no resolve texture\n");
+        return;
+    }
+    Target t;
+    REQUIRE_VOID(t.create(kSize, kSize, DXGI_FORMAT_R8G8B8A8_UNORM));
+    // Control: the device references one successful first draw adds on a fresh
+    // binding (resolve texture, its view, the solid vertex buffer). Each D3D11
+    // child holds one device reference, so a leaked object shows up here.
+    const ULONG control0 = device_refs();
+    CHECKF(submit(box()) == D3_OK && draw(t) == D3_OK, "control draw");
+    const ULONG firstDraw = device_refs() - control0;
+    CHECKF(rebind() == D3_OK, "rebind");
+    const ULONG base = device_refs();
+    CHECKF(base == control0, "rebind returns to the same device refs: %lu vs %lu", base, control0);
+    draw3d::test_seams.failCompositeView = true;
+    CHECKF(submit(box()) == D3_OK && draw(t) == D3_ERR_RESOURCE, "the composite source fails once: %s",
+           D3_LastError());
+    CHECKF(device_refs() == base, "nothing half-built survives the failure: device refs %lu -> %lu", base,
+           device_refs());
+    CHECKF(submit(box()) == D3_OK && draw(t) == D3_OK, "the next frame rebuilds it: %s", D3_LastError());
+    const ULONG after = device_refs();
+    CHECKF(after - base == firstDraw, "the retry holds what one clean first draw holds: +%lu vs +%lu",
+           after - base, firstDraw);
+    CHECKF(t.read() && t.code(64, 64, 0) == 255, "drawn after the retry");
+}
+
+SIZE_T heap_in_use() {
     HANDLE heap = GetProcessHeap();
-    SIZE_T before = 0;
+    SIZE_T busy = 0;
     PROCESS_HEAP_ENTRY e{};
     HeapLock(heap);
     while (HeapWalk(heap, &e))
-        if (e.wFlags & PROCESS_HEAP_ENTRY_BUSY) before += e.cbData;
+        if (e.wFlags & PROCESS_HEAP_ENTRY_BUSY) busy += e.cbData;
     HeapUnlock(heap);
-    for (int i = 0; i < 64; ++i) CHECKF(submit(p) == D3_OK && draw(t) == D3_OK, "steady %d", i);
-    SIZE_T after = 0;
-    e = {};
-    HeapLock(heap);
-    while (HeapWalk(heap, &e))
-        if (e.wFlags & PROCESS_HEAP_ENTRY_BUSY) after += e.cbData;
-    HeapUnlock(heap);
-    std::printf("  process heap in use: %zu -> %zu bytes over 64 warm frames\n", size_t(before), size_t(after));
+    return busy;
+}
+
+// What this proves: after Wine's allocator has warmed up, process-heap growth
+// does not scale with the frame count, so the pass has no per-frame heap
+// allocation. Measured (PROGRESS.md): the first ~1000 frames grow the heap by
+// ~700 B/frame, and a raw Map(WRITE_DISCARD) loop with no Draw3D code shows the
+// same (Wine renames DISCARD buffers from a pool). After that pool fills,
+// 1024-frame windows oscillate by about ±140 KB around a plateau. Also: no
+// target recreation, every frame drawn. DRAW3D_HEAP_BISECT=1 prints the bisect.
+void warm_pass_heap_bounded() {
+    Target t;
+    REQUIRE_VOID(t.create(kSize, kSize, DXGI_FORMAT_R8G8B8A8_UNORM));
+    Packet p = box();
+    const uint8_t c[4] = {0, 255, 0, 255}, h[4] = {0, 0, 128, 128};
+    p.seg(p.at(10, 10, 10), 0.f, p.at(100, 100, 10), 9.f, 4.f, c, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+    p.trans_rect(20, 90, 110, 120, 5.f, h, D3_RANGE_SINGLE_COVERAGE);
+    if (GetEnvironmentVariableA("DRAW3D_HEAP_BISECT", nullptr, 0)) {
+        struct { const char *what; int mode; } modes[] = {{"submit only", 0}, {"DrawNow, nothing pending", 1},
+                                                         {"submit + DrawNow", 2}, {"raw Map DISCARD (no Draw3D)", 3}};
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = 65536, bd.Usage = D3D11_USAGE_DYNAMIC, bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        ID3D11Buffer *raw = nullptr;
+        dev->CreateBuffer(&bd, nullptr, &raw);
+        for (const auto &m : modes) {
+            const SIZE_T before = heap_in_use();
+            for (int i = 0; i < 512; ++i) {
+                if (m.mode == 0) submit(p);
+                if (m.mode == 1) draw(t);
+                if (m.mode == 2) submit(p), draw(t);
+                D3D11_MAPPED_SUBRESOURCE map{};
+                if (m.mode == 3 && raw && SUCCEEDED(ctx->Map(raw, 0, D3D11_MAP_WRITE_DISCARD, 0, &map)))
+                    ctx->Unmap(raw, 0);
+            }
+            std::printf("  bisect %-28s 512 frames: %lld bytes\n", m.what,
+                        static_cast<long long>(heap_in_use()) - static_cast<long long>(before));
+        }
+        if (raw) raw->Release();
+    }
+    int warm = 0;
+    for (int i = 0; i < 2048; ++i) warm += submit(p) == D3_OK && draw(t) == D3_OK;
+    CHECKF(warm == 2048, "warm-up: %d of 2048 frames drew", warm);
+    const D3Stats s0 = stats();
+    const SIZE_T start = heap_in_use();
+    long long g64 = 0, windows[4] = {};
+    int ok = 0;
+    for (int i = 0; i < 64; ++i) ok += submit(p) == D3_OK && draw(t) == D3_OK;
+    g64 = static_cast<long long>(heap_in_use()) - static_cast<long long>(start);
+    for (int w = 0; w < 4; ++w) {
+        const SIZE_T before = heap_in_use();
+        for (int i = 0; i < 1024; ++i) ok += submit(p) == D3_OK && draw(t) == D3_OK;
+        windows[w] = static_cast<long long>(heap_in_use()) - static_cast<long long>(before);
+    }
+    const long long net = static_cast<long long>(heap_in_use()) - static_cast<long long>(start);
+    std::printf("  heap growth after a 2048-frame warm-up: 64 frames %lld B; 1024-frame windows %lld, %lld, %lld, "
+                "%lld B; net over 4160 frames %lld B\n", g64, windows[0], windows[1], windows[2], windows[3], net);
+    CHECKF(ok == 64 + 4096, "%d of 4160 warm frames drew", ok);
+    // A per-frame allocation of even 128 B would add 532 KB here; the
+    // measured pre-plateau rate (~700 B/frame) would add 2.9 MB.
+    CHECKF(net < 512 * 1024, "heap growth bounded over 4160 warm frames: %lld B", net);
     CHECKF(stats().resizes == s0.resizes, "no target recreation");
-    CHECKF(stats().framesDrawn == s0.framesDrawn + 64, "64 frames drawn");
+    CHECKF(stats().framesDrawn == s0.framesDrawn + 64 + 4096, "every warm frame drawn");
     CHECKF(stats().cpuUsLast > 0.f, "cpuUsLast measured: %.1f us", double(stats().cpuUsLast));
 }
 }  // namespace
 
 void run_frame_tests() {
-    test::run("one_shot_claim", one_shot_claim);
-    test::run("resize_recreates_overlay", resize_recreates_overlay);
-    test::run("msaa_fallback_1x", msaa_fallback_1x);
-    test::run("unknown_format_skips", unknown_format_skips);
-    test::run("warm_pass_does_not_allocate", warm_pass_does_not_allocate);
+    rt::run("one_shot_claim", one_shot_claim);
+    rt::run("resize_recreates_overlay", resize_recreates_overlay);
+    rt::run("msaa_fallback_1x", msaa_fallback_1x);
+    rt::run("unknown_format_skips", unknown_format_skips);
+    rt::run("bind_compiles_draw_never_does", bind_compiles_draw_never_does);
+    rt::run("composite_source_failure_releases_resolve", composite_source_failure_releases_resolve);
+    rt::run("warm_pass_heap_bounded", warm_pass_heap_bounded);
 }
 }  // namespace rt

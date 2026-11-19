@@ -2,11 +2,12 @@
 #include "internal.h"
 
 // The draw pass (spec 02 § Pass order). It owns every device object a draw
-// needs: the overlay targets (adopted from D3_Bind), the pipelines and the
-// dynamic buffers (created on the first non-empty draw), all released with
-// the binding. Backbuffer references live only inside one pass_draw.
+// needs: the overlay targets and pipelines (adopted from D3_Bind) and the
+// dynamic buffers (grown on demand), all released with the binding.
+// Backbuffer references live only inside one pass_draw.
 namespace draw3d {
-void pass_adopt(OverlayTargets &overlay);  // takes the bind-time targets; infallible
+// Takes the bind-time targets and pipelines; infallible.
+void pass_adopt(OverlayTargets &overlay, PipelinesOwner &pipelines);
 void pass_release();                       // releases every device object the pass holds
 
 struct PassInput {

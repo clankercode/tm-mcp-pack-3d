@@ -24,7 +24,8 @@ struct Fixture {
                     static_cast<IDXGISwapChainVtbl *>(dxgiTable(2)),
                     static_cast<ID3D11Texture2DVtbl *>(d3dTable(3)),
                     static_cast<ID3D11RenderTargetViewVtbl *>(d3dTable(4)),
-                    static_cast<ID3D11DepthStencilViewVtbl *>(d3dTable(5)));
+                    static_cast<ID3D11DepthStencilViewVtbl *>(d3dTable(5)),
+                    static_cast<IUnknownVtbl *>(d3dTable(6)));
     }
 };
 inline int bind(const Api &a, Fake &f, uint64_t &token) {

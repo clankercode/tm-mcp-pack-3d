@@ -367,12 +367,18 @@ namespace Draw3D {
 
         vec2 Base() { return base; }
 
-        void SetBase(const vec2 &in p) {
-            base = p;
-            vec2 chord = tip - base;
+        double FitArrow(const vec2 &in p, double trimmedEnd, double originalEnd) {
+            vec2 chord = tip - p;
             float len = chord.Length();
-            if (len > 1e-5f) dir = chord / len;
-            else width = 0; // coincident projected tip and base cannot form a head
+            // A reversal can make the chord vanish despite consuming the entire trim distance.
+            // Ignore subpixel rounding noise and keep the original core if no head will draw.
+            if (!(len > 0.01f) || !Finite(len)) {
+                width = 0;
+                return originalEnd;
+            }
+            base = p;
+            dir = chord / len;
+            return trimmedEnd;
         }
 
         void Draw(float extra, bool tube, const vec4 &in color) {
@@ -480,8 +486,9 @@ namespace Draw3D {
         double CoreEnd(bool first) {
             VectorCap@ cap = first ? start : end;
             float remaining = cap.trim;
-            if (!(remaining > 0)) return first ? lo : hi;
-            int i = int(SpanAt(first ? lo : hi));
+            double originalEnd = first ? lo : hi;
+            if (!(remaining > 0)) return originalEnd;
+            int i = int(SpanAt(originalEnd));
             vec2 base = cap.tip;
             for (; i >= 0 && uint(i + 1) < g.cum.Length; i += first ? 1 : -1) {
                 double from, to, ta, tb;
@@ -494,23 +501,20 @@ namespace Draw3D {
                 vec2 x, y;
                 float w0, w1;
                 // Never trim a disconnected run across the near plane.
-                if (!VectorProjectedSpan(cam, a, b, x, y, ta, tb, w0, w1)) {
-                    cap.SetBase(base);
-                    return first ? from : to;
-                }
+                if (!VectorProjectedSpan(cam, a, b, x, y, ta, tb, w0, w1))
+                    return cap.FitArrow(base, first ? from : to, originalEnd);
                 float span = (y - x).Length();
                 if (span >= remaining) {
                     float u = first ? remaining / span : 1 - remaining / span;
-                    cap.SetBase(x + (y - x) * u);
-                    return from + (to - from) * (ta + (tb - ta) * VectorWorldT(u, w0, w1));
+                    double trimmedEnd = from + (to - from) * (ta + (tb - ta) * VectorWorldT(u, w0, w1));
+                    return cap.FitArrow(x + (y - x) * u, trimmedEnd, originalEnd);
                 }
                 remaining -= span;
                 base = first ? y : x;
-                if (first && tb < 1.0) { cap.SetBase(base); return from + (to - from) * tb; }
-                if (!first && ta > 0.0) { cap.SetBase(base); return from + (to - from) * ta; }
+                if (first && tb < 1.0) return cap.FitArrow(base, from + (to - from) * tb, originalEnd);
+                if (!first && ta > 0.0) return cap.FitArrow(base, from + (to - from) * ta, originalEnd);
             }
-            cap.SetBase(base);
-            return first ? hi : lo;
+            return cap.FitArrow(base, first ? hi : lo, originalEnd);
         }
 
         void ChevronMarks(const vec4 &in color) {

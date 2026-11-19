@@ -53,10 +53,12 @@ namespace Tests {
         return c.pos + c.dir * 10 - c.right * (10 * x / c.focalPxX) - c.up * (10 * y / c.focalPx);
     }
 
-    Draw3D::VectorRoute@ TestRoute(Draw3D::CamSnap@ c, const array<vec3> &in points, const string &in cap) {
+    Draw3D::VectorRoute@ TestRoute(Draw3D::CamSnap@ c, const array<vec3> &in points, const string &in cap,
+                                  float widthPx = 4) {
         auto o = Draw3D::PathObj();
         o.startCap = cap;
         o.endCap = cap;
+        o.widthPx = widthPx;
         string err;
         @o.geom = Draw3D::BuildPath(points, false, false, err);
         if (o.geom is null) throw("setup: path failed: " + err);
@@ -117,6 +119,20 @@ namespace Tests {
         AssertNear(base.x, 994.6f, 0.01f, "5.4 pixels of trim consumed on earlier span");
         vec2 chord = (r.end.tip - base).Normalized();
         AssertNear(Math::Dot(r.end.dir, chord), 1, 1e-5f, "arrow follows the base-to-tip chord");
+    }
+
+    [Test]
+    void Arrow_ReversalSkipsBothHeadAndTrim(Tests::Context@ ctx) {
+        auto c = FrameCam();
+        vec3 a = TestRoutePoint(c, 0, 0), turn = TestRoutePoint(c, 40, 0), b = TestRoutePoint(c, 33.5f, 0);
+        // With a 13 px trim, going back from b to turn and then another 6.5 px
+        // puts the trim point at the projected tip. Reverse the fixture to check both ends.
+        auto end = TestRoute(c, {a, turn, b}, "arrow", 5);
+        auto start = TestRoute(c, {b, turn, a}, "arrow", 5);
+        if (end.coreHi != end.hi || !(end.end.width <= 0)) throw("degenerate end arrow must leave the core intact");
+        if (start.coreLo != start.lo || !(start.start.width <= 0)) throw("degenerate start arrow must leave the core intact");
+        if (!(end.coreLo > end.lo && end.start.width > 0 && start.coreHi < start.hi && start.end.width > 0))
+            throw("the arrow at the opposite, non-degenerate endpoint must still draw and trim");
     }
 
     [Test]

@@ -162,6 +162,7 @@ namespace Tests {
         Reg("Callout_WideTextFitsInset", Callout_WideTextFitsInset);
         Reg("Callout_MalformedEntriesDoNotUnbalanceBatch", Callout_MalformedEntriesDoNotUnbalanceBatch);
         Reg("Arrow_BaseMeetsCoreAtBend", Arrow_BaseMeetsCoreAtBend);
+        Reg("Arrow_ReversalSkipsBothHeadAndTrim", Arrow_ReversalSkipsBothHeadAndTrim);
         Reg("NearClip_PreservesTinyDepthAt20Km", NearClip_PreservesTinyDepthAt20Km);
         Reg("Callout_SetupFaultRestoresSave", Callout_SetupFaultRestoresSave);
         Reg("Callout_RevisionKeepsAnimation", Callout_RevisionKeepsAnimation);

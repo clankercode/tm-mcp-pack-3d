@@ -808,3 +808,8 @@ GREEN: two fresh reloads, each 134/134, with no Draw3D warnings or errors after 
 - Arrow bases use the actual projected trim point, and their axis is the base-to-tip chord. NanoVG Save and setup are separate; the batch is marked open before setup, so an exception restores it exactly once. Segment, polygon and dash intersections remain in camera-relative homogeneous `(x, y, w)` through projection; they never round back to the camera's large world coordinates.
 - First live GREEN pair: 143/143 at 02:17:27.344 and 02:17:37.651, with clean staged LSP and game compile. Lease returned while Task 11a used it.
 - Final delta: the 144th test (`Callout_AnimationReleasedWithObject`) and its DEV-only lifetime counter were checked by DEV/release LSP (0 errors/warnings); host `pytest -q` passed 58/58. Those checks do not execute the ownership regression: live run pending; game unavailable after the 02:18 crash. No further lease operations were attempted.
+
+## 2026-11-20 — Task 8 fix round 3
+
+- If the projected trim-to-tip chord is degenerate (at most 0.01 px or non-finite), skip both the arrowhead and its trim; leave the core at its original endpoint. Other arrowheads still use their projected trim points.
+- Added `Arrow_ReversalSkipsBothHeadAndTrim` for a 5 px stroke tracing x = 0 → 40 → 33.5, and the reversed route for the start cap. All 145 tests are registered exactly once. DEV and release `openplanet-lsp check`: 0 errors/warnings. Host `pytest -q`: 58 passed. New regression live run pending; game unavailable, so no in-game RED/GREEN or capture this round.

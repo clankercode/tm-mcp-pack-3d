@@ -120,3 +120,15 @@ Staged DEV LSP summary (the non-DEV source check also reported zero errors/warni
 ```text
 0 errors/warnings (8 info hidden: 5 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
 ```
+
+## 2026-11-19 — Task 2 fix round 1
+
+- Made tolerance assertions reject non-finite values; added a same-length hex string with an invalid
+  prefix and pinned `Num`'s inclusive float-precision bounds.
+- `tools/run-plugin-tests.sh` on leased instance 5 (`TM_MCP_PORT=30500`): source and manifest matched
+  the staged files; Openplanet LSP reported 0 errors/warnings. Fresh `Openplanet.log` window:
+  `[600032, 607084)`.
+
+```text
+4523:[   ScriptRuntime] [  LOG] [18:05:29.840] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 22 passed, 0 failed
+```

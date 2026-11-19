@@ -31,6 +31,7 @@ namespace Tests {
         Reg("ColorName_OnlyPairedDefaults", ColorName_OnlyPairedDefaults);
         Reg("Num_OutOfRangeRecordsPath", Num_OutOfRangeRecordsPath);
         Reg("Num_DistinguishesMissingFromWrongType", Num_DistinguishesMissingFromWrongType);
+        Reg("Num_BoundsAtFloatPrecision", Num_BoundsAtFloatPrecision);
         Reg("Bool_DoesNotCoerce", Bool_DoesNotCoerce);
         Reg("Enum_RequiresAllowedString", Enum_RequiresAllowedString);
         Reg("Id_RejectsLeadingDot", Id_RejectsLeadingDot);

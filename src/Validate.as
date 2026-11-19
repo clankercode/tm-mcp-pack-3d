@@ -18,7 +18,7 @@ namespace Draw3D {
         float Num(Json::Value@ obj, const string &in key, float def, float lo, float hi, const string &in path) {
             auto value = Field(obj, key, path, Json::Type::Number, "a number");
             if (value is null) return def;
-            // Compare in the bounds' precision so decimal endpoints such as 0.05 are inclusive.
+            // Bounds are checked at float precision, so a value that rounds to a bound is accepted.
             float n = float(value);
             if (n >= lo && n <= hi && !Math::IsInf(n)) return n;
             Fail("bad_value", FieldPath(path, key), "Number is not finite or is out of range.",

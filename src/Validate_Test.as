@@ -16,13 +16,24 @@ namespace Tests {
 
     [Test]
     void Num_DistinguishesMissingFromWrongType(Tests::Context@ ctx) {
-        auto obj = Json::Parse("{\"n\":0.75,\"min\":0.05,\"r\":null}");
+        auto obj = Json::Parse("{\"n\":0.75,\"r\":null}");
         auto v = Draw3D::V(obj);
         if (v.Num(obj, "n", 0.25f, 0, 1, "") != 0.75f) throw("Expected supplied number");
-        if (v.Num(obj, "min", 1, 0.05f, 500, "") != 0.05f || !v.ok()) throw("Expected inclusive decimal minimum");
         if (v.Num(obj, "missing", 0.25f, 0, 1, "") != 0.25f || !v.ok()) throw("Expected default without error");
         v.Num(obj, "r", 0.25f, 0, 1, "");
         ExpectValidationError(v, "bad_value", "r");
+    }
+
+    [Test]
+    void Num_BoundsAtFloatPrecision(Tests::Context@ ctx) {
+        auto obj = Json::Parse("{\"near\":1.00000001,\"over\":1.001,\"min\":0.05}");
+        auto v = Draw3D::V(obj);
+        AssertNear(v.Num(obj, "near", 0, 0, 1, ""), 1.0f, 0, "Value rounds to the upper bound");
+        if (!v.ok()) throw("Expected no error when the value rounds to the bound");
+        AssertNear(v.Num(obj, "min", 0, 0.05f, 1, ""), 0.05f, 0, "Inclusive decimal minimum");
+        if (!v.ok()) throw("Expected no error at the decimal minimum");
+        v.Num(obj, "over", 0, 0, 1, "");
+        ExpectValidationError(v, "bad_value", "over");
     }
 
     [Test]

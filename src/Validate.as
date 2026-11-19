@@ -128,7 +128,8 @@ namespace Draw3D {
             return path.Length == 0 ? key : path + "." + key;
         }
 
-        private void Fail(const string &in code, const string &in path, const string &in msg, const string &in hint) {
+        // Public so normalisers can record codes the typed readers don't produce (degenerate_geometry, ...).
+        void Fail(const string &in code, const string &in path, const string &in msg, const string &in hint) {
             if (!ok()) return;
             @err = VErr();
             err.code = code;

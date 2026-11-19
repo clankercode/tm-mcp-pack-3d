@@ -63,6 +63,40 @@ namespace Tests {
         Reg("SpacedS_GridAndSeam", SpacedS_GridAndSeam);
         Reg("SpacedS_FloatNoisySeam", SpacedS_FloatNoisySeam);
         Reg("SpacedS_4096", SpacedS_4096);
+        Reg("Box_ExactlyOneForm", Box_ExactlyOneForm);
+        Reg("Path_ChevronOnTubeRejected", Path_ChevronOnTubeRejected);
+        Reg("Sphere_ExactlyOneOfCenterFollowAnchor", Sphere_ExactlyOneOfCenterFollowAnchor);
+        Reg("Bad_PathDefaultsToStaticDash", Bad_PathDefaultsToStaticDash);
+        Reg("Focus_WidthIs1_5x", Focus_WidthIs1_5x);
+        Reg("Neutral_RingWidthIs0_6x", Neutral_RingWidthIs0_6x);
+        Reg("Patch_BadToGood_ClearsDerivedDash", Patch_BadToGood_ClearsDerivedDash);
+        Reg("Put_CanonicalKeepsDash", Put_CanonicalKeepsDash);
+        Reg("Callout_SizeRange", Callout_SizeRange);
+        Reg("Terrain_Unsupported", Terrain_Unsupported);
+        Reg("Canonical_RoundTripsThroughPut", Canonical_RoundTripsThroughPut);
+        Reg("Create_DuplicateName_SceneExists", Create_DuplicateName_SceneExists);
+        Reg("Create_ReplaceTrue", Create_ReplaceTrue);
+        Reg("Namespaces_AreIsolated", Namespaces_AreIsolated);
+        Reg("ApplyScene_IsAtomic", ApplyScene_IsAtomic);
+        Reg("ApplyScene_RemoveWithRetargetSucceeds", ApplyScene_RemoveWithRetargetSucceeds);
+        Reg("ApplyScene_RemoveDependencyRejected", ApplyScene_RemoveDependencyRejected);
+        Reg("References_CycleRejected", References_CycleRejected);
+        Reg("References_ChainOver4Rejected", References_ChainOver4Rejected);
+        Reg("ExpectRevision_Conflict", ExpectRevision_Conflict);
+        Reg("CloseMissing_SucceedsWithWarning", CloseMissing_SucceedsWithWarning);
+        Reg("Ttl_Expires", Ttl_Expires);
+        Reg("Ttl0_McpWarns", Ttl0_McpWarns);
+        Reg("Epoch_ClearsMapScope_KeepsSession", Epoch_ClearsMapScope_KeepsSession);
+        Reg("DropOwner_RemovesOnlyThatOwner", DropOwner_RemovesOnlyThatOwner);
+        Reg("CreatedSeq_Monotonic", CreatedSeq_Monotonic);
+        Reg("Clock_AdvanceAndSeek", Clock_AdvanceAndSeek);
+        Reg("Create_WarnsOnLikelyMistakes", Create_WarnsOnLikelyMistakes);
+        Reg("Patch_DottedPathsKindAndNull", Patch_DottedPathsKindAndNull);
+        Reg("Limits_ExactBoundaries", Limits_ExactBoundaries);
+        Reg("Limits_TotalBudgets", Limits_TotalBudgets);
+        Reg("RequestTooLarge", RequestTooLarge);
+        Reg("WrapText_GreedyAtSpaces", WrapText_GreedyAtSpaces);
+        Reg("WrapText_FourLineLimit", WrapText_FourLineLimit);
     }
 
     Json::Value@ RunAll() {

@@ -246,3 +246,70 @@ Staged DEV LSP summary:
 ```text
 0 errors/warnings (8 info hidden: 5 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
 ```
+
+## 2026-11-19 — Task 4: object model and scene store
+
+- Files changed:
+  - new `src/Objects.as`: typed `Obj`/`BoxObj`/`PathObj`/`SphereObj`/`RingObj`/`CalloutObj`, `NormalizeObject`, `CanonicalJson`, anchors, dashes, colour-paired defaults;
+  - new `src/ObjectKinds.as`: per-kind normalisers, split out to keep Objects.as under about 600 lines;
+  - new `src/Scenes.as`: `Scene`, `SceneStore`, transactions, references, TTL, epochs, `g_store`;
+  - new `src/Limits.as`, `src/Wrap.as` (R2 `WrapText`), `src/Clock.as` (R1) and `src/RendererState.as` (stub);
+  - new tests `src/Objects_Test.as`, `src/Scenes_Test.as`, `src/Limits_Test.as`, `src/Wrap_Test.as`;
+  - `src/TestKit.as` (registrations only);
+  - `src/Validate.as`: `V.Fail` is now public, so normalisers can record `degenerate_geometry`, `limit_points` and `unsupported_visibility`;
+  - this file.
+- Ran `tools/run-plugin-tests.sh` only on leased instance 5 (`TM_MCP_PORT=30500`), using its Proton `OpenplanetNext`. Openplanet `1.29.14` (`6fd4200f`), game build `2026-02-03 03:51:19`, Draw3D `0.1.0` (unchanged). No loaded dependents. Paths.as is at Task 3 fix `626321c`; this task relies on its 2048-point `BuildPath` limit and does not call `SpacedS`.
+- Tests: the 25 named in the brief, plus 9 more:
+  - `Canonical_RoundTripsThroughPut`: 8 objects of every kind; `canonical → put → canonical` is identical, with nothing defaulted;
+  - `Clock_AdvanceAndSeek`: R1 advance and seek, plus `SetPlayback` play/pause/seek/rate/manual and the horizon-0 `t` rejection;
+  - `Patch_DottedPathsKindAndNull`;
+  - `Create_WarnsOnLikelyMistakes`: boxes over 5 km, path points more than 5 km apart;
+  - `Limits_TotalBudgets`: 4096 objects and 256 scenes in total;
+  - `WrapText_GreedyAtSpaces` and `WrapText_FourLineLimit` (R2).
+- Design notes, for review:
+  - **Transactions.** Each write normalises the whole request into a detached `Scene.Copy()` candidate. Ops apply in order. References and budgets are checked once, against the final candidate, and the result is published with a single assignment.
+    - A `remove` whose dependants are removed or retargeted later in the same request therefore succeeds (Review Focus 1).
+    - A dangling dependant is reported at the removing op's path (`ops[0].id`, or `ops[0].kind` for `removeWhere`). A wrong-kind target replaced by `put` is reported at `ops[i].object.kind`.
+  - **References.** Chains are followed through `follow.path` and `anchor.object`. A loop, or more than 4 links, gives `bad_reference`. `at: top` needs a box target; `start`/`end`/`{t}` need a path.
+  - **Patches.** `patch` sets dotted paths into a copy of the stored sparse input, then normalises it in full. A `null` value removes the field, so its default (including a colour-paired one) applies again. `kind` and `id` cannot be patched.
+  - **Canonical JSON.** It is the sparse input with every default filled in. `defaultedById` lists those fields. An object that is put back canonically keeps every field explicit, so a later colour change no longer moves its derived defaults (`Put_CanonicalKeepsDash`).
+  - **Revision conflict.** `revision_conflict` puts `currentRevision` at the top level of the error envelope, next to `code`.
+  - **CreateScene replace.** A `replace:true` create continues the old revision sequence rather than restarting at 1, so a stale `expectRevision` can never match the new scene. It also takes a new `createdSeq`.
+  - **TTL.** A TTL starts at the first `Tick` (or `SetNow`) if the store has not yet seen real time.
+  - **Store time.** The store never reads `Time::Now`: TTLs use `Tick(nowMs, …)` and playback uses `deltaSec`.
+- Finding (runtime; the LSP cannot see it): Openplanet parses some decimal literals one ulp high, even in a `double` context.
+  - Logged by a temporary probe test (removed again) at line 8267: `0.001` → `0.0010000000000000002`, `double(250) * 0.001` → `0.25000000000000006`, `0.16` → `0.16000000000000003`. Dyadic literals and `1.0 / 1000.0` are exact (line 8400).
+  - The spec's `deltaSec = double(dt) × 0.001` therefore cannot give "exactly 0.5 s" for 250 ms at rate 2 (line 8125, `got 0.5` printed at 6 digits). `Clock.as` provides `MsToSec(dt) = double(dt) / 1000.0`, which is exact, for Task 5's `Update(dt)`.
+  - `Json::Write` still prints `0.16`, so canonical defaults are unaffected.
+- No compile discrepancy between the game and the LSP. The LSP caught both parse errors from this task before staging (the reserved words `out` and `set` used as local names). `/home/xertrov/src/lsp-openplanet/todo-cover-cases-next.txt` does not exist on this machine, and no case was needed.
+
+RED: the tests against signature-only stubs (`Openplanet.log` lines 7388–7421; 33 failures, all new tests). Excerpt:
+
+```text
+7388:[   ScriptRuntime] [ WARN] [20:18:01.728] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Box_ExactlyOneForm: Expected a valid object, got null for {'id':'b','kind':'box','min':[0,0,0],'max':[1,2,3]}
+7389:[   ScriptRuntime] [ WARN] [20:18:01.728] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Path_ChevronOnTubeRejected: Expected bad_value at o.dash.kind
+7397:[   ScriptRuntime] [ WARN] [20:18:01.728] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Terrain_Unsupported: Expected unsupported_visibility at o.visibility
+7403:[   ScriptRuntime] [ WARN] [20:18:01.728] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / ApplyScene_RemoveWithRetargetSucceeds: create: expected success, got {"error":"stub","retryable":false,"success":false,"code":"internal"}
+7414:[   ScriptRuntime] [ WARN] [20:18:01.728] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Clock_AdvanceAndSeek: Expected a playing clock at 0 with rate 1
+7416:[   ScriptRuntime] [ WARN] [20:18:01.730] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Limits_ExactBoundaries: 512 objects: expected success, got {"error":"stub","retryable":false,"success":false,"code":"internal"}
+7418:[   ScriptRuntime] [ WARN] [20:18:01.777] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / RequestTooLarge: over 1 MiB: expected request_too_large at '', got internal at '': {"error":"stub","retryable":false,"success":false,"code":"internal"}
+7420:[   ScriptRuntime] [ WARN] [20:18:01.778] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / WrapText_FourLineLimit: Expected exactly 4 lines
+7421:[   ScriptRuntime] [  LOG] [20:18:01.778] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 41 passed, 33 failed
+8125:[   ScriptRuntime] [ WARN] [20:52:21.892] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Clock_AdvanceAndSeek: Expected 250 ms at rate 2 to advance exactly 0.5 s, got 0.5
+8132:[   ScriptRuntime] [  LOG] [20:52:22.640] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 73 passed, 1 failed
+```
+
+GREEN: two fresh reloads, with no Draw3D warnings or errors in either load section. Final staged DEV tree digest (sorted `sha256sum` listing excluding `bin/`, then SHA-256): `24e9526db8d79d15e4c407e0ff112b91041b2d160ba3b4e294ddd8e65a8d5e9f`.
+
+```text
+8620:[    ScriptEngine] [ TRAC] [20:57:29.755] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+8698:[   ScriptRuntime] [  LOG] [20:57:31.973] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 75 passed, 0 failed
+8746:[    ScriptEngine] [ TRAC] [20:57:57.258] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+8824:[   ScriptRuntime] [  LOG] [20:57:59.479] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 75 passed, 0 failed
+```
+
+Staged DEV LSP summary (the non-DEV source check also reported 0 errors/warnings):
+
+```text
+0 errors/warnings (6 info hidden: 4 unused field, 2 unused enum value — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```

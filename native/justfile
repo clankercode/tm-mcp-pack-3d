@@ -22,7 +22,11 @@ native-unit: native-build
 
 native-lifecheck: native-build
     DRAW3D_WINE_OVERRIDES='d3d11,dxgi=n' bash tools/wine-test.sh build/draw3d_lifecheck.exe dist/current.dll build/fake/d3d11.dll build/fake/dxgi.dll
-    bash tools/wine-test.sh build/draw3d_real_device.exe dist/current.dll
+    @rc=0; bash tools/wine-test.sh build/draw3d_real_device.exe dist/current.dll || rc=$?; \
+        case "$rc" in 0) ;; 77) printf '%s\n' 'SKIPPED (real-device bind not exercised)' ;; *) exit "$rc" ;; esac
+    @rc=0; bash tools/wine-test.sh build/draw3d_real_device.exe dist/current.dll --invalid-swapchain || rc=$?; \
+        if [[ "$rc" != 77 ]]; then printf 'FAIL: expected no-swapchain exit 77, got %s\n' "$rc" >&2; exit 1; fi; \
+        printf 'no-swapchain exit 77: PASS (forced swapchain failure; real-device run above)\n'
 
 native-loadcheck: native-build
     bash tools/check-pe.sh "{{dist}}/current.dll" exports.oracle
@@ -30,5 +34,6 @@ native-loadcheck: native-build
 
 native-oracle: native-build
     bash tools/check-pe.sh "{{dist}}/current.dll" exports.oracle
+    bash test/check_pe_imports.sh
 
 native-all: native-build native-unit native-lifecheck native-loadcheck native-oracle

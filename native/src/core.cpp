@@ -172,6 +172,7 @@ int32_t __cdecl D3_BindingInfo(void *out, uint32_t capacity) {
 int32_t __cdecl D3_Detach(uint64_t token) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;
+    if (!g.device && !token) return D3_OK;
     if (token != g.lastToken) return fail(D3_ERR_ARGS, "stale token");
     release_binding();
     return D3_OK;

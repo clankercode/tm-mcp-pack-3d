@@ -22,7 +22,8 @@ struct FakeRTV : FakeObject<ID3D11RenderTargetView> {};
 struct FakeDSV : FakeObject<ID3D11DepthStencilView> {};
 
 struct Fake {
-    unsigned calls = 0;
+    unsigned calls = 0, getBufferCalls = 0, getDescCalls = 0;
+    DXGI_SWAP_CHAIN_DESC swapDesc{};
     FakeDevice device, otherDevice;
     FakeContext ctx, otherCtx;
     FakeSwap swap;
@@ -45,6 +46,9 @@ struct Fake {
         back.desc.Height = 200;
         back.desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
         back.desc.SampleDesc = {1, 0};
+        swapDesc.BufferDesc.Width = 320;
+        swapDesc.BufferDesc.Height = 200;
+        swapDesc.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
     }
     Fake(const Fake &) = delete;
     Counts *counting(unsigned i) {

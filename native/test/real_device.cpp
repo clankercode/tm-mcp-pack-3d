@@ -3,7 +3,8 @@
 
 int main(int argc, char **argv) {
     using namespace test;
-    REQUIRE(argc == 2);
+    const bool invalidSwapchain = argc == 3 && std::strcmp(argv[2], "--invalid-swapchain") == 0;
+    REQUIRE(argc == 2 || invalidSwapchain);
     Api api;
     REQUIRE(api.open(argv[1]));
     WNDCLASSA wc{};
@@ -24,6 +25,8 @@ int main(int argc, char **argv) {
     sd.OutputWindow = window;
     sd.Windowed = TRUE;
     sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+    // Exercise the no-swapchain result while still probing a real Wine device.
+    if (invalidSwapchain) sd.OutputWindow = nullptr;
     const struct { D3D_DRIVER_TYPE type; const char *name; } drivers[] = {
         {D3D_DRIVER_TYPE_WARP, "WARP"}, {D3D_DRIVER_TYPE_HARDWARE, "HARDWARE"}};
     ID3D11Device *dev = nullptr;
@@ -47,7 +50,7 @@ int main(int argc, char **argv) {
         }
         DestroyWindow(window);
         std::puts(hasDevice ? "SKIP: no D3D11 swapchain under Wine" : "BLOCKED: no D3D11 device under Wine");
-        return hasDevice ? 0 : 1;
+        return hasDevice ? 77 : 1;
     }
     dev->AddRef();
     const ULONG before = dev->Release();

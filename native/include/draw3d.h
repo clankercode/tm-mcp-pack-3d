@@ -52,7 +52,7 @@ typedef struct D3Stats {
 } D3Stats;
 
 /* The ABI is Windows x64. Outputs use byte capacities; Images copies whole
- * entries up to capacity. Only the latest issued token can detach an idle image.
+ * entries up to capacity. While unbound, token 0 or the latest issued token detaches as a no-op.
  * On the wrong thread numeric exports return D3_ERR_STATE, and LastError
  * returns null (its signature cannot return an integer error code). */
 D3_API uint32_t __cdecl D3_AbiVersion(void);

@@ -83,3 +83,37 @@ No `api-ms-win-crt-*` imports were needed.
 - Wine verified binding against WARP, not Trackmania/Openplanet or native Windows drivers. The running game and live plugin folder were not touched. Structural validation rejects implausible pointers but cannot prove a COM object is live; the script-side build and stability gates still matter.
 - `D3_LastError` cannot return the numeric wrong-thread code under its published signature; it returns null and increments `wrongThreadCalls`. The fixed-size process registry retains up to 64 pinned entries until exit.
 - Confirm native redistribution terms before publishing; the reference checkout had no top-level license file.
+
+### Fix round 1
+
+Applied the review against spec clarification `f00da55`. No ABI layouts or export names changed. Stale registry callbacks are skipped and counted in `D3_LastError`; any skip returns `D3_ERR_REGISTRY` after valid callbacks have run. Detach and device loss publish the idle state atomically without needing the table lock; they still release all COM references synchronously. The `D3_DrawNow` device-loss check remains in the stub.
+
+RED used the new tests and the pre-fix `dist/current.dll` (or pre-fix PE checker) from `native/`:
+
+```sh
+DRAW3D_WINE_OVERRIDES='d3d11,dxgi=n' bash tools/wine-test.sh build/draw3d_lifecheck.exe dist/current.dll build/fake/d3d11.dll build/fake/dxgi.dll
+bash test/check_pe_imports.sh
+bash tools/wine-test.sh build/draw3d_real_device.exe dist/current.dll --invalid-swapchain
+```
+
+| Review item | RED | GREEN (`just native-all`) |
+| --- | --- | --- |
+| 1. Validate and retain the callback module | `FAIL releaseall_skips_stale_entry`: `b.ReleaseAll() == D3_ERR_REGISTRY`, `LastError` contains `skipped 1`, and `staleCalls == 0` all failed. | `releaseall_skips_stale_entry PASS`: rejected a callable address from the wrong module and a nonexecutable address in the claimed module; the valid binding was still released. |
+| 2. Bound table lock wait; never wait during COM teardown | `contended ReleaseAll: rc=0, 1400 ms`; detach and device loss waited until the test holder released the lock. | `contended ReleaseAll: rc=7, 257 ms`; `lock_timeout_does_not_block_teardown PASS`: registry reads time out and both teardown paths return with balanced COM refs while the lock is still held. |
+| 3. Enforce the import allowlist | `FAIL: PE check accepted a forbidden CRT API-set import` | `forbidden CRT API-set import rejected: PASS` |
+| 4. Size from `GetDesc` without taking a backbuffer reference | `FAIL bind_uses_swapchain_desc_without_getbuffer`: failed `f.getDescCalls == 1` and `f.getBufferCalls == 0 && f.back.count.adds == 0`, and used the wrong dimensions. | `bind_uses_swapchain_desc_without_getbuffer PASS` |
+| 5. Accept zero as a no-op only while unbound | `FAIL stale_token_args`: `a.Detach(0) == D3_OK` after detach. | `stale_token_args PASS`: zero and last issued token are accepted while unbound; zero and stale tokens are rejected while bound. |
+| 6. Distinguish a skipped swapchain probe from a pass | `no-swapchain RED: expected 77, got 0`, with device creation succeeding and swapchain creation returning `0x887a0001`. | `no-swapchain exit 77: PASS (forced swapchain failure; real-device run above)`. An unforced exit 77 is reported as `SKIPPED (real-device bind not exercised)`; the unforced run here exercised the real bind. |
+
+Full GREEN run from the worktree root: `just native-all` (exit 0), artifact `draw3d_0100_9b8fb4c0.dll`.
+
+| Suite or gate | Result |
+| --- | --- |
+| Structural unit | `PASSED: 35 checks, 0 failed` |
+| Fake-device lifecheck | `PASSED: 191 checks, 0 failed` |
+| Real D3D11/WARP bind and detach | `PASSED: 16 checks, 0 failed`; `D3D11CreateDeviceAndSwapChain WARP: 0x00000000`; `Device refcount before bind=3 after detach=3` |
+| Loadcheck | `PASSED: 35 checks, 0 failed`; 11 exports resolved in each of two load/unload cycles |
+| **Windows host check total** | **277 checks, 0 failed** |
+| PE export oracle and import allowlist | `Export oracle: 11 names match`; empty diff; only `KERNEL32.dll` and `msvcrt.dll` |
+| Forced no-swapchain regression | Expected exit 77, PASS |
+| Forbidden CRT API-set import regression | PASS |

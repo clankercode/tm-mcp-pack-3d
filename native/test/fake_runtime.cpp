@@ -55,14 +55,24 @@ HRESULT STDMETHODCALLTYPE get_device(IDXGISwapChain *p, REFIID iid, void **out) 
 }
 HRESULT STDMETHODCALLTYPE get_buffer(IDXGISwapChain *p, UINT index, REFIID iid, void **out) {
     called(p);
+    auto &f = *obj(p).owner;
+    ++f.getBufferCalls;
     if (index) return E_INVALIDARG;
-    auto *back = &obj(p).owner->back.iface;
+    auto *back = &f.back.iface;
     return back->lpVtbl->QueryInterface(back, iid, out);
+}
+HRESULT STDMETHODCALLTYPE get_desc(IDXGISwapChain *p, DXGI_SWAP_CHAIN_DESC *out) {
+    called(p);
+    auto &f = *obj(p).owner;
+    ++f.getDescCalls;
+    *out = f.swapDesc;
+    return S_OK;
 }
 auto swap = [] {
     auto v = basics<IDXGISwapChain>();
     v.GetDevice = get_device;
     v.GetBuffer = get_buffer;
+    v.GetDesc = get_desc;
     return v;
 }();
 #else

@@ -95,15 +95,10 @@ bool same_identity(IUnknown *a, IUnknown *b) {
 }
 
 int32_t create_targets(PreparedBinding &p, uint32_t requestedMsaa) {
-    D3D11_TEXTURE2D_DESC backDesc{};
-    {
-        Com<ID3D11Texture2D> back;
-        void *buffer = nullptr;
-        const HRESULT hr = p.swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), &buffer);
-        back.reset(static_cast<ID3D11Texture2D *>(buffer));
-        if (FAILED(hr) || !back) return resource_failure("IDXGISwapChain::GetBuffer", hr);
-        back->GetDesc(&backDesc);
-    }  // no overlay target retains the swapchain buffer
+    DXGI_SWAP_CHAIN_DESC swapDesc{};
+    const HRESULT descResult = p.swapchain->GetDesc(&swapDesc);
+    if (FAILED(descResult)) return resource_failure("IDXGISwapChain::GetDesc", descResult);
+    const auto &backDesc = swapDesc.BufferDesc;
     if (!backDesc.Width || !backDesc.Height) return fail(D3_ERR_RESOURCE, "empty backbuffer dimensions");
 
     constexpr DXGI_FORMAT colourFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;

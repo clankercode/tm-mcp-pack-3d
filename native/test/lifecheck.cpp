@@ -136,31 +136,176 @@ void wrong_thread_returns_state() {
     CHECK(a.binding().token == token);
     CHECK(a.Detach(token) == D3_OK && f.balanced());
 }
+// Version 1 wire layout. These fixtures edit the named mapping, not DLL globals.
+struct TestRegistry {
+    volatile LONG version, lock, operation;
+    uint32_t count;
+    uint64_t lastToken;
+    D3Image entries[64];
+};
+struct RegistryView {
+    HANDLE map = nullptr;
+    TestRegistry *table = nullptr;
+    RegistryView() {
+        wchar_t name[64];
+        std::swprintf(name, 64, L"Local\\Draw3D-Images-%lu", GetCurrentProcessId());
+        map = OpenFileMappingW(FILE_MAP_WRITE, FALSE, name);
+        if (map) table = static_cast<TestRegistry *>(MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, sizeof(TestRegistry)));
+        CHECK(table);
+    }
+    ~RegistryView() {
+        if (table) UnmapViewOfFile(table);
+        if (map) CloseHandle(map);
+    }
+};
 void unknown_registry_version_returns_registry() {
     auto f = fixture->make();
-    wchar_t name[64];
-    std::swprintf(name, 64, L"Local\\Draw3D-Images-%lu", GetCurrentProcessId());
-    auto map = OpenFileMappingW(FILE_MAP_WRITE, FALSE, name);
-    auto *version = map ? static_cast<volatile LONG *>(MapViewOfFile(map, FILE_MAP_WRITE, 0, 0, sizeof(LONG))) : nullptr;
-    CHECK(version);
-    if (version) {
-        CHECK(InterlockedExchange(version, 2) == 1);
-        uint64_t token = 0;
-        CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_REGISTRY);
-        CHECK(b.ReleaseAll() == D3_ERR_REGISTRY);
-        D3Image image{};
-        CHECK(a.Images(&image, sizeof(image)) == D3_ERR_REGISTRY);
-        CHECK(f.calls == 0 && f.balanced());
-        InterlockedExchange(version, 1);
-        UnmapViewOfFile(const_cast<const LONG *>(version));
+    RegistryView registry;
+    if (!registry.table) return;
+    auto &version = registry.table->version;
+    CHECK(InterlockedExchange(&version, 2) == 1);
+    uint64_t token = 0;
+    CHECK(a.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token) == D3_ERR_REGISTRY);
+    CHECK(b.ReleaseAll() == D3_ERR_REGISTRY);
+    D3Image image{};
+    CHECK(a.Images(&image, sizeof(image)) == D3_ERR_REGISTRY);
+    CHECK(f.calls == 0 && f.balanced());
+    InterlockedExchange(&version, 1);
+}
+unsigned staleCalls;
+int32_t __cdecl stale_callback(uint32_t) { ++staleCalls; return D3_OK; }
+void releaseall_skips_stale_entry() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    RegistryView registry;
+    if (!registry.table) { a.Detach(token); return; }
+    auto &r = *registry.table;
+    const auto count = r.count;
+    CHECK(count < 62);
+    if (count >= 62) { a.Detach(token); return; }
+    // Deliberately pair a callable address with the wrong module. Old code
+    // calls it and fails deterministically, without crashing the rest of RED.
+    r.entries[r.count++] = {reinterpret_cast<uint64_t>(b.module), D3_ABI_VERSION, D3_BOUND, 1, 0, stale_callback};
+    CHECK(b.ReleaseAll() == D3_ERR_REGISTRY);
+    CHECK(std::strstr(b.LastError(), "skipped 1") != nullptr);
+    CHECK(staleCalls == 0);
+    CHECK(f.balanced());  // a valid entry is still released
+    r.count = count;
+
+    // Once the mismatch check is known to work, also prove the non-executable
+    // page check with matching loader identity and an address in static data.
+    if (staleCalls != 0) return;
+    r.entries[r.count++] = {reinterpret_cast<uint64_t>(GetModuleHandleW(nullptr)), D3_ABI_VERSION,
+                           D3_BOUND, 1, 0, reinterpret_cast<D3ReleaseFn>(&staleCalls)};
+    CHECK(b.ReleaseAll() == D3_ERR_REGISTRY);
+    CHECK(std::strstr(b.LastError(), "skipped 1") != nullptr);
+    r.count = count;
+}
+struct LockHolder {
+    volatile LONG *word;
+    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE worker = nullptr;
+    static DWORD WINAPI hold(void *ptr) {
+        auto &h = *static_cast<LockHolder *>(ptr);
+        if (InterlockedCompareExchange(h.word, 1, 0) != 0) return 1;
+        SetEvent(h.ready);
+        // Self-release even on a regression so the remaining checks still run.
+        WaitForSingleObject(h.done, 1400);
+        InterlockedExchange(h.word, 0);
+        return 0;
     }
-    if (map) CloseHandle(map);
+    bool start() {
+        if (!ready || !done) return false;
+        worker = CreateThread(nullptr, 0, hold, this, 0, nullptr);
+        return worker && WaitForSingleObject(ready, 2000) == WAIT_OBJECT_0;
+    }
+    ~LockHolder() {
+        if (worker) { SetEvent(done); WaitForSingleObject(worker, INFINITE); CloseHandle(worker); }
+        if (ready) CloseHandle(ready);
+        if (done) CloseHandle(done);
+    }
+};
+void lock_timeout_does_not_block_teardown() {
+    RegistryView registry;
+    if (!registry.table) return;
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    {
+        LockHolder holder{&registry.table->lock};
+        const bool locked = holder.start();
+        CHECK(locked);
+        if (locked) {
+            const auto before = GetTickCount64();
+            const int rc = b.ReleaseAll();
+            const auto elapsed = GetTickCount64() - before;
+            std::printf("contended ReleaseAll: rc=%d, %llu ms\n", rc, static_cast<unsigned long long>(elapsed));
+            CHECK(rc == D3_ERR_REGISTRY);
+            CHECK(elapsed < 900);
+            CHECK(a.binding().token == token);
+            D3Image snapshot{};
+            CHECK(a.Images(&snapshot, sizeof(snapshot)) == D3_ERR_REGISTRY);
+        }
+    }
+    // Rebind even if ReleaseAll incorrectly succeeded, so Detach tests the
+    // contended path with live references on RED as well as GREEN.
+    CHECK(bind(a, f, token) == D3_OK);
+    {
+        LockHolder holder{&registry.table->lock};
+        const bool locked = holder.start();
+        CHECK(locked);
+        if (locked) {
+            const auto before = GetTickCount64();
+            CHECK(a.Detach(token) == D3_OK);
+            CHECK(GetTickCount64() - before < 200);
+            CHECK(InterlockedCompareExchange(&registry.table->lock, 0, 0) == 1);
+            CHECK(f.balanced());
+        }
+    }
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    D3Image snapshot{};
+    CHECK(a.Images(&snapshot, sizeof(snapshot)) == sizeof(snapshot));
+    CHECK(snapshot.state == D3_IDLE);
+    CHECK(bind(a, f, token) == D3_OK);
+    {
+        LockHolder holder{&registry.table->lock};
+        const bool locked = holder.start();
+        CHECK(locked);
+        if (locked) {
+            f.removed = DXGI_ERROR_DEVICE_REMOVED;
+            const auto before = GetTickCount64();
+            CHECK(a.DrawNow(token) == D3_ERR_DEVICE_LOST);
+            CHECK(GetTickCount64() - before < 200);
+            CHECK(InterlockedCompareExchange(&registry.table->lock, 0, 0) == 1);
+            CHECK(f.balanced());
+        }
+    }
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    CHECK(a.Images(&snapshot, sizeof(snapshot)) == sizeof(snapshot));
+    CHECK(snapshot.state == D3_IDLE);
+}
+void bind_uses_swapchain_desc_without_getbuffer() {
+    auto f = fixture->make();
+    f.swapDesc.BufferDesc.Width = 384;
+    f.swapDesc.BufferDesc.Height = 216;
+    f.swapDesc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    CHECK(f.getDescCalls == 1);
+    CHECK(f.getBufferCalls == 0 && f.back.count.adds == 0);
+    const auto s = a.stats();
+    CHECK(s.overlayW == 384 && s.overlayH == 216 && s.backbufferFormat == DXGI_FORMAT_R8G8B8A8_UNORM);
+    CHECK(f.colour.desc.Width == 384 && f.colour.desc.Height == 216);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
 }
 void stale_token_args() {
     auto f = fixture->make();
     uint64_t first = 0, next = 0;
     CHECK(bind(a, f, first) == D3_OK);
-    CHECK(bind(a, f, next) == D3_OK && next != first);
+    CHECK(bind(a, f, next) == D3_OK && first && next && next != first);
+    CHECK(a.Detach(0) == D3_ERR_ARGS);
     CHECK(a.Detach(first) == D3_ERR_ARGS);
     CHECK(a.DrawNow(first) == D3_ERR_ARGS);
     CHECK(a.SubmitFrame(nullptr, 0, first) == D3_ERR_ARGS);
@@ -170,6 +315,8 @@ void stale_token_args() {
     CHECK(std::strcmp(a.LastError(), "not implemented in this build") == 0);
     CHECK(a.binding().token == next);
     CHECK(a.Detach(next) == D3_OK && f.balanced());
+    CHECK(a.Detach(0) == D3_OK);
+    CHECK(a.Detach(next) == D3_OK);
     CHECK(a.Detach(first) == D3_ERR_ARGS);
     CHECK(a.DrawNow(next) == D3_ERR_STATE);
     CHECK(a.SubmitFrame(nullptr, 0, next) == D3_ERR_STATE);
@@ -221,6 +368,9 @@ int main(int argc, char **argv) {
     run("unknown_registry_version_returns_registry", unknown_registry_version_returns_registry);
     run("stale_token_args", stale_token_args);
     run("options_and_output_bounds", options_and_output_bounds);
+    run("releaseall_skips_stale_entry", releaseall_skips_stale_entry);
+    run("lock_timeout_does_not_block_teardown", lock_timeout_does_not_block_teardown);
+    run("bind_uses_swapchain_desc_without_getbuffer", bind_uses_swapchain_desc_without_getbuffer);
     CHECK(a.ReleaseAll() == D3_OK);
     return report();
 }

@@ -26,7 +26,6 @@ printf 'PE imports:\n%s\n' "$imports"
 while read -r dll; do
     case "${dll,,}" in
         kernel32.dll|msvcrt.dll) ;;
-        api-ms-win-crt-*.dll) printf 'Toolchain CRT import: %s\n' "$dll" ;;
         *) printf 'Unexpected DLL dependency: %s\n' "$dll" >&2; exit 1 ;;
     esac
 done <<< "$imports"

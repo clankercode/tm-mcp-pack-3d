@@ -374,10 +374,12 @@ namespace Draw3D {
         return b;
     }
 
-    // Once per revision: drop the bounds of paths the scene no longer has or has rebuilt.
+    // Once per revision, visible or hidden: drop the bounds of paths the scene no longer has or has
+    // rebuilt, and an id index for an older revision (rebuilt on the next object anchor).
     void PruneSceneBounds(Scene@ s, SceneCache@ c) {
         if (c.boundsRevision == s.revision) return;
         c.boundsRevision = s.revision;
+        if (c.ids !is null && c.ids.revision != s.revision) @c.ids = null;
         if (c.bounds.GetSize() == 0) return;
         auto ids = c.bounds.GetKeys();
         for (uint i = 0; i < ids.Length; i++) {
@@ -657,7 +659,6 @@ namespace Draw3D {
         @g_ctx.car = car;
         for (uint i = 0; i < n; i++) Resolve(snap.objs[base + i]);
         for (uint i = 0; i < n; i++) Classify(snap.objs[base + i], snap.cam);
-        PruneSceneBounds(s, cache);
         @g_ctx.snap = null;
         @g_ctx.scene = null;
         @g_ctx.cache = null;
@@ -679,9 +680,11 @@ namespace Draw3D {
         if (car is null) @car = g_noCar;
         CopyGhosts(snap, nowMs);
         // Every scene is visited in store (createdSeq) order so its cache survives while it is hidden.
+        // A changed revision is pruned here, hidden or not; only visible scenes are evaluated.
         for (uint i = 0; i < g_store.scenes.Length; i++) {
             auto s = g_store.scenes[i];
             auto cache = CacheOf(s);
+            PruneSceneBounds(s, cache);
             if (s.visible) EvalScene(snap, s, cache, nowMs, car);
         }
         EndCacheWalk();
@@ -734,6 +737,7 @@ namespace Draw3D {
     void PublishLoop() {
         while (true) {
             ReconcileEpoch();
+            TickRenderer();
             @g_snap = BuildSnapshot();
             Publish();
             yield();

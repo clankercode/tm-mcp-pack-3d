@@ -78,12 +78,31 @@ namespace Draw3D {
         return ClampLabel(vec2(safe.x, safe.y) + halfRange + dir * Math::Min(tx, ty), size, safe);
     }
 
+#if DEV
+    uint g_liveCalloutAnimations;
+#endif
+
     class CalloutAnim {
+#if DEV
+        CalloutAnim() { ++g_liveCalloutAnimations; }
+        ~CalloutAnim() { --g_liveCalloutAnimations; }
+#endif
+
         int quadrant = -1;
         double sinceMs;
         vec3 from, to; // label, leader, chip, blended independently (the pinned label stays put)
         vec2 origin, leader, chipDir;
         uint seen;
+        uint64 sceneSeq;
+        void BeginUse(uint64 seq, uint pass) {
+            if (sceneSeq != seq || (seen != pass && seen + 1 != pass)) {
+                quadrant = -1;
+                from = vec3();
+                to = vec3();
+            }
+            seen = pass;
+            sceneSeq = seq;
+        }
 
         vec3 Weights(double nowMs, const vec3 &in target) {
             float f = Math::Clamp(float((nowMs - sinceMs) / 150.0), 0.0f, 1.0f);
@@ -97,7 +116,6 @@ namespace Draw3D {
         }
     }
 
-    dictionary g_calloutAnim;
     uint g_calloutPass = 0;
     bool g_calloutFontTried = false;
     int g_calloutFont = -1;
@@ -121,25 +139,123 @@ namespace Draw3D {
         VectorCircle(anchor, 2 * scale, accent);
     }
 
+    float CalloutFit(const vec2 &in text, const vec2 &in padding, const vec4 &in safe) {
+        float x = text.x > 0 ? (safe.z - safe.x - padding.x) / text.x : 1;
+        float y = text.y > 0 ? (safe.w - safe.y - padding.y) / text.y : 1;
+        return Math::Clamp(Math::Min(x, y), 0.6f, 1.0f);
+    }
+
+    class CalloutMetrics {
+        float nominalPx, fontPx, lineHeight;
+        vec2 available, size;
+        bool clipped, scaled;
+
+        float Width(CalloutObj@ o, uint lines, float px) {
+            nvg::FontSize(px);
+            float w = 0;
+            for (uint i = 0; i < lines; i++) w = Math::Max(w, nvg::TextBounds(o.lines[i]).x);
+            return w;
+        }
+
+        void Measure(CalloutObj@ o, CamSnap@ c, bool chip) {
+            vec4 safe = CalloutSafeRect(c.viewport);
+            float nominal = o.sizePx * c.pxScale;
+            vec2 area(safe.z - safe.x, safe.w - safe.y);
+            if (nominalPx == nominal && available == area) return;
+            nominalPx = nominal;
+            available = area;
+            uint lines = chip ? 1 : o.lines.Length;
+            vec2 pad = vec2(chip ? 40 : 20, 12) * c.pxScale;
+            float width = Width(o, lines, nominal);
+            float fit = CalloutFit(vec2(width, nominal * 1.25f * lines), pad, safe);
+            fontPx = nominal * fit;
+            if (fit < 1) {
+                width = Width(o, lines, fontPx);
+                // NanoVG can quantize metrics. Find a size that actually fits, if the 60% floor permits.
+                if (width + pad.x > area.x && fit > 0.6f) {
+                    float low = nominal * 0.6f, high = fontPx;
+                    width = Width(o, lines, low);
+                    for (uint step = 0; step < 8 && width + pad.x <= area.x; step++) {
+                        float mid = (low + high) * 0.5f;
+                        float candidate = Width(o, lines, mid);
+                        if (candidate + pad.x <= area.x) { low = mid; width = candidate; }
+                        else high = mid;
+                    }
+                    fontPx = low;
+                }
+            }
+            lineHeight = fontPx * 1.25f;
+            size = vec2(width, lineHeight * lines) + pad;
+            scaled = fontPx < nominal;
+            clipped = size.x > area.x || size.y > area.y;
+        }
+
+        void Begin(CamSnap@ c) {
+            nvg::FontSize(fontPx);
+            if (!clipped) return;
+            vec4 safe = CalloutSafeRect(c.viewport);
+            nvg::Scissor(safe.x, safe.y, safe.z - safe.x, safe.w - safe.y);
+        }
+
+        void End(CamSnap@ c) {
+            if (clipped) nvg::Scissor(c.viewport.x, c.viewport.y, c.viewport.z, c.viewport.w);
+        }
+    }
+
+    class CalloutMeasureCache {
+        CalloutMetrics label, chip;
+    }
+
+    class CalloutPass {
+        void Save() { nvg::Save(); }
+        void Setup(CamSnap@ c) {
+            VectorSetup(c);
+            nvg::FontFace(g_calloutFont);
+            nvg::TextAlign(int(nvg::Align::Left) | int(nvg::Align::Middle));
+        }
+        void End() { nvg::Restore(); }
+        void Fault(const string &in error) { warn("Draw3D callout pass: " + error); }
+        void Draw(CalloutObj@ o, CalloutAnim@ anim, EvalObj@ e, CamSnap@ cam, bool label, bool leader,
+                  const vec3 &in weights) {
+            if (o.renderCache is null) @o.renderCache = CalloutMeasureCache();
+            vec4 accent = VectorColor(e);
+            if (label || weights.x > 0 || weights.y > 0) DrawCalloutLabel(o, anim, e, cam, label, leader, weights, accent);
+            if (weights.z > 0) DrawCalloutChip(o, anim, cam, VectorAlpha(accent, weights.z));
+        }
+        bool FontReady() {
+            if (!g_calloutFontTried) {
+                g_calloutFontTried = true;
+                g_calloutFont = nvg::LoadFont("DroidSans-Bold.ttf");
+                if (g_calloutFont < 0) warn("Draw3D: could not load DroidSans-Bold.ttf");
+            }
+            return g_calloutFont >= 0;
+        }
+    }
+
+    CalloutPass g_calloutDraw;
+
     void DrawCalloutLabel(CalloutObj@ o, CalloutAnim@ anim, EvalObj@ e, CamSnap@ cam,
                           bool label, bool leader, const vec3 &in weights, const vec4 &in accent) {
-        float scale = cam.pxScale, lineHeight = 1.25f * o.sizePx * scale;
-        float width = 0;
-        for (uint i = 0; i < o.lines.Length; i++) width = Math::Max(width, nvg::TextBounds(o.lines[i]).x);
-        vec2 size = vec2(width + 20 * scale, o.lines.Length * lineHeight + 12 * scale);
+        auto metrics = o.renderCache.label;
+        metrics.Measure(o, cam, false);
+        float scale = cam.pxScale;
+        vec2 size = metrics.size;
         if (label) {
             int q;
             anim.origin = CalloutOrigin(o, e.screen, size, cam.viewport, scale, anim.quadrant, q);
             anim.quadrant = q;
         }
+        if (metrics.scaled || metrics.clipped) anim.origin = ClampLabel(anim.origin, size, CalloutSafeRect(cam.viewport));
         if (leader) anim.leader = e.screen;
         if (weights.y > 0) DrawCalloutLeader(anim.leader, anim.origin, size, scale, VectorAlpha(accent, weights.y));
         if (!(weights.x > 0)) return;
         float a = accent.w * weights.x;
+        metrics.Begin(cam);
         DrawCalloutPill(anim.origin, size, scale, VectorAlpha(accent, weights.x));
         nvg::FillColor(vec4(1, 1, 1, a));
         for (uint i = 0; i < o.lines.Length; i++)
-            nvg::Text(anim.origin + vec2(10 * scale, 6 * scale + (i + 0.5f) * lineHeight), o.lines[i]);
+            nvg::Text(anim.origin + vec2(10 * scale, 6 * scale + (i + 0.5f) * metrics.lineHeight), o.lines[i]);
+        metrics.End(cam);
     }
 
     void DrawCalloutPill(const vec2 &in p, const vec2 &in size, float scale, const vec4 &in accent) {
@@ -153,12 +269,13 @@ namespace Draw3D {
         nvg::Fill();
     }
 
-    void DrawCalloutChip(const string &in line, const vec2 &in dir, float lineHeight, CamSnap@ cam,
-                         const vec4 &in accent) {
+    void DrawCalloutChip(CalloutObj@ o, CalloutAnim@ anim, CamSnap@ cam, const vec4 &in accent) {
+        auto metrics = o.renderCache.chip;
+        metrics.Measure(o, cam, true);
         float scale = cam.pxScale;
-        vec4 safe = CalloutSafeRect(cam.viewport);
-        vec2 size(nvg::TextBounds(line).x + 40 * scale, lineHeight + 12 * scale);
-        vec2 p = CalloutChipOrigin(dir, size, safe);
+        vec2 dir = anim.chipDir, size = metrics.size;
+        vec2 p = CalloutChipOrigin(dir, size, CalloutSafeRect(cam.viewport));
+        metrics.Begin(cam);
         DrawCalloutPill(p, size, scale, accent);
         vec2 mid = p + vec2(16 * scale, size.y * 0.5f);
         vec2 side(-dir.y, dir.x);
@@ -170,59 +287,43 @@ namespace Draw3D {
         nvg::FillColor(accent);
         nvg::Fill();
         nvg::FillColor(vec4(1, 1, 1, accent.w));
-        nvg::Text(p + vec2(30 * scale, size.y * 0.5f), line);
+        nvg::Text(p + vec2(30 * scale, size.y * 0.5f), o.lines[0]);
+        metrics.End(cam);
     }
 
-    void RenderCallouts(FrameSnapshot@ s) {
-        if (s is null || s.cam is null || !s.cam.ok || s.objs.IsEmpty()) {
-            g_calloutAnim.DeleteAll();
+    void RenderCallouts(FrameSnapshot@ s) { RenderCalloutsWith(s, g_calloutDraw); }
+
+    void RenderCalloutsWith(FrameSnapshot@ s, CalloutPass@ pass) {
+        ++g_calloutPass;
+        if (s is null || s.cam is null || !s.cam.ok || s.objs.IsEmpty()) return;
+        bool drawing = false;
+        try {
+            for (uint i = 0; i < s.objs.Length; i++) {
+                auto e = s.objs[i];
+                if (e is null || e.o is null) continue;
+                auto o = cast<CalloutObj>(e.o);
+                // The normalized object owns the immutable wrapped lines and its render cache.
+                if (o is null || o.lines.IsEmpty()) continue;
+                string state = CalloutDisplayState(e);
+                bool leader = state == "shown", label = leader || state == "leaderHidden", chip = state == "chip";
+                auto anim = o.animation;
+                anim.BeginUse(e.sceneSeq, g_calloutPass);
+                vec3 weights = anim.Weights(s.nowMs, vec3(label ? 1 : 0, leader ? 1 : 0, chip ? 1 : 0));
+                if (chip) anim.chipDir = CalloutChipDirection(e, s.cam);
+                if (e.color.w * e.alpha <= 0 || (!label && !chip && weights == vec3())) continue;
+                if (!pass.FontReady()) continue;
+                if (!drawing) {
+                    pass.Save();
+                    drawing = true;
+                    pass.Setup(s.cam);
+                }
+                pass.Draw(o, anim, e, s.cam, label, leader, weights);
+            }
+        } catch {
+            if (drawing) pass.End();
+            pass.Fault(getExceptionInfo());
             return;
         }
-        ++g_calloutPass;
-        bool drawing = false;
-        for (uint i = 0; i < s.objs.Length; i++) {
-            auto e = s.objs[i];
-            auto o = cast<CalloutObj>(e.o);
-            // lines were wrapped once by WrapText during validation, never per Render.
-            if (o is null || o.lines.IsEmpty()) continue;
-            string state = CalloutDisplayState(e);
-            bool leader = state == "shown", label = leader || state == "leaderHidden", chip = state == "chip";
-            string key = SeqKey(e.sceneSeq) + "/" + o.id;
-            CalloutAnim@ anim = null;
-            if (g_calloutAnim.Exists(key)) @anim = cast<CalloutAnim>(g_calloutAnim[key]);
-            if (anim is null) {
-                if (!label && !chip) continue;
-                @anim = CalloutAnim();
-                @g_calloutAnim[key] = anim;
-            }
-            anim.seen = g_calloutPass;
-            vec3 weights = anim.Weights(s.nowMs, vec3(label ? 1 : 0, leader ? 1 : 0, chip ? 1 : 0));
-            if (chip) anim.chipDir = CalloutChipDirection(e, s.cam);
-            // Compute layout even on the first transparent frame, so an immediate reversal has a pose.
-            if (e.color.w * e.alpha <= 0 || (!label && !chip && weights == vec3())) continue;
-            if (!g_calloutFontTried) {
-                g_calloutFontTried = true;
-                g_calloutFont = nvg::LoadFont("DroidSans-Bold.ttf");
-                if (g_calloutFont < 0) warn("Draw3D: could not load DroidSans-Bold.ttf");
-            }
-            if (g_calloutFont < 0) continue;
-            if (!drawing) {
-                VectorBegin(s.cam);
-                drawing = true;
-                nvg::FontFace(g_calloutFont);
-                nvg::TextAlign(int(nvg::Align::Left) | int(nvg::Align::Middle));
-            }
-            nvg::FontSize(o.sizePx * s.cam.pxScale);
-            vec4 accent = VectorColor(e);
-            if (label || weights.x > 0 || weights.y > 0) DrawCalloutLabel(o, anim, e, s.cam, label, leader, weights, accent);
-            if (weights.z > 0) DrawCalloutChip(o.lines[0], anim.chipDir, 1.25f * o.sizePx * s.cam.pxScale,
-                                              s.cam, VectorAlpha(accent, weights.z));
-        }
-        if (drawing) nvg::Restore();
-        auto keys = g_calloutAnim.GetKeys();
-        for (uint i = 0; i < keys.Length; i++) {
-            auto anim = cast<CalloutAnim>(g_calloutAnim[keys[i]]);
-            if (anim.seen != g_calloutPass) g_calloutAnim.Delete(keys[i]);
-        }
+        if (drawing) pass.End();
     }
 }

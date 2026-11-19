@@ -781,3 +781,61 @@ golden C:\canonical.packet: 22160 bytes, seq 42, solid 672, translucent 36 in 1 
 decode_golden_if_present PASS
 PASSED: 1016 checks, 0 failed
 ```
+
+## 2026-11-20 — Task 7 fix round 3
+
+Re-review 2 of `5065581`: the three round-2 items are fixed, and earlier items 3 and 8 are closed. One Important finding remained. Revision pruning of a scene's cache ran only inside `EvalScene`, which skips hidden scenes, so the `PathGeom`s of paths removed from a hidden scene stayed referenced by the bounds cache until the scene was shown or closed.
+
+- The cache walk in `FinishSnapshot` now calls `PruneSceneBounds` for every scene, visible or hidden, before the visibility check. It is one integer compare per scene when nothing changed. Nothing else is evaluated for a hidden scene.
+- On a new revision, `PruneSceneBounds` also drops an id index built for an older revision; `EvalOf` rebuilds it on the next object anchor.
+- Test: `Cache_HiddenSceneDropsRemovedPaths`. A scene with a 2,000-point path and an anchored callout is built, hidden, built again, then has its path removed. The next build evaluates nothing for it, caches no bounds, and drops the stale id index.
+
+Files changed: `src/Frame.as`, `src/Frame_Test.as`, and `src/TestKit.as` (1 `Reg` line).
+
+RED and GREEN ran from the isolated copy `my-plugins/.task7-iso` (`HEAD` `5065581` plus this round's files), staged to instance 5 / port 30500 after the controller's go. RED is the new test against `Frame.as` as committed in `5065581`:
+
+```text
+18907:[    ScriptEngine] [ TRAC] [01:54:21.810] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+18909:[   ScriptRuntime] [  LOG] [01:54:21.812] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 134 registered
+19037:[   ScriptRuntime] [ WARN] [01:54:25.860] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Cache_HiddenSceneDropsRemovedPaths: Expected no bounds for the removed path, got 1
+19045:[   ScriptRuntime] [  LOG] [01:54:25.861] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 133 passed, 1 failed
+```
+
+GREEN: two fresh reloads, each 134/134, with no Draw3D warnings or errors after the second load. The staged LSP check reported 0 errors/warnings.
+
+```text
+19100:[    ScriptEngine] [ TRAC] [01:54:33.949] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+19238:[   ScriptRuntime] [  LOG] [01:54:37.899] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 134 passed, 0 failed
+19292:[    ScriptEngine] [ TRAC] [01:54:46.614] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+19430:[   ScriptRuntime] [  LOG] [01:54:50.605] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 134 passed, 0 failed
+```
+
+## 2026-11-20 — Task 8 fix round 1
+
+- Baseline `3b07274` (`-D DEV` LSP): 0 errors/warnings. Lease 5 / port 30500 is shared with Task 11a; staging only after the controller grants the handshake.
+- R48: hiding a scene with `visible:false` removes its callouts immediately. This is not a close ghost; no hide transition was added.
+- Live RED: fresh load at 02:00:42.352, then `SELFCHECK SUITE: tm-mcp-pack-3d, 134 passed, 5 failed` at 02:00:46.485 (`/tmp/draw3d-task8-f1-red.log`). The five failures reproduced a zero-chord hairpin dropping its mark, the 3 px terminal span ending the trim early, the 40 km near crossing projecting at `w=0`, the oversized box escaping the inset, and a null entry leaving one valid submission and one unpaired Save.
+- Fixes: chevrons use accumulated projected sub-spans; arrows trim both core endpoints in projected arc length while retaining world dash coordinates; near clipping interpolates in double before final world-coordinate rounding; oversize text shrinks to no less than 60%, with safe-area clipping when necessary. Malformed entries are skipped in both passes, and callout batch state is restored on draw exceptions. The inset test permits 0.001 px boundary rounding; a preliminary run was 138/139 due to the original exact lower-bound comparison.
+- Steady-state allocation estimate: callouts go from a new key string per entry plus one `GetKeys()` array per pass to neither (cached on the actual object handle, with scene/revision and font/layout invalidation). Text was already wrapped at normalization; text bounds are now measured only on cache misses. Vector uses a high-water sort-item pool and five shared box/face scratch arrays, replacing one sort item allocation per admitted mark and three box arrays plus face input/output arrays per filled box. This is a source count, not a CPU profile; Task 14 owns the load gate.
+- Final live GREEN: fresh loads at 02:04:27.364 and 02:04:37.136; `SELFCHECK SUITE: tm-mcp-pack-3d, 139 passed, 0 failed` at 02:04:31.303 and 02:04:41.084. Both staged DEV checks and the source release check had 0 errors/warnings, with no game compile warnings. Staged digest: `b0629f1b563a0d3a9f07ff46953b1d4bc6ac2d785c49f83cefebcdcb2a52cbbe`. `pytest -q`: 58 passed. Handed lease back after both runs; no new window capture in this round.
+
+## 2026-11-20 — Task 8 fix round 2
+
+- Baseline `c662b18`: DEV LSP clean. Live RED after the instance-5 handshake: load at 02:14:07.551, then `SELFCHECK SUITE: tm-mcp-pack-3d, 139 passed, 4 failed` at 02:14:11.642 (`/tmp/draw3d-task8-f2-red.log`). The four failures were the 90° arrow's misaligned base (x 1000 vs 994.6), lost near crossing at 20 km, missing Restore after an injected setup fault, and a color-only edit resetting a fully shown label's weight to 0.
+- Same-scene/same-ID callout replacements carry the interned animation handle through the validated store commit; the text measurement cache stays on the immutable revision. There is no global collection or frame-time key lookup. The stable handle is shared only by live object revisions and any retained snapshot/close ghost. The lifecycle regression checks 100 create/patch/close cycles plus removal, TTL expiry and epoch clearing against the DEV animation instance count.
+- Arrow bases use the actual projected trim point, and their axis is the base-to-tip chord. NanoVG Save and setup are separate; the batch is marked open before setup, so an exception restores it exactly once. Segment, polygon and dash intersections remain in camera-relative homogeneous `(x, y, w)` through projection; they never round back to the camera's large world coordinates.
+- First live GREEN pair: 143/143 at 02:17:27.344 and 02:17:37.651, with clean staged LSP and game compile. Lease returned while Task 11a used it.
+- Final delta: the 144th test (`Callout_AnimationReleasedWithObject`) and its DEV-only lifetime counter were checked by DEV/release LSP (0 errors/warnings); host `pytest -q` passed 58/58. Those checks do not execute the ownership regression: live run pending; game unavailable after the 02:18 crash. No further lease operations were attempted.
+
+## 2026-11-20 — Task 8 fix round 3
+
+- If the projected trim-to-tip chord is degenerate (at most 0.01 px or non-finite), skip both the arrowhead and its trim; leave the core at its original endpoint. Other arrowheads still use their projected trim points.
+- Added `Arrow_ReversalSkipsBothHeadAndTrim` for a 5 px stroke tracing x = 0 → 40 → 33.5, and the reversed route for the start cap. All 145 tests are registered exactly once. DEV and release `openplanet-lsp check`: 0 errors/warnings. Host `pytest -q`: 58 passed. New regression live run pending; game unavailable, so no in-game RED/GREEN or capture this round.
+
+## 2026-11-20 — Task 9: MCP pack, tools, Status and Demo
+
+Game unavailable (addendum): lease instance 5 crashed at 02:18. Evidence for this task is static checks plus DEV unit tests that are registered but not yet run in game; every live item is listed below as **live run pending**.
+
+- Baseline `fa89bbe`: `openplanet-lsp check --plugins-dir ~/OpenplanetNext/Plugins --plugins-dir ~/src/openplanet/my-plugins` on source, `-D DEV`: `0 errors/warnings (6 info hidden: 3 unused field, 2 unused enum value, 1 unused function)`; release: `0 errors/warnings (31 info hidden: 26 unused function, 3 unused field, 2 unused enum value)`.
+- Bridge readiness probe (the only bridge call allowed): `call.py GetReadiness --port 30500 --timeout 5` gave `Could not reach TM Control MCP at 127.0.0.1:30500: timed out`, `trackmaniaPids: []`. The live suites must therefore skip.
+- Checkpoint 1 (AngelScript): `src/Api.as` (`Api::Call`/`Guarded`, `Status`, `SamplePath`), `src/Schemas.as` (names, descriptions, loose published schemas, `$defs`, annotations, output schemas), `src/Pack.as` (registration state machine behind a `PackBridge` seam), `src/Inspect.as` (Inspect and Project), `src/Demo.as`, `src/RendererState.as` (replaces the stub), `src/StatusUI.as`, with `Main.as` lifecycle wiring. DEV tests: `RendererState_Test.as` (3) and `Api_Test.as` (12), all registered (registry multiset check: 160 tests). LSP after edits, source `-D DEV`: `0 errors/warnings (4 info hidden)`; release: `0 errors/warnings (19 info hidden)`. The 15 new tests have not executed: **live run pending**.

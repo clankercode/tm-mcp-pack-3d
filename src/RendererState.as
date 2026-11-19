@@ -1,11 +1,90 @@
 namespace Draw3D {
-    string RenderMode() { return "vector"; }
+    // Renderer mode and reason (spec 02 § table and reasons), and the Status {rebind:true} request (spec 05
+    // § Status). Tick is pure: it takes the setting, camera and native inputs, so tests drive it directly.
+    // The publish loop feeds g_renderer once per tick. Mode is vector or native (Task 9 ruling); a missing
+    // camera shows as Status camera.available false, and Demo reports it as renderer_unavailable.
 
-    // Stub until Task 9 adds the renderer state machine.
-    Json::Value@ RenderState() {
-        auto r = Json::Object();
-        r["mode"] = "vector";
-        r["reason"] = "not_started";
-        return r;
+    const double kRebindWaitNoteMs = 10000; // a queued request says it is waiting after 10 s without a camera tick
+
+    class RendererState {
+        string mode = "vector";
+        string reason = "not_started";
+        Json::Value@ request;   // the latest request: {kind, state, queuedAtMs, reason?, finishedAtMs?, waiting?}
+
+        // One publish tick. camera: a camera exists. nativeReason: "" when the native renderer is bound and
+        // drawing, else why it is not (until Task 13 there is no native renderer: "dll_missing").
+        void Tick(RendererChoice setting, bool camera, const string &in nativeReason, double nowMs) {
+            if (setting == RendererChoice::Vector) {
+                mode = "vector";
+                reason = "disabled_by_setting";
+            } else if (nativeReason.Length == 0) {
+                mode = "native";
+                reason = "";
+            } else {
+                // An unavailable native renderer stays vector even when the setting asks for native.
+                mode = "vector";
+                reason = nativeReason;
+            }
+            if (request is null || string(request["state"]) != "queued") return;
+            // Binding needs a publish tick with a camera (spec 02 § Binding). Without one the request stays
+            // queued, and after 10 s it says so.
+            if (!camera) {
+                if (nowMs - double(request["queuedAtMs"]) >= kRebindWaitNoteMs && !request.HasKey("waiting"))
+                    request["waiting"] = "no publish tick with a camera for 10 s; the request stays queued";
+                return;
+            }
+            Finish(setting == RendererChoice::Vector ? "disabled_by_setting" : nativeReason, nowMs);
+        }
+
+        // Queues one rebind, coalescing with a request that is still queued or running.
+        Json::Value@ QueueRebind(double nowMs) {
+            if (request !is null) {
+                string state = string(request["state"]);
+                if (state == "queued" || state == "running") return request;
+            }
+            @request = Json::Object();
+            request["kind"] = "rebind";
+            request["state"] = "queued";
+            request["queuedAtMs"] = nowMs;
+            return request;
+        }
+
+        // Task 13 runs the detach and bind before this; without a native renderer the request fails with
+        // the reason native is unavailable.
+        void Finish(const string &in failure, double nowMs) {
+            request["state"] = failure.Length == 0 ? "done" : "failed";
+            if (failure.Length > 0) request["reason"] = failure;
+            if (request.HasKey("waiting")) request.Remove("waiting");
+            request["finishedAtMs"] = nowMs;
+        }
+
+        // Write outputs: {mode, reason?}.
+        Json::Value@ RenderJson() {
+            auto r = Json::Object();
+            r["mode"] = mode;
+            if (reason.Length > 0) r["reason"] = reason;
+            return r;
+        }
+
+        // Status: {mode, reason?, request?}, detached from the live request.
+        Json::Value@ StatusJson() {
+            auto r = RenderJson();
+            if (request !is null) r["request"] = CloneJson(request);
+            return r;
+        }
     }
+
+    RendererState g_renderer;
+
+    // The native renderer's state for Tick. Task 13 replaces this with the DLL, ABI, profile and gate checks.
+    string NativeReason() { return "dll_missing"; }
+
+    // Feeds g_renderer from the live setting and camera, once per publish tick.
+    void TickRenderer() {
+        g_renderer.Tick(Renderer, CurrentCamera() !is null, NativeReason(), double(Time::Now));
+    }
+
+    string RenderMode() { return g_renderer.mode; }
+
+    Json::Value@ RenderState() { return g_renderer.RenderJson(); }
 }

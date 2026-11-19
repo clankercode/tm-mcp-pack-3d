@@ -148,6 +148,7 @@ namespace Tests {
         Reg("Ghost_FullStoreCloseFades", Ghost_FullStoreCloseFades);
         Reg("Classify_MinRadiusBeforeSides", Classify_MinRadiusBeforeSides);
         Reg("Cache_IdIndexStableAcrossBuilds", Cache_IdIndexStableAcrossBuilds);
+        Reg("Cache_HiddenSceneDropsRemovedPaths", Cache_HiddenSceneDropsRemovedPaths);
         Reg("Wrap_Boundaries", Wrap_Boundaries);
         Reg("PinnedCorner_FixedByPoint", PinnedCorner_FixedByPoint);
         Reg("Auto_TriesNEFirst", Auto_TriesNEFirst);
@@ -167,6 +168,32 @@ namespace Tests {
         Reg("Bad_ColorDefaultsDashed", Bad_ColorDefaultsDashed);
         Reg("SortBackToFront_TiesByCreatedSeq", SortBackToFront_TiesByCreatedSeq);
         Reg("Colour_ConvertedToLinear", Colour_ConvertedToLinear);
+        Reg("Chevron_HairpinKeepsMark", Chevron_HairpinKeepsMark);
+        Reg("Arrow_TrimCrossesShortSpans", Arrow_TrimCrossesShortSpans);
+        Reg("NearClip_LongSpanDoesNotCancel", NearClip_LongSpanDoesNotCancel);
+        Reg("Callout_WideTextFitsInset", Callout_WideTextFitsInset);
+        Reg("Callout_MalformedEntriesDoNotUnbalanceBatch", Callout_MalformedEntriesDoNotUnbalanceBatch);
+        Reg("Arrow_BaseMeetsCoreAtBend", Arrow_BaseMeetsCoreAtBend);
+        Reg("Arrow_ReversalSkipsBothHeadAndTrim", Arrow_ReversalSkipsBothHeadAndTrim);
+        Reg("NearClip_PreservesTinyDepthAt20Km", NearClip_PreservesTinyDepthAt20Km);
+        Reg("Callout_SetupFaultRestoresSave", Callout_SetupFaultRestoresSave);
+        Reg("Callout_RevisionKeepsAnimation", Callout_RevisionKeepsAnimation);
+        Reg("Callout_AnimationReleasedWithObject", Callout_AnimationReleasedWithObject);
+        Reg("Renderer_ReasonsFollowSetting", Renderer_ReasonsFollowSetting);
+        Reg("Renderer_RebindQueuesAndCoalesces", Renderer_RebindQueuesAndCoalesces);
+        Reg("Renderer_StatusJsonIsDetached", Renderer_StatusJsonIsDetached);
+        Reg("Schemas_DescriptionsAndFacts", Schemas_DescriptionsAndFacts);
+        Reg("Api_InternalAndSizeCheck", Api_InternalAndSizeCheck);
+        Reg("Api_StatusShape", Api_StatusShape);
+        Reg("Demo_PlacementScaleAndYaw", Demo_PlacementScaleAndYaw);
+        Reg("Demo_YawMatchesBoxRotation", Demo_YawMatchesBoxRotation);
+        Reg("Demo_MetricsScaleAndClamp", Demo_MetricsScaleAndClamp);
+        Reg("Demo_ReplaceOnlyOwnAndNoCamera", Demo_ReplaceOnlyOwnAndNoCamera);
+        Reg("Inspect_SuggestedViewFitsBothAxes", Inspect_SuggestedViewFitsBothAxes);
+        Reg("Inspect_StatesAndCallouts", Inspect_StatesAndCallouts);
+        Reg("Project_ScreenAndBehind", Project_ScreenAndBehind);
+        Reg("SamplePath_FormsAndSelectors", SamplePath_FormsAndSelectors);
+        Reg("Pack_RegistrationFlow", Pack_RegistrationFlow);
     }
 
     Json::Value@ RunAll() {

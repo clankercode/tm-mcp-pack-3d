@@ -102,6 +102,8 @@ namespace Draw3D {
     }
 
     class CalloutObj : Obj {
+        CalloutAnim@ animation = CalloutAnim(); // interned scene/object identity, shared by same-ID callout revisions
+        CalloutMeasureCache@ renderCache; // text metrics belong only to this immutable object revision
         Anchor@ anchor;
         string text;
         array<string> lines;

@@ -476,6 +476,14 @@ namespace Draw3D {
             // A scene moved to map scope belongs to the current map epoch from now on.
             if (c.scope == "map" && current.scope != "map") c.epoch = epoch;
             c.revision = current.revision + 1;
+            // Carry the interned identity across revisions, using the original scene/id even
+            // when an atomic transaction removes and puts the callout again.
+            for (uint i = 0; i < c.objects.Length; i++) {
+                auto next = cast<CalloutObj>(c.objects[i]);
+                if (next is null) continue;
+                auto prev = cast<CalloutObj>(current.Find(next.id));
+                if (prev !is null && prev !is next) @next.animation = prev.animation;
+            }
             Commit(c);
             return Ok(WriteOutput(c, false, tx));
         }

@@ -2,6 +2,27 @@ namespace Draw3D {
     void Log(const string &in msg) {
         print(msg);
     }
+
+    bool g_started = false;
+    bool g_publishStarted = false; // the coroutine pauses while the plugin is disabled, so it starts once
+
+    // Main and OnEnabled (spec 07 § Plugin lifecycle), idempotently.
+    void Start() {
+        if (g_started) return;
+        g_started = true;
+        StartPack();
+        if (g_publishStarted) return;
+        g_publishStarted = true;
+        Meta::StartWithRunContext(Meta::RunContext::UpdateSceneEngine, PublishLoop);
+    }
+
+    // OnDisabled and OnDestroyed: clear all scenes and unregister the pack, once.
+    void Stop() {
+        if (!g_started) return;
+        g_started = false;
+        g_store.ClearAll();
+        StopPack();
+    }
 }
 
 void Main() {
@@ -9,13 +30,16 @@ void Main() {
 #if DEV
     Tests::RunAll();
 #endif
-    Meta::StartWithRunContext(Meta::RunContext::UpdateSceneEngine, Draw3D::PublishLoop);
+    Draw3D::Start();
 }
 
-// dt is milliseconds. Task 7's publish loop also reconciles the epoch at each tick.
+void OnEnabled() { Draw3D::Start(); }
+
+// dt is milliseconds. The publish loop also reconciles the epoch at each tick.
 void Update(float dt) {
     Draw3D::ReconcileEpoch();
     Draw3D::g_store.Tick(Time::Now, Draw3D::MsToSec(dt));
+    Draw3D::ReconcilePack(Time::Now);
 }
 
 void Render() {
@@ -24,5 +48,9 @@ void Render() {
     @Draw3D::g_lastDrawnSnap = Draw3D::g_snap;
 }
 
-void OnDisabled() { /* No resources to release yet. */ }
-void OnDestroyed() { /* No resources to release yet. */ }
+void RenderMenu() { Draw3D::RenderStatusMenu(); }
+
+void RenderInterface() { Draw3D::RenderStatusWindow(); }
+
+void OnDisabled() { Draw3D::Stop(); }
+void OnDestroyed() { Draw3D::Stop(); }

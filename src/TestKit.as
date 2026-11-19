@@ -155,6 +155,18 @@ namespace Tests {
         Reg("SegmentCrossingNear_Clipped", SegmentCrossingNear_Clipped);
         Reg("PolygonBehind_Empty", PolygonBehind_Empty);
         Reg("SphereCenterBehind_Culled", SphereCenterBehind_Culled);
+        Reg("Layout_MatchesSpec", Layout_MatchesSpec);
+        Reg("Packet_GoldenBytes", Packet_GoldenBytes);
+        Reg("TessCount_MatchesEncodedObjects", TessCount_MatchesEncodedObjects);
+        Reg("Budget_WholeObjectsOnly", Budget_WholeObjectsOnly);
+        Reg("Box_OutsideCullsBack_InsideCullsFront", Box_OutsideCullsBack_InsideCullsFront);
+        Reg("Sphere_TranslucentBakesLighting", Sphere_TranslucentBakesLighting);
+        Reg("TubeDash_CutsPieces", TubeDash_CutsPieces);
+        Reg("Chevron_OverlayFlag_SkipShort", Chevron_OverlayFlag_SkipShort);
+        Reg("Chevron_NewLayerPerPath", Chevron_NewLayerPerPath);
+        Reg("Bad_ColorDefaultsDashed", Bad_ColorDefaultsDashed);
+        Reg("SortBackToFront_TiesByCreatedSeq", SortBackToFront_TiesByCreatedSeq);
+        Reg("Colour_ConvertedToLinear", Colour_ConvertedToLinear);
     }
 
     Json::Value@ RunAll() {

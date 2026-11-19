@@ -763,3 +763,21 @@ Before committing, Task 8 landed `836ac92` on top of `c883584`; it touched neith
 ```
 
 Files changed: `src/Frame.as`, `src/Frame_Test.as`, and `src/TestKit.as` (3 `Reg` lines).
+
+## 2026-11-20 — Task 11a: AngelScript frame packet producer
+
+Scope: snapshot tessellation, exact wire encoding, and the canonical golden cross-check. Submission and native draw integration are outside this checkpoint. Baseline source LSP: 0 errors/warnings.
+
+RED, instance 5 / bridge 30500: exact staged source, 0 LSP errors/warnings, fresh clean game compile; 133 passed, 11 failed. Every new test failed because the writer returned 0 bytes, not because its fixture failed.
+
+First GREEN attempt aborted at Openplanet’s 30 s watchdog in `Tessellator::Vertex`, in the oversized tube of `Budget_WholeObjectsOnly` (`Openplanet.log` lines 20847–20860). R51: count each eligible object against the admitted prefix before emission; dashed tubes use an early lower-bound rejection followed by an exact interval/span/cap count for candidates still eligible. A DEV test compares all record counts to the wire; the oversized test also asserts preflight rejection and a sub-second write.
+
+Second GREEN attempt: staged-byte comparison and DEV LSP clean; Openplanet compiled and reached 135 PASS lines (the 133 baseline checks, layout, and golden). The bridge timed out, with no suite summary and no script watchdog reported in the fresh log. Last entries are `Openplanet.log:21817–21818` (golden digest and test PASS). No further staging was attempted. Packet memory release now runs explicitly in the allocating plugin context, not from a garbage-collected destructor; final DEV/release LSP checks were clean. The remaining live GREEN checks are not verified.
+
+Golden from instance 5 `PluginStorage/tm-mcp-pack-3d/canonical.packet`: identical across both partial GREEN runs; game SHA and `sha256sum -c` agree (`4821e40a0bf7d8f3dd0f23a5591ff51bad8c7ad6e478b670b175b84651e27f90`). Ran the native-lane `native/justfile` packet test command with its unmodified binaries and `wine-test.sh` copied into a private scratch prefix under this worktree, with the four arguments `C:\draw3d_packet.exe C:\current.dll C:\d3d11.dll C:\dxgi.dll C:\canonical.packet` (the executable is the program; golden is its fourth argument). The native worktree was not modified.
+
+```text
+golden C:\canonical.packet: 22160 bytes, seq 42, solid 672, translucent 36 in 1 ranges, strokes 166, dashes 0
+decode_golden_if_present PASS
+PASSED: 1016 checks, 0 failed
+```

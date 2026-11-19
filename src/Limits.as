@@ -8,6 +8,9 @@ namespace Draw3D {
     const uint kMaxCalloutTextBytes = 256;
     const uint kMaxCalloutLines = 4;
     const uint kMaxRequestBytes = 1048576;
+    const uint kMaxSolidVertices = 300000;
+    const uint kMaxTranslucentVertices = 200000;
+    const uint kMaxStrokeSegments = 64000;
 
     uint RequestBytes(Json::Value@ input) {
         return input is null ? 0 : uint(Json::Write(input).Length);

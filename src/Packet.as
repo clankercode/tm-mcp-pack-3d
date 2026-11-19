@@ -1,0 +1,143 @@
+namespace Draw3D {
+    const uint kPacketMagic = 0x4B503344;
+    const uint kPacketAbi = 0x00010000; // native/include/draw3d.h
+    const uint kPacketMaxBytes = 8388608;
+    const uint kPacketHeader = 160;
+    const uint kSolidRecord = 20, kTranslucentRecord = 16, kRangeRecord = 16, kStrokeRecord = 48, kDashRecord = 16;
+    const uint16 kDashNone = 0xFFFF;
+    const uint8 kRangeSingle = 1, kRangeCullFront = 2;
+    const uint8 kStrokeOpaque = 1, kStrokeNewLayer = 2, kStrokeJoin = 4, kStrokeOverlay = 8;
+
+    uint64 PacketSection(uint count, uint stride) {
+        // Both operands are u32; all actual strides are <= 48. Widen before multiplying or aligning.
+        return (uint64(count) * stride + 15) & ~uint64(15);
+    }
+
+    uint64 PacketLength(uint solid, uint trans, uint ranges, uint strokes, uint dashes) {
+        return kPacketHeader + PacketSection(solid, kSolidRecord) + PacketSection(trans, kTranslucentRecord)
+            + PacketSection(ranges, kRangeRecord) + PacketSection(strokes, kStrokeRecord) + PacketSection(dashes, kDashRecord);
+    }
+
+    uint PacketUnorm(float channel) {
+        return uint(Math::Clamp(channel, 0.0f, 1.0f) * 255 + 0.5f);
+    }
+
+    uint PacketRGBA(const vec4 &in linear, float shade = 1.0f) {
+        float factor = linear.w * shade;
+        return PacketUnorm(linear.x * factor) | (PacketUnorm(linear.y * factor) << 8)
+            | (PacketUnorm(linear.z * factor) << 16) | (PacketUnorm(linear.w) << 24);
+    }
+
+    int PacketSnorm(float channel) {
+        return int(Math::Clamp(channel, -1.0f, 1.0f) * 127 + (channel < 0 ? -0.5f : 0.5f));
+    }
+
+    class PacketWriter {
+        uint64 buf;
+        uint cap;
+        private Tessellator tess;
+
+        // Call from the owning plugin context (not a GC destructor: Dev allocations have plugin ownership).
+        void Release() {
+            if (buf != 0) Dev::Free(buf);
+            buf = 0;
+            cap = 0;
+        }
+
+        uint Write(FrameSnapshot@ s, uint64 seq, uint &out budgetSkipped) {
+            budgetSkipped = 0;
+            if (s is null || s.cam is null || !s.cam.ok) return 0;
+            tess.Build(s, budgetSkipped);
+            uint ns = tess.solid.Length, nt = tess.trans.Length, nr = tess.ranges.Length;
+            uint nl = tess.strokes.Length, nd = tess.dashes.Length;
+            uint64 size = PacketLength(ns, nt, nr, nl, nd);
+            if (size > kPacketMaxBytes) return 0;
+            uint bytes = uint(size);
+            if (bytes > cap) {
+                uint next = Math::Max(4096, cap);
+                while (next < bytes) next *= 2;
+                // Do not free the previous block unless the replacement exists.
+                uint64 alloc = Dev::Allocate(next);
+                if (alloc == 0) return 0;
+                if (buf != 0) Dev::Free(buf);
+                buf = alloc;
+                cap = next;
+            }
+
+            auto cam = s.cam;
+            Dev::Write(buf, kPacketMagic);
+            Dev::Write(buf + 4, kPacketAbi);
+            Dev::Write(buf + 8, seq);
+            mat4 m = cam.nativeVp;
+            Dev::Write(buf + 16, vec4(m.xx, m.xy, m.xz, m.xw));
+            Dev::Write(buf + 32, vec4(m.yx, m.yy, m.yz, m.yw));
+            Dev::Write(buf + 48, vec4(m.zx, m.zy, m.zz, m.zw));
+            Dev::Write(buf + 64, vec4(m.tx, m.ty, m.tz, m.tw));
+            Dev::Write(buf + 80, cam.pos);
+            Dev::Write(buf + 92, uint(0));
+            Dev::Write(buf + 96, cam.viewport);
+            Dev::Write(buf + 112, vec4(cam.nearZ, cam.farZ, cam.pxScale, 0));
+            Dev::Write(buf + 128, ns);
+            Dev::Write(buf + 132, nt);
+            Dev::Write(buf + 136, nr);
+            Dev::Write(buf + 140, nl);
+            Dev::Write(buf + 144, nd);
+            Dev::Write(buf + 148, uint(0));
+            Dev::Write(buf + 152, uint64(0));
+
+            uint64 p = buf + kPacketHeader;
+            for (uint i = 0; i < ns; i++, p += kSolidRecord) {
+                Dev::Write(p, tess.solid[i]);
+                Dev::Write(p + 12, tess.normals[i]);
+                Dev::Write(p + 16, tess.solidColors[i]);
+            }
+            p = Pad(p, ns, kSolidRecord);
+            // Pull triangles in sorted range order. The source ranges are in admission order.
+            uint64 r = p + PacketSection(nt, kTranslucentRecord);
+            uint first = 0;
+            for (uint i = 0; i < nr; i++, r += kRangeRecord) {
+                auto range = tess.ranges[i];
+                Dev::Write(r, first);
+                Dev::Write(r + 4, range.count);
+                Dev::Write(r + 8, range.flags);
+                Dev::Write(r + 12, uint(0));
+                first += range.count;
+                for (uint j = range.first; j < range.first + range.count; j++, p += kTranslucentRecord) {
+                    Dev::Write(p, tess.trans[j]);
+                    Dev::Write(p + 12, tess.transColors[j]);
+                }
+            }
+            Pad(p, nt, kTranslucentRecord);
+            p = r;
+            for (uint i = 0; i < nl; i++, p += kStrokeRecord) {
+                auto stroke = tess.strokes[i];
+                Dev::Write(p, stroke.p0s0);
+                Dev::Write(p + 16, stroke.p1s1);
+                Dev::Write(p + 32, stroke.halfWidth);
+                Dev::Write(p + 36, stroke.rgba);
+                Dev::Write(p + 40, stroke.dash);
+                Dev::Write(p + 42, stroke.layer);
+                Dev::Write(p + 43, stroke.flags);
+                Dev::Write(p + 44, stroke.caps);
+                Dev::Write(p + 46, uint16(0));
+            }
+            p = Pad(p, nl, kStrokeRecord);
+            for (uint i = 0; i < nd; i++, p += kDashRecord) {
+                auto dash = tess.dashes[i];
+                Dev::Write(p, dash.onM);
+                Dev::Write(p + 4, dash.offM);
+                Dev::Write(p + 8, dash.phaseM);
+                Dev::Write(p + 12, dash.kind); // u32 write also zeros the trailing three bytes
+            }
+            Pad(p, nd, kDashRecord);
+            return bytes;
+        }
+
+        private uint64 Pad(uint64 p, uint count, uint stride) {
+            uint padding = uint(PacketSection(count, stride) - uint64(count) * stride);
+            // All wire strides are multiples of 4.
+            for (uint i = 0; i < padding; i += 4) Dev::Write(p + i, uint(0));
+            return p + padding;
+        }
+    }
+}

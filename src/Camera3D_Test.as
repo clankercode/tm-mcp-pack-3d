@@ -113,5 +113,22 @@ namespace Tests {
         AssertNear(px.y, c.viewport.y + c.viewport.w / 2, 0.01f, "centre y");
         AssertNear(c.pxScale, 1043.0f / 1080, 1e-6f, "pxScale");
     }
+
+    [Test]
+    void ReadCamera_LiveIsSafe(Tests::Context@ ctx) {
+        // Live: menu (no camera) or editor. Camera::GetCurrent is preferred; the viewport scan is the fallback.
+        bool viaDep = Camera::GetCurrent() !is null;
+        bool viaScan = Draw3D::ScanCamera() !is null;
+        auto c = Draw3D::ReadCamera();
+        if (c is null) throw("ReadCamera returned null");
+        print("ReadCamera live: ok=" + c.ok + " Camera::GetCurrent=" + (viaDep ? "set" : "null") + " scan=" + (viaScan ? "set" : "null"));
+        if (!viaDep && !viaScan && c.ok) throw("Expected no camera to give ok == false");
+        if (!c.ok) return;
+        vec2 px;
+        float w;
+        if (!Draw3D::ProjectCam(c, c.pos + c.dir * 10, px, w) || !(w < 0)) throw("Expected pos + dir*10 in front");
+        AssertNear(px.x, c.viewport.x + c.viewport.z / 2, 0.5f, "live centre x");
+        AssertNear(px.y, c.viewport.y + c.viewport.w / 2, 0.5f, "live centre y");
+    }
 }
 #endif

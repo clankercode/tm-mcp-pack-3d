@@ -615,3 +615,69 @@ Files changed: `src/Camera3D.as`, `src/Frame.as`, `src/Camera3D_Test.as`, `src/F
 - `record` holds a non-blocking exclusive `flock` on `/tmp/d3clip-instance-<N>.lock` from before preflight through output cleanup. A competing recording exits 4 without touching outputs; dry runs do not lock. Staged outputs use a unique `.partial-<run-id>.*` name per run.
 - `pytest tools/test_clip.py -q`: 49 passed. Full `pytest -q`: 58 passed. Tests cover contention without output changes, release after successful and failed runs, and distinct staging names.
 - Live `smoke-menu`, instance 5 / port 30500, X window `190840835`: **1920×1080, 60 fps (60/1), 180 decoded frames, 119 unique frames**, 3.000 s, no warnings, camera counters `0/0/0/0`. Exit 0; final MP4, JPEG, and JSON verified under `/tmp/d3clips`, with no partial files. No game stopped or restarted.
+
+## 2026-11-20 — Task 7 fix round 1
+
+Review of `0a519d6` (`task-7-fix-1.md`): 4 Important, 4 Minor. Public names and fields of `CamSnap`, `EvalObj`, `FrameSnapshot`, `ProjectCam`, `WireMatrix`, `g_snap`, `g_lastDrawnSnap` and the `kSt*` constants are unchanged. Fields were only added. Only `src/Frame.as`, `src/Camera3D.as`, their tests, and new `Reg` lines in `src/TestKit.as` changed.
+
+- **1. Ghosts no longer mutate published snapshots.** The ghost list keeps its own `EvalObj`s and is never published. Each build takes pool slots and copies the ghost state into them (`EvalObj.CopyFrom`, `CopyGhosts`). Test: `Ghost_PublishedSnapshotUnchanged`.
+- **2. Motion.** Only `scene.motion == "reduced"` quantises. The *Reduce motion* setting is only the create-time default (spec 04 § Motion rules). Test: `Motion_ExplicitNormalIgnoresSetting`.
+- **3. Classification.**
+  - (a) A bound crossing the near plane is first tested against the four frustum side planes in camera space, and is `offscreen` when wholly outside.
+  - (b) World geometry beyond the far plane is `offscreen`, and geometry crossing it is `partial`. Callouts are exempt, since they are drawn on screen.
+  - (c) When projection fails (`w == 0`, or `w > 0` for a point in front) the state is `behind`. A non-finite `w` is `noCamera`. The pixels are never used.
+  - (d) The new `radiusPxX` and `radiusPxY` come from the projection's `xx` and `yy` and the viewport's width and height. `radiusPx` is their maximum.
+  - Tests: `Classify_NearPlaneSidesAndFar`, `Classify_ProjectFailureIsNotDrawn`, `Classify_AspectRadii`.
+- **4. Retention.**
+  - Ghosts are capped by the live-object budget (`kMaxObjectsTotal − g_store.TotalObjects()`), dropping the oldest first. Ghost count plus live objects never exceeds 4096.
+  - Pool slots at or beyond `used` are `Reset()` after each build.
+  - Path bounds are cached per scene (`createdSeq`). Scenes not evaluated in a build are evicted after that build, and a changed revision drops the bounds of removed paths.
+  - Tests: `Retention_PathRecreateBounded` (20 close/recreate cycles of a 2000-point path), `Ghosts_CappedByObjectBudget`.
+- **5. Callout distance.** The state stays spatial. New fields are `EvalObj.beyondMaxDistance` (bool) and `EvalObj.distanceM`. `kStBeyondMaxDistance` stays defined but is no longer assigned to `state`. Task 8's `CalloutDisplayState` should read `e.beyondMaxDistance`. Test: `Callout_BeyondMaxDistance`, updated.
+- **6. Close fade start.** The fade is stamped in `FadeOut()` with the store's time (`g_store.nowMs`, or `Time::Now` before the first tick). Test: `FadeOnClose_KeepsLastStateForFade`, updated to close at 1550 and expect 0.6 at 1600.
+- **7. Camera selection.** `CurrentCamera()` uses `Camera::GetCurrent()` and falls back to the viewport scan (`ScanCamera`, the dependency's `FindCurrentCamera`). The dependency's camera is null until its first `RenderEarly`, while the viewport scan may already find one. Test: `ReadCamera_LiveIsSafe` logs which source it used.
+- **8. Hot path.**
+  - Each pool slot owns one `CamSnap` (`ReadCameraInto` / `FillCam`).
+  - Path bounds are cached per scene and id.
+  - The anchor id index is built once per scene revision (`SceneIds`).
+  - The camera is read only when a scene is visible or a ghost is fading.
+- `EvalObj.color` stays sRGB, exactly `o.color` (controller ruling), and is now commented as such.
+
+Concurrency: while the fixes were written, the shared working tree did not compile because of Task 8's in-progress `src/Callouts.as` (`VectorStroke`, `VectorAlpha` and similar not yet defined). Per the note, I waited from 01:22 rather than editing their files. My changes alone, on a clean `HEAD` copy with only my four files and `Reg` lines, checked at 0 errors/warnings.
+At 01:36 the shared tree compiled under the LSP, but the game rejected Task 8's `src/Vector.as` at (223, 38) and (228, 35). RED and GREEN were therefore run from an isolated copy, `my-plugins/.task7-iso`: `HEAD` plus only this round's four files and its `Reg` lines, staged to the same `tm-mcp-pack-3d` plugin folder on instance 5 / port 30500. The game stayed in the MapEditor throughout. The next Task 8 staging replaces that copy.
+
+RED: the new and changed tests, with `Frame.as` and `Camera3D.as` as committed in `0a519d6` plus compile-only stubs (the new fields, `ScanCamera`, `BoundsCacheSize`, `GhostObjectCount`). `ReadCamera_LiveIsSafe` passes under the stub, which reports no camera.
+
+```text
+16613:[    ScriptEngine] [ TRAC] [01:37:50.191] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+16615:[   ScriptRuntime] [  LOG] [01:37:50.193] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 123 registered
+16727:[   ScriptRuntime] [ WARN] [01:37:52.763] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / FadeOnClose_KeepsLastStateForFade: ghost alpha 50 ms after the close: expected 0.6, got 0.8
+16729:[   ScriptRuntime] [ WARN] [01:37:52.765] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Callout_BeyondMaxDistance: 'far': expected state onscreen, got beyondMaxDistance
+16733:[   ScriptRuntime] [ WARN] [01:37:52.766] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Ghost_PublishedSnapshotUnchanged: Expected each snapshot to hold its own ghost copy
+16734:[   ScriptRuntime] [ WARN] [01:37:52.767] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Motion_ExplicitNormalIgnoresSetting: normal under the setting x: expected 3.25, got 2.5
+16735:[   ScriptRuntime] [ WARN] [01:37:52.768] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Classify_NearPlaneSidesAndFar: 'nearSide': expected state offscreen, got partial
+16736:[   ScriptRuntime] [ WARN] [01:37:52.768] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Classify_AspectRadii: horizontal radius: expected 68.5511, got 0
+16737:[   ScriptRuntime] [ WARN] [01:37:52.768] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Classify_ProjectFailureIsNotDrawn: w = 0: expected behind, got partial
+16738:[   ScriptRuntime] [ WARN] [01:37:52.792] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Retention_PathRecreateBounded: Cycle 0: expected no cached bounds without a live path, got 999
+16739:[   ScriptRuntime] [ WARN] [01:37:53.400] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Ghosts_CappedByObjectBudget: Expected 1..4096 ghost objects, got 99999
+16740:[   ScriptRuntime] [  LOG] [01:37:53.401] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 114 passed, 9 failed
+```
+
+GREEN: two fresh reloads, each 123/123, in the MapEditor with a live camera. `ReadCamera` used `Camera::GetCurrent()` (both it and the scan found a camera) and projected `pos + dir × 10` to the viewport centre. There were no Draw3D warnings or errors after the second load. The staged DEV tree digest (sorted `sha256sum` listing excluding `bin/`, then SHA-256) is `4a4a6b0018bd53f029c14cde60152eaa85b3d68d7afe579dfb7728950f1575a1`.
+
+```text
+16794:[    ScriptEngine] [ TRAC] [01:38:10.045] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+16912:[   ScriptRuntime] [  LOG] [01:38:12.436] [tm-mcp-pack-3d]  ReadCamera live: ok=true Camera::GetCurrent=set scan=set
+16921:[   ScriptRuntime] [  LOG] [01:38:13.575] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 123 passed, 0 failed
+16973:[    ScriptEngine] [ TRAC] [01:38:26.885] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+17091:[   ScriptRuntime] [  LOG] [01:38:29.125] [tm-mcp-pack-3d]  ReadCamera live: ok=true Camera::GetCurrent=set scan=set
+17100:[   ScriptRuntime] [  LOG] [01:38:30.213] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 123 passed, 0 failed
+```
+
+Staged DEV LSP summary (the isolated tree):
+
+```text
+0 errors/warnings (6 info hidden: 4 unused field, 2 unused enum value — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```
+
+Files changed: `src/Frame.as`, `src/Camera3D.as`, `src/Frame_Test.as`, `src/Camera3D_Test.as`, and `src/TestKit.as` (8 `Reg` lines).

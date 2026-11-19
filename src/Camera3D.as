@@ -13,6 +13,11 @@ namespace Draw3D {
         vec4 viewport;   // x, y, width, height in px
         float pxScale;   // viewport height / 1080: px values are relative to 1080
         float focalPx;   // px per metre at 1 m depth, vertically
+        float focalPxX;  // px per metre at 1 m depth, horizontally (projection and viewport aspects can differ)
+        vec3 right;      // camera-space unit axes in world space, from vp
+        vec3 up;
+        float tanX;      // half-extent of the frustum per metre of depth, horizontally and vertically
+        float tanY;
         uint frame;
     }
 
@@ -37,6 +42,22 @@ namespace Draw3D {
     // Never throws: bad input gives ok == false.
     CamSnap@ CamFromValues(const iso4 &in loc, float fovDeg, float aspect, float nearZ, float farZ, const vec4 &in viewport) {
         auto c = CamSnap();
+        FillCam(c, loc, fovDeg, aspect, nearZ, farZ, viewport);
+        return c;
+    }
+
+    // Fills c in place (the snapshot pool reuses one CamSnap per slot).
+    void FillCam(CamSnap@ c, const iso4 &in loc, float fovDeg, float aspect, float nearZ, float farZ, const vec4 &in viewport) {
+        c.ok = false;
+        c.camVp = mat4::Identity();
+        c.nativeVp = mat4::Identity();
+        c.dir = vec3();
+        c.right = vec3();
+        c.up = vec3();
+        c.focalPx = 0;
+        c.focalPxX = 0;
+        c.tanX = 0;
+        c.tanY = 0;
         c.fovDeg = fovDeg;
         c.nearZ = nearZ;
         c.farZ = farZ;
@@ -47,53 +68,78 @@ namespace Draw3D {
             || !(fovDeg > 0) || !(aspect > 0) || !(nearZ > 0) || !(farZ > nearZ)
             || !Finite(viewport.x) || !Finite(viewport.y) || !(viewport.z > 0) || !(viewport.w > 0)
             || !Finite(viewport.z) || !Finite(viewport.w))
-            return c;
+            return;
         mat4 projection = mat4::Perspective(fovDeg, aspect, nearZ, farZ);
         mat4 translation = mat4::Translate(c.pos);
         mat4 rotation = mat4::Inverse(mat4::Inverse(translation) * mat4(loc));
         c.camVp = projection * mat4::Inverse(translation * rotation);
         // -vp. The diagonal matrix is the same in either constructor order.
         c.nativeVp = c.camVp * mat4(vec4(-1, 0, 0, 0), vec4(0, -1, 0, 0), vec4(0, 0, -1, 0), vec4(0, 0, 0, -1));
-        // The diagonal yy of a perspective matrix is cot(yFov / 2), whatever the fov unit.
+        // The diagonals xx and yy of a perspective matrix are cot(xFov / 2) and cot(yFov / 2).
         c.focalPx = Math::Abs(projection.yy) * viewport.w * 0.5f;
-        // Forward from vp alone: the direction d with clip x = clip y = 0 and w < 0, so pos + t·d stays at
-        // the viewport centre. Directions ignore translation, and the basis images avoid any layout guess.
+        c.focalPxX = Math::Abs(projection.xx) * viewport.z * 0.5f;
+        c.tanX = 1.0f / Math::Abs(projection.xx);
+        c.tanY = 1.0f / Math::Abs(projection.yy);
+        // Camera axes from vp alone. The images of the world basis give each clip row as a world vector
+        // (directions ignore translation, so no layout guess is needed). Forward d has clip x = clip y = 0
+        // and w < 0, so pos + t·d stays at the viewport centre. right and up are the clip-x and clip-y rows
+        // with their forward part removed: the directions in which clip x and clip y grow.
         vec4 bx = c.camVp * vec4(1, 0, 0, 0), by = c.camVp * vec4(0, 1, 0, 0), bz = c.camVp * vec4(0, 0, 1, 0);
-        vec3 h = Math::Cross(vec3(bx.x, by.x, bz.x), vec3(bx.y, by.y, bz.y));
-        if (Math::Dot(vec3(bx.w, by.w, bz.w), h) > 0) h = h * -1.0f;
+        vec3 rowX = vec3(bx.x, by.x, bz.x), rowY = vec3(bx.y, by.y, bz.y), rowW = vec3(bx.w, by.w, bz.w);
+        vec3 h = Math::Cross(rowX, rowY);
+        if (Math::Dot(rowW, h) > 0) h = h * -1.0f;
         float len = h.Length();
-        if (!(len > 0) || !Finite(len)) return c;
+        if (!(len > 0) || !Finite(len)) return;
         c.dir = h / len;
-        c.ok = FiniteMat(c.camVp) && Finite(c.dir) && Finite(c.focalPx) && c.focalPx > 0;
-        return c;
+        c.right = rowX - c.dir * Math::Dot(rowX, c.dir);
+        c.up = rowY - c.dir * Math::Dot(rowY, c.dir);
+        float rl = c.right.Length(), ul = c.up.Length();
+        if (!(rl > 0) || !(ul > 0)) return;
+        c.right = c.right / rl;
+        c.up = c.up / ul;
+        c.ok = FiniteMat(c.camVp) && Finite(c.dir) && Finite(c.right) && Finite(c.up) && Finite(c.focalPx) && c.focalPx > 0
+            && Finite(c.focalPxX) && c.focalPxX > 0;
     }
 
-    // The current camera, found as Openplanet/Plugins/Camera/Main.as FindCurrentCamera and RenderEarly do:
-    // the last viewport camera that is not an overlay, and the draw rectangle scaled to the display.
-    CamSnap@ ReadCamera() {
+    // The last viewport camera that is not an overlay: Openplanet/Plugins/Camera/Main.as FindCurrentCamera.
+    CHmsCamera@ ScanCamera() {
         auto app = GetApp();
-        CHmsCamera@ cam = null;
         auto viewport = app is null ? null : app.Viewport;
-        if (viewport !is null) {
-            for (int i = int(viewport.Cameras.Length) - 1; i >= 0; i--) {
-                auto camera = viewport.Cameras[i];
-                if (camera is null || camera.m_IsOverlay3d) continue;
-                @cam = camera;
-                break;
-            }
+        if (viewport is null) return null;
+        for (int i = int(viewport.Cameras.Length) - 1; i >= 0; i--) {
+            auto camera = viewport.Cameras[i];
+            if (camera !is null && !camera.m_IsOverlay3d) return camera;
         }
+        return null;
+    }
+
+    // Spec 01: Camera::GetCurrent(), the dependency's camera from its RenderEarly. Before the dependency's
+    // first RenderEarly it is null while the viewport already has a camera, so the scan is the fallback.
+    CHmsCamera@ CurrentCamera() {
+        auto cam = Camera::GetCurrent();
+        return cam !is null ? cam : ScanCamera();
+    }
+
+    // Fills c from the current camera, with the draw rectangle scaled to the display as Camera/Main.as
+    // RenderEarly does. No camera gives ok == false.
+    void ReadCameraInto(CamSnap@ c) {
+        auto cam = CurrentCamera();
         if (cam is null) {
-            auto none = CamSnap();
-            none.frame = ++g_camFrames;
-            return none;
+            c.ok = false;
+        } else {
+            vec2 topLeft = 1 - (cam.DrawRectMax + 1) / 2;
+            vec2 bottomRight = 1 - (cam.DrawRectMin + 1) / 2;
+            vec2 dispSize = Display::GetSize();
+            vec2 xy = topLeft * dispSize;
+            vec2 zw = dispSize * (bottomRight - topLeft);
+            FillCam(c, cam.Location, cam.Fov, cam.Width_Height, cam.NearZ, cam.FarZ, vec4(xy.x, xy.y, zw.x, zw.y));
         }
-        vec2 topLeft = 1 - (cam.DrawRectMax + 1) / 2;
-        vec2 bottomRight = 1 - (cam.DrawRectMin + 1) / 2;
-        vec2 dispSize = Display::GetSize();
-        vec2 xy = topLeft * dispSize;
-        vec2 zw = dispSize * (bottomRight - topLeft);
-        auto c = CamFromValues(cam.Location, cam.Fov, cam.Width_Height, cam.NearZ, cam.FarZ, vec4(xy.x, xy.y, zw.x, zw.y));
         c.frame = ++g_camFrames;
+    }
+
+    CamSnap@ ReadCamera() {
+        auto c = CamSnap();
+        ReadCameraInto(c);
         return c;
     }
 

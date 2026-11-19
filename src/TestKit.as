@@ -137,6 +137,14 @@ namespace Tests {
         Reg("TooSmall_BelowOnePx", TooSmall_BelowOnePx);
         Reg("Callout_BeyondMaxDistance", Callout_BeyondMaxDistance);
         Reg("Classify_BehindOffscreenPartialHidden", Classify_BehindOffscreenPartialHidden);
+        Reg("ReadCamera_LiveIsSafe", ReadCamera_LiveIsSafe);
+        Reg("Ghost_PublishedSnapshotUnchanged", Ghost_PublishedSnapshotUnchanged);
+        Reg("Motion_ExplicitNormalIgnoresSetting", Motion_ExplicitNormalIgnoresSetting);
+        Reg("Classify_NearPlaneSidesAndFar", Classify_NearPlaneSidesAndFar);
+        Reg("Classify_AspectRadii", Classify_AspectRadii);
+        Reg("Classify_ProjectFailureIsNotDrawn", Classify_ProjectFailureIsNotDrawn);
+        Reg("Retention_PathRecreateBounded", Retention_PathRecreateBounded);
+        Reg("Ghosts_CappedByObjectBudget", Ghosts_CappedByObjectBudget);
     }
 
     Json::Value@ RunAll() {

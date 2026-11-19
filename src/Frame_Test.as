@@ -21,6 +21,17 @@ namespace Tests {
             + ",'objects':[" + objects + "]")), "create " + name);
     }
 
+    // CloseScene at a given store time, restoring the live store clock afterwards.
+    void CloseAt(const string &in name, double nowMs) {
+        double savedNow = Draw3D::g_store.nowMs;
+        bool savedHas = Draw3D::g_store.hasNow;
+        Draw3D::g_store.SetNow(nowMs);
+        auto r = Draw3D::g_store.Close("mcp", SceneReq(name));
+        Draw3D::g_store.nowMs = savedNow;
+        Draw3D::g_store.hasNow = savedHas;
+        OkOut(r, "close " + name);
+    }
+
     void FrameDone(const string &in name) {
         Draw3D::g_store.Close("mcp", SceneReq(name));
         Draw3D::ClearFrameState();
@@ -31,18 +42,19 @@ namespace Tests {
         return i < 0 ? null : Draw3D::g_store.scenes[i];
     }
 
-    Draw3D::EvalObj@ FindEval(Draw3D::FrameSnapshot@ s, const string &in scene, const string &in id) {
+    // Live objects by default; ghost = true finds a closed scene's fading copy instead.
+    Draw3D::EvalObj@ FindEval(Draw3D::FrameSnapshot@ s, const string &in scene, const string &in id, bool ghost = false) {
         if (s is null) throw("Expected a snapshot");
         for (uint i = 0; i < s.objs.Length; i++) {
             auto e = s.objs[i];
-            if (e !is null && e.o !is null && e.scene !is null && e.scene.name == scene && e.o.id == id) return e;
+            if (e !is null && e.o !is null && e.scene !is null && e.ghost == ghost && e.scene.name == scene && e.o.id == id) return e;
         }
         return null;
     }
 
-    Draw3D::EvalObj@ MustEval(Draw3D::FrameSnapshot@ s, const string &in scene, const string &in id) {
-        auto e = FindEval(s, scene, id);
-        if (e is null) throw("Expected '" + id + "' in the snapshot for " + scene);
+    Draw3D::EvalObj@ MustEval(Draw3D::FrameSnapshot@ s, const string &in scene, const string &in id, bool ghost = false) {
+        auto e = FindEval(s, scene, id, ghost);
+        if (e is null) throw("Expected " + (ghost ? "a ghost of " : "") + "'" + id + "' in the snapshot for " + scene);
         return e;
     }
 
@@ -180,21 +192,22 @@ namespace Tests {
             auto live = MustEval(s, name, "ball");
             AssertNear(live.alpha, 0.8f, 1e-5f, "live alpha");
             vec3 at = live.center;
-            OkOut(Draw3D::g_store.Close("mcp", SceneReq(name)), "close");
+            // The fade starts when CloseScene runs (store time 1550), not at the next snapshot.
+            CloseAt(name, 1550);
             if (FrameScene(name) !is null) throw("Expected the scene to leave the store at once");
             @s = Draw3D::BuildSnapshotWith(cam, 1600);
-            auto g = MustEval(s, name, "ball");
+            auto g = MustEval(s, name, "ball", true);
             if (!g.ghost) throw("Expected a ghost");
             ExpectAt(g, at, "ghost keeps its position");
             if (g.state != "onscreen") throw("Expected the ghost onscreen, got " + g.state);
-            AssertNear(g.alpha, 0.8f, 1e-4f, "ghost alpha at the fade start");
-            @s = Draw3D::BuildSnapshotWith(cam, 1700);
-            AssertNear(MustEval(s, name, "ball").alpha, 0.4f, 1e-3f, "ghost alpha half way");
-            @s = Draw3D::BuildSnapshotWith(cam, 1800);
-            auto gone = FindEval(s, name, "ball");
+            AssertNear(g.alpha, 0.6f, 1e-4f, "ghost alpha 50 ms after the close");
+            @s = Draw3D::BuildSnapshotWith(cam, 1650);
+            AssertNear(MustEval(s, name, "ball", true).alpha, 0.4f, 1e-3f, "ghost alpha half way");
+            @s = Draw3D::BuildSnapshotWith(cam, 1750);
+            auto gone = FindEval(s, name, "ball", true);
             if (gone !is null && gone.alpha > 0) throw("Expected alpha 0 by 0.2 s, got " + gone.alpha);
-            @s = Draw3D::BuildSnapshotWith(cam, 1900);
-            if (FindEval(s, name, "ball") !is null) throw("Expected the ghost purged after the fade");
+            @s = Draw3D::BuildSnapshotWith(cam, 1800);
+            if (FindEval(s, name, "ball", true) !is null) throw("Expected the ghost purged after the fade");
 
             // fade 0 removes the marks at once.
             FrameCreate(name, "{'id':'ball','kind':'sphere','center':" + FramePt(cam, 20) + "}", ",'fade':0");
@@ -202,7 +215,7 @@ namespace Tests {
             AssertNear(MustEval(s, name, "ball").alpha, 1, 1e-6f, "fade 0 shows at once");
             OkOut(Draw3D::g_store.Close("mcp", SceneReq(name)), "close fade 0");
             @s = Draw3D::BuildSnapshotWith(cam, 2016);
-            if (FindEval(s, name, "ball") !is null) throw("Expected fade 0 to remove the marks at once");
+            if (FindEval(s, name, "ball") !is null || FindEval(s, name, "ball", true) !is null) throw("Expected fade 0 to remove the marks at once");
             if (!s.empty) throw("Expected an empty snapshot");
         } catch {
             err = getExceptionInfo();
@@ -247,9 +260,236 @@ namespace Tests {
                 "{'id':'near','kind':'callout','text':'near','anchor':{'point':" + FramePt(cam, 500) + "}},"
                 "{'id':'wide','kind':'callout','text':'wide','maxDistanceM':2000,'anchor':{'point':" + FramePt(cam, 900) + "}}");
             auto s = Draw3D::BuildSnapshotWith(cam, 1000);
-            ExpectState(s, name, "far", "beyondMaxDistance");
+            // The spatial state is kept; the distance rule is a separate field (spec 05 § Callout display).
+            ExpectState(s, name, "far", "onscreen");
             ExpectState(s, name, "near", "onscreen");
             ExpectState(s, name, "wide", "onscreen");
+            if (!MustEval(s, name, "far").beyondMaxDistance) throw("Expected 'far' beyond maxDistanceM");
+            if (MustEval(s, name, "near").beyondMaxDistance) throw("Expected 'near' within maxDistanceM");
+            if (MustEval(s, name, "wide").beyondMaxDistance) throw("Expected 'wide' within its 2000 m");
+            AssertNear(MustEval(s, name, "far").distanceM, 900, 1e-2f, "far distanceM");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void Ghost_PublishedSnapshotUnchanged(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-ghostcopy";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            FrameCreate(name, "{'id':'ball','kind':'sphere','center':" + FramePt(cam, 20) + "}", ",'fade':0.2");
+            Draw3D::BuildSnapshotWith(cam, 1000);
+            Draw3D::BuildSnapshotWith(cam, 1500);
+            CloseAt(name, 1550);
+            auto a = Draw3D::BuildSnapshotWith(cam, 1600);
+            auto ga = MustEval(a, name, "ball", true);
+            float alpha = ga.alpha;
+            vec2 screen = ga.screen;
+            string state = ga.state;
+            // A different camera and a later time must not reach the published snapshot.
+            auto moved = Draw3D::CamFromValues(iso4(mat4::Translate(vec3(40, 2, 1))), 70, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080));
+            auto b = Draw3D::BuildSnapshotWith(moved, 1650);
+            auto gb = MustEval(b, name, "ball", true);
+            if (gb is ga) throw("Expected each snapshot to hold its own ghost copy");
+            if (ga.alpha != alpha || ga.screen.x != screen.x || ga.screen.y != screen.y || ga.state != state)
+                throw("The published ghost changed: alpha " + alpha + " -> " + ga.alpha + ", screen x " + screen.x + " -> " + ga.screen.x);
+            AssertNear(ga.alpha, 0.75f, 1e-3f, "ghost alpha 50 ms after the close");
+            AssertNear(gb.alpha, 0.5f, 1e-3f, "the newer ghost fades on");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void Motion_ExplicitNormalIgnoresSetting(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-motion";
+        const string route = "{'id':'route','kind':'path','points':[[0,0,0],[10,0,0]]},"
+            "{'id':'ball','kind':'sphere','follow':{'path':'route','durationSec':4}}";
+        bool saved = Draw3D::ReduceMotion;
+        string err = "";
+        try {
+            Draw3D::ReduceMotion = true;
+            auto cam = FrameCam();
+            // The setting is only the create-time default: an explicit normal scene moves continuously.
+            FrameCreate(name, route, ",'motion':'normal'");
+            FrameScene(name).clock.timeSec = 1.3;
+            ExpectAt(MustEval(Draw3D::BuildSnapshotWith(cam, 1000), name, "ball"), vec3(3.25f, 0, 0), "normal under the setting");
+            // Without motion, the setting makes the scene reduced: quantised to D / 4.
+            FrameCreate(name, route);
+            FrameScene(name).clock.timeSec = 1.3;
+            ExpectAt(MustEval(Draw3D::BuildSnapshotWith(cam, 1000), name, "ball"), vec3(2.5f, 0, 0), "default reduced");
+        } catch {
+            err = getExceptionInfo();
+        }
+        Draw3D::ReduceMotion = saved;
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    vec3 FrameRight(Draw3D::CamSnap@ c) {
+        return Math::Cross(c.dir, vec3(0, 1, 0)).Normalized();
+    }
+
+    string Jv(const vec3 &in p) {
+        return "[" + p.x + "," + p.y + "," + p.z + "]";
+    }
+
+    [Test]
+    void Classify_NearPlaneSidesAndFar(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-planes";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            vec3 right = FrameRight(cam);
+            FrameCreate(name,
+                // Crossing the near plane but wholly outside a side plane.
+                "{'id':'nearSide','kind':'sphere','center':" + Jv(cam.pos + cam.dir * 0.5f + right * 50) + ",'radiusM':2},"
+                // Crossing the near plane and inside the frustum.
+                "{'id':'nearIn','kind':'sphere','center':" + Jv(cam.pos + cam.dir * 0.5f + right * 0.5f) + ",'radiusM':2},"
+                // Beyond the far plane (5000 m), and crossing it.
+                "{'id':'far','kind':'sphere','center':" + FramePt(cam, 6000) + ",'radiusM':2},"
+                "{'id':'farEdge','kind':'sphere','center':" + FramePt(cam, 4999) + ",'radiusM':2},"
+                // Callouts are drawn on screen, so the far plane does not apply to them.
+                "{'id':'farNote','kind':'callout','text':'x','maxDistanceM':20000,'anchor':{'point':" + FramePt(cam, 6000) + "}}", ",'fade':0");
+            auto s = Draw3D::BuildSnapshotWith(cam, 1000);
+            ExpectState(s, name, "nearSide", "offscreen");
+            ExpectState(s, name, "nearIn", "partial");
+            ExpectState(s, name, "far", "offscreen");
+            ExpectState(s, name, "farEdge", "partial");
+            ExpectState(s, name, "farNote", "onscreen");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void Classify_AspectRadii(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-aspect";
+        string err = "";
+        try {
+            // Projection aspect 1 on a 16:9 viewport: a metre spans 1920/1080 more pixels across than down.
+            auto cam = Draw3D::CamFromValues(iso4(mat4::Translate(vec3(3, 2, 1))), 70, 1.0f, 0.1f, 5000, vec4(0, 0, 1920, 1080));
+            vec3 right = FrameRight(cam);
+            float cot = 1.0f / Math::Tan(Math::ToRad(35.0f));
+            float perM = cot * 960 / 20; // horizontal px per metre at 20 m
+            // Centre 50 px beyond a side edge: inside the horizontal radius (68.6 px), outside the vertical (38.6 px).
+            float lateral = (960 + 50) / perM;
+            FrameCreate(name, "{'id':'mid','kind':'sphere','center':" + FramePt(cam, 20) + ",'radiusM':1,'minRadiusPx':0},"
+                "{'id':'edge','kind':'sphere','center':" + Jv(cam.pos + cam.dir * 20 + right * lateral) + ",'radiusM':1,'minRadiusPx':0}", ",'fade':0");
+            auto s = Draw3D::BuildSnapshotWith(cam, 1000);
+            auto mid = MustEval(s, name, "mid");
+            AssertNear(mid.radiusPxX, perM, 1e-2f, "horizontal radius");
+            AssertNear(mid.radiusPxY, cot * 540 / 20, 1e-2f, "vertical radius");
+            ExpectState(s, name, "edge", "partial");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void Classify_ProjectFailureIsNotDrawn(Tests::Context@ ctx) {
+        auto cam = FrameCam();
+        auto ball = Draw3D::SphereObj();
+        ball.id = "ball";
+        ball.kind = "sphere";
+        auto e = Draw3D::EvalObj();
+        e.Reset();
+        @e.o = ball;
+        e.resolved = true;
+        e.center = cam.pos + cam.dir * 20;
+        e.radius = 0.6f;
+        // An in-front point whose matrix gives w = 0 cannot be projected: never use its pixels.
+        cam.camVp = mat4(vec4(0, 0, 0, 0), vec4(0, 0, 0, 0), vec4(0, 0, 0, 0), vec4(0, 0, 0, 0));
+        Draw3D::Classify(e, cam);
+        if (e.state != "behind") throw("w = 0: expected behind, got " + e.state);
+        if (e.radiusPx != 0 || e.screen.x != 0 || e.screen.y != 0) throw("w = 0: expected no pixels");
+        float nan = Math::Sqrt(-1.0f);
+        cam.camVp = mat4(vec4(nan, 0, 0, 0), vec4(0, nan, 0, 0), vec4(0, 0, nan, 0), vec4(0, 0, 0, nan));
+        Draw3D::Classify(e, cam);
+        if (e.state != "noCamera") throw("NaN w: expected noCamera, got " + e.state);
+        // A matrix that puts an in-front point behind (w > 0) is behind.
+        cam.camVp = mat4(vec4(1, 0, 0, 0), vec4(0, 1, 0, 0), vec4(0, 0, 1, 0), vec4(0, 0, 0, 1));
+        Draw3D::Classify(e, cam);
+        if (e.state != "behind") throw("w > 0: expected behind, got " + e.state);
+    }
+
+    string ZigZag(uint n) {
+        string r = "[";
+        for (uint i = 0; i < n; i++) r += (i > 0 ? "," : "") + "[" + (i * 0.5f) + ",0," + ((i % 2) * 0.3f) + "]";
+        return r + "]";
+    }
+
+    [Test]
+    void Retention_PathRecreateBounded(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-retain";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            string obj = "{'id':'route','kind':'path','points':" + ZigZag(2000) + "}";
+            for (int k = 0; k < 20; k++) {
+                FrameCreate(name, obj, ",'fade':0.2");
+                Draw3D::BuildSnapshotWith(cam, 1000 + k);
+                CloseAt(name, 1000 + k);
+                Draw3D::BuildSnapshotWith(cam, 1000 + k);
+                if (Draw3D::BoundsCacheSize() > 0) throw("Cycle " + k + ": expected no cached bounds without a live path, got " + Draw3D::BoundsCacheSize());
+            }
+            FrameCreate(name, obj, ",'fade':0.2");
+            Draw3D::BuildSnapshotWith(cam, 1100);
+            if (Draw3D::BoundsCacheSize() != 1) throw("Expected one cached bound for the live path, got " + Draw3D::BoundsCacheSize());
+            if (Draw3D::GhostObjectCount() > 20) throw("Expected at most 20 ghost objects, got " + Draw3D::GhostObjectCount());
+            // Snapshot slots release the handles of slots they no longer use.
+            FrameCreate(name, "{'id':'a','kind':'sphere','center':[0,0,0]}", ",'fade':0");
+            Draw3D::ClearFrameState();
+            for (int k = 0; k < 6; k++) Draw3D::BuildSnapshotWith(cam, 1200 + k);
+            for (uint i = 0; i < Draw3D::g_snapPool.Length; i++) {
+                auto s = Draw3D::g_snapPool[i];
+                if (s is null) continue;
+                for (uint j = s.used; j < s.pool.Length; j++) {
+                    if (s.pool[j].o !is null || s.pool[j].scene !is null) throw("Slot " + i + " keeps a handle at " + j + " (used " + s.used + ")");
+                }
+            }
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void Ghosts_CappedByObjectBudget(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-ghostcap";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            string objs = "";
+            for (uint i = 0; i < Draw3D::kMaxObjectsPerScene; i++)
+                objs += (i > 0 ? "," : "") + "{'id':'b" + i + "','kind':'sphere','center':[" + i + ",0,0]}";
+            // Nine closes of a full scene would leave 9 × 512 ghost objects; the oldest are dropped first.
+            uint64 lastSeq = 0;
+            for (int k = 0; k < 9; k++) {
+                FrameCreate(name, objs, ",'fade':2");
+                lastSeq = FrameScene(name).createdSeq;
+                Draw3D::BuildSnapshotWith(cam, 1000);
+                CloseAt(name, 1000);
+            }
+            uint budget = Draw3D::kMaxObjectsTotal - Draw3D::g_store.TotalObjects();
+            uint ghosts = Draw3D::GhostObjectCount();
+            if (ghosts == 0 || ghosts > budget) throw("Expected 1.." + budget + " ghost objects, got " + ghosts);
+            auto s = Draw3D::BuildSnapshotWith(cam, 1001);
+            if (s.objs.Length > Draw3D::kMaxObjectsTotal) throw("Snapshot holds " + s.objs.Length + " objects");
+            bool newest = false;
+            for (uint i = 0; i < s.objs.Length && !newest; i++) newest = s.objs[i].ghost && s.objs[i].sceneSeq == lastSeq;
+            if (!newest) throw("Expected the newest ghost to be kept");
         } catch {
             err = getExceptionInfo();
         }

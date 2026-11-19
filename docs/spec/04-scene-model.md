@@ -61,11 +61,17 @@ observed identity is:
 - the mode family: `Menu`, `Editor` (map editor and its test, validate and playground modes), or `Play`.
 
 The epoch increments whenever that identity changes. A map object being replaced by another one changes it
-even if the UID is the same (a same-map reload) or empty (unsaved maps). Switching between the map editor
+even if the UID is the same (a same-map reload) or empty (unsaved maps). Two editor refinements:
+- **First save keeps marks.** The editor and challenge addresses are unchanged, the old UID was empty and
+  the new one is not, and no reload was seen in between. The new UID is adopted without incrementing.
+- **An in-editor reload always clears.** A frame in the same editor with no edited challenge, outside a
+  test-drive or playground, marks a reload. The next editing frame then increments even if the addresses
+  and UID repeat, which covers heap reuse of the freed challenge. Switching between the map editor
 and its test-drive does **not** change it, so marks survive "press test and drive". **Gate G5** checks
 editor → test → editor (kept), the same map reopened from the menu (cleared), a same-UID reload without a
 menu visit (cleared), a replacement unsaved map (cleared), and, **within one editor session**, opening or
-creating another challenge with the same or an empty UID (cleared). If G5 shows that the editor reuses one
+creating another challenge with the same or an empty UID (cleared), reopening the same map in the same
+editor (cleared), and the first save of a new map (kept). If G5 shows that the editor reuses one
 challenge object for a replacement, the guarantee for that transition is narrowed to UID changes, and the
 spec says so. A deterministic test drives `MapEpoch.as` with recorded identity sequences.
 

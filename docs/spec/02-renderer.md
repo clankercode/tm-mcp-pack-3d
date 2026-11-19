@@ -135,10 +135,14 @@ restore context state
 release the backbuffer and its view
 ```
 
-Chevron depth: an overlay segment's NDC depth is pulled toward the camera by its core's depth slope across
+Chevron depth: an overlay segment's NDC depth is pulled toward the camera by its own depth slope across
 the stroke half-width (`|z1 − z0| / lengthPx × halfWidthPx`, plus one depth LSB) before the `LESS_EQUAL`
 test. The mark's wings sit at different points along the line than the core pixels under them, so on a
-core that recedes from the camera an unpulled chevron fails the test across part of its width.
+core that recedes from the camera an unpulled chevron fails the test across part of its width. For the
+45° arms the segment's own slope × half-width equals that mismatch exactly. Vertices beyond the far plane
+are not pulled, so far clipping matches the core. Known bound: a mark can show through a solid that is
+nearer than its core by less than the core's depth change over about 1.5 half-widths along the line; a
+solid that close counts as touching the route.
 
 Why this order: opaque stroke cores write depth, so a translucent box fill drawn in front of a route
 tints it correctly and a fill behind the route does not cover it. Halos and translucent cores are drawn

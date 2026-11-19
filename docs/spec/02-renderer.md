@@ -135,6 +135,11 @@ restore context state
 release the backbuffer and its view
 ```
 
+Chevron depth: an overlay segment's NDC depth is pulled toward the camera by its core's depth slope across
+the stroke half-width (`|z1 − z0| / lengthPx × halfWidthPx`, plus one depth LSB) before the `LESS_EQUAL`
+test. The mark's wings sit at different points along the line than the core pixels under them, so on a
+core that recedes from the camera an unpulled chevron fails the test across part of its width.
+
 Why this order: opaque stroke cores write depth, so a translucent box fill drawn in front of a route
 tints it correctly and a fill behind the route does not cover it. Halos and translucent cores are drawn
 last and test against everything opaque, so they never overwrite a nearer solid.
@@ -160,6 +165,10 @@ device supports both formats at 4×, otherwise 1× (and Status says so).
 | `*_UNORM_SRGB` | `(P, a)` | The hardware encodes after blending: exact. |
 | `R16G16B16A16_FLOAT` (scRGB) | `(P, a)` | Linear destination. |
 | anything else | no composite | Status reports `bad_format:<fmt>`; the renderer switches to `vector`. |
+
+The DLL reports an unsupported format through `D3_LastError` (`bad_format:<fmt>`) on the frame it is seen.
+The durable signal is `D3Stats.backbufferFormat`: AngelScript checks it against the table above on every
+status poll, so a missed `LastError` read cannot leave the renderer on `native`.
 
 - Lighting for shaded shapes (spheres, tubes, tube caps): one fixed direction relative to the camera (from
   the upper left), with wrap lighting `0.55 + 0.45·max(0, n·l)`. The exact direction is
@@ -287,7 +296,8 @@ at a steady frame rate. If the measured count is higher, the publish point moves
 - **Swapchain or device replaced** (the sampled pointers change while bound): `D3_Detach`, then bind
   again after the stability window.
 - **Any HRESULT failure in a draw step:** skip the remaining steps, restore state, and release the
-  backbuffer references. The failure is counted in the stats, never thrown.
+  backbuffer references. The failure is recorded in `D3_LastError` and the frame is not counted in
+  `framesDrawn`; nothing is thrown.
 - **The draw path never allocates from the heap,** except for resource recreation, which happens at most
   once per change and is guarded.
 

@@ -148,7 +148,8 @@ Record layouts:
 
 `StrokeSeg.flags`: bit0 opaque (draw in the opaque-core step and write depth), bit1 newLayer (advance the
 stencil `ref` before this segment), bit2 joinAtStart, bit3 overlay (a chevron mark: drawn after its core with
-`LESS_EQUAL` and no depth write). `StrokeSeg.capFlags`: bits 0–1 start cap and bits 2–3
+`LESS_EQUAL` and no depth write). The producer sets `newLayer` on each path's first overlay segment, so the
+chevrons of two consecutive paths never share a stencil layer. `StrokeSeg.capFlags`: bits 0–1 start cap and bits 2–3
 end cap (0 none, 1 round, 2 arrow, 3 dot); caps apply only on the first and last segment of a visible
 run.
 
@@ -209,7 +210,7 @@ uint32 size, abiVersion, state (0 fresh, 1 bound, 2 idle)
 uint32 msaa, overlayW, overlayH, backbufferFormat
 uint32 drawOpportunities, framesDrawn, missedOpportunities, packetsAccepted, packetsRejected
 uint32 lastPacketBytes, solidVerts, translucentVerts, strokeSegs
-float  gpuMsLast (0 when timestamp queries are unavailable), cpuUsLast
+float  gpuMsLast (always 0 in v1: timestamp queries are not implemented), cpuUsLast
 uint32 resizes, deviceLost, binds, wrongThreadCalls, pinned
 ```
 

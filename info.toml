@@ -1,0 +1,12 @@
+[meta]
+name = "TM MCP Pack 3D"
+author = "XertroV"
+category = "Development"
+version = "0.1.0"
+
+[script]
+#__DEFINES__
+dependencies = ["tm-control-mcp", "Camera", "VehicleState"]
+module = "Draw3D"
+timeout = 30000
+exports = ["Exports/Draw3D.as", "Exports/Draw3DBuild.as"]

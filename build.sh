@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode="${1:-dev}"
+case "$mode" in
+    dev|release-check|native) ;;
+    *) printf 'usage: ./build.sh [dev|release-check|native]\n' >&2; exit 2 ;;
+esac
+
+root="$(cd "$(dirname "$0")" && pwd)"
+slug=tm-mcp-pack-3d
+op_dir="${OPENPLANET_DIR:-/home/xertrov/.steam/debian-installation/steamapps/compatdata/2225070/pfx/drive_c/users/steamuser/OpenplanetNext}"
+plugins_dir="$op_dir/Plugins"
+dest="$plugins_dir/$slug"
+
+build_native() {
+    local state="$root/native/build/draw3d-inputs.sha256" hash
+    hash="$(cd "$root/native" && find . \( -path ./build -o -path ./dist \) -prune -o -type f -print0 \
+        | sort -z | xargs -0r sha256sum | sha256sum)"
+    if [[ -f "$state" && $(<"$state") == "$hash" ]] && compgen -G "$root/native/dist/draw3d_*.dll" >/dev/null; then
+        return
+    fi
+    cmake -S "$root/native" -B "$root/native/build" -G Ninja \
+        -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_CROSSCOMPILING_EMULATOR=wine
+    cmake --build "$root/native/build" -j 2
+    ctest --test-dir "$root/native/build" --output-on-failure --no-tests=error -j 2
+    compgen -G "$root/native/dist/draw3d_*.dll" >/dev/null || {
+        printf 'Native build did not produce a Draw3D DLL in native/dist/\n' >&2; return 1;
+    }
+    printf '%s\n' "$hash" > "$state"
+}
+
+if [[ -f "$root/native/CMakeLists.txt" ]]; then
+    build_native
+elif [[ "$mode" == native ]]; then
+    printf 'Native build is not available yet (no native/CMakeLists.txt).\n' >&2
+    exit 1
+fi
+[[ "$mode" != native ]] || exit 0
+
+[[ -d "$plugins_dir" ]] || { printf 'Missing Plugins directory: %s\n' "$plugins_dir" >&2; exit 1; }
+[[ ! -L "$dest" ]] || { printf 'Refusing to stage into a symlink: %s\n' "$dest" >&2; exit 1; }
+mkdir -p "$dest"
+rsync -a --delete --filter='P /bin/' --exclude='/bin/' "$root/src/" "$dest/"
+
+manifest() {
+    if [[ "$mode" == dev ]]; then
+        sed -e 's/^#__DEFINES__$/defines = ["DEV"]/' -e 's/^name = "\(.*\)"$/name = "\1 (Dev)"/' "$root/info.toml"
+    else
+        sed '/^#__DEFINES__$/d' "$root/info.toml"
+    fi
+}
+manifest > "$dest/info.toml"
+
+shopt -s nullglob
+artifacts=("$root/native/dist/"draw3d_*.dll)
+dll=""
+if (( ${#artifacts[@]} == 0 )); then
+    printf 'No native/dist Draw3D DLL yet; skipping DLL copy.\n'
+else
+    if [[ -f "$root/native/dist/current.txt" ]]; then
+        dll="$(<"$root/native/dist/current.txt")"
+    elif (( ${#artifacts[@]} == 1 )); then
+        dll="${artifacts[0]##*/}"
+    fi
+    [[ "$dll" =~ ^draw3d_[0-9a-f]{4}_([0-9a-f]{8})\.dll$ ]] || {
+        printf 'Cannot identify the current content-addressed Draw3D DLL (check native/dist/current.txt).\n' >&2; exit 1;
+    }
+    hash8="${BASH_REMATCH[1]}"
+    hash="$(sha256sum < "$root/native/dist/$dll")"
+    [[ "$hash" == "$hash8"* ]] || { printf 'DLL hash does not match its name: %s\n' "$dll" >&2; exit 1; }
+    [[ ! -L "$dest/bin" ]] || { printf 'Refusing to stage DLLs into a symlink.\n' >&2; exit 1; }
+    mkdir -p "$dest/bin"
+    # Never overwrite or prune a DLL in dev staging; another running game may have it pinned.
+    cp --update=none "$root/native/dist/$dll" "$dest/bin/$dll"
+    [[ $(sha256sum < "$dest/bin/$dll") == "$hash" ]] || {
+        printf 'Staged DLL differs from the artifact: %s\n' "$dll" >&2; exit 1;
+    }
+    printf '%s\n' "$dll" > "$dest/bin/current.txt.tmp"
+    mv -f "$dest/bin/current.txt.tmp" "$dest/bin/current.txt"
+fi
+
+diff -qr --exclude=bin --exclude=info.toml "$root/src/" "$dest/"
+manifest | cmp - "$dest/info.toml"
+printf 'Staging diff: clean (source and generated manifest): %s\n' "$dest"
+openplanet-lsp check --typedb-dir "$op_dir" --plugins-dir "$plugins_dir" --plugins-dir "$root/.." "$dest"
+
+if [[ "$mode" == dev ]]; then
+    python3 -B "$root/tools/reload-plugin.py" "$dest"
+else
+    # Archive from staging, not source, but never include old pinned images.
+    archive="$root/$slug.op"
+    package="$(mktemp -d "$root/.superpowers-package.XXXXXX")"
+    trap 'rm -rf -- "$package"' EXIT
+    rsync -a --exclude='/bin/' "$dest/" "$package/"
+    if [[ -n "$dll" ]]; then
+        mkdir "$package/bin"
+        cp "$dest/bin/$dll" "$dest/bin/current.txt" "$package/bin/"
+    fi
+    (cd "$package" && zip -qr "$package/$slug.op" .)
+    mv -f "$package/$slug.op" "$archive"
+    printf 'Release check archive: %s\n' "$archive"
+fi

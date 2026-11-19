@@ -529,3 +529,7 @@ Staged DEV LSP summary. The source checks before, on the RED tree and after each
 ```
 
 No compile discrepancy between the game and the LSP.
+
+## 2026-11-19 — Task 16a: clip tool
+
+- Plan: validate the clip catalog and test camera scheduling, capture arguments, short-clip detection, and teardown without a game. Then record `smoke-menu` on leased instance 5 (`30500`) and verify the sidecar and three JPEG samples. The other 14 recipes are placeholders for Task 16.

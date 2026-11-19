@@ -15,3 +15,48 @@ Append new checkpoints below; retain earlier evidence.
   ```
 
   No game compile ran, so there is no game/LSP discrepancy to add to the LSP todo file. Once the bridge for this data folder is available again, rerun `./build.sh dev` and `tools/run-plugin-tests.sh` and append the fresh runtime evidence.
+
+## 2026-11-19 — Task 1: fix round 1 + live verification (lease instance 5)
+
+Review fixes (`6c52dd0`):
+
+1. The bridge's private prefix helper required a second argument, so a responding bridge would hit `TypeError` before load. The reloader now resolves the Wine prefix and process identity from the socket owner in `/proc`, checks the staged destination against the bridge's user Plugins folder, and passes `TM_MCP_PORT` to `call.py --port` (default `30006`). `OPENPLANET_DIR` selects the staged data folder and log.
+2. Including the log inode in the recovery key stranded the dependent snapshot on rotation. The snapshot is now keyed by destination, Wine prefix, and listener identity (boot ID, PID, and process start time). The log inode and offset apply only to the fresh evidence for each attempt. The fixture proves the failed attempt retains the snapshot, a different process does not reuse it, and a valid retry restores the dependent and its enabled state.
+3. Staging never pruned superseded DLLs. With a native artifact present, staging now checks `/proc/<pid>/maps`, keeps the current DLL and any mapped one, and retains old DLLs if the scan cannot establish their mapping status. It removes only superseded images confirmed unmapped. The no-artifact R3 path is unchanged; this behavior was exercised with fake process maps, not real DLLs.
+
+Host fixture command (from the repository root):
+
+```sh
+python3 -B -m unittest discover -s /home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/tools -p test_build_tools.py -v
+```
+
+```text
+test_empty_dependents_checks_destination_and_loads_via_lease_port (test_build_tools.BuildToolsTests.test_empty_dependents_checks_destination_and_loads_via_lease_port) ... ok
+test_prune_keeps_current_mapped_and_unknown_images (test_build_tools.BuildToolsTests.test_prune_keeps_current_mapped_and_unknown_images) ... ok
+test_rotated_log_retry_restores_saved_dependents (test_build_tools.BuildToolsTests.test_rotated_log_retry_restores_saved_dependents) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.728s
+
+OK
+```
+
+Live commands: `./build.sh dev` and `tools/run-plugin-tests.sh` with `OPENPLANET_DIR=/home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext` and `TM_MCP_PORT=30500`. PID `3734302`, Openplanet `1.29.14` and engine `2026-02-03 03:51:19`. The bridge found no loaded dependents. Source diff and generated manifest comparison passed on the exact staged bytes. Final staged digest: `50fed942f3144f072c7fb1231c2c7fc670983822da73afe1cfa706af42d08881`.
+
+```text
+0 errors/warnings (8 info hidden: 5 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```
+
+`Openplanet.log` exact numbered excerpts: baseline GREEN, runtime RED (temporarily made `Err` return `wrong.path`; runner exited 1), then two GREEN runs after restoring the source. The final fresh window `[490079, 497653)` had two loads, two passing suites, and no attributable compile error.
+
+```text
+3579:[    ScriptEngine] [ TRAC] [17:39:57.786] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+3583:[   ScriptRuntime] [  LOG] [17:39:57.787] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 1 passed, 0 failed
+3615:[    ScriptEngine] [ TRAC] [17:40:27.921] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+3618:[   ScriptRuntime] [ WARN] [17:40:27.922] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Err_HasCodeAndPath: Expected path a.b
+3619:[   ScriptRuntime] [  LOG] [17:40:27.922] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 0 passed, 1 failed
+3655:[    ScriptEngine] [ TRAC] [17:41:08.618] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+3659:[   ScriptRuntime] [  LOG] [17:41:08.619] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 1 passed, 0 failed
+3685:[    ScriptEngine] [ TRAC] [17:41:13.282] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+3689:[   ScriptRuntime] [  LOG] [17:41:13.282] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 1 passed, 0 failed
+```

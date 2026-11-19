@@ -161,6 +161,10 @@ and the `opaque` segments are drawn in step 2 of the pass order (`02-renderer.md
 the exact length; the vertex counts divisible by 3; the ranges' coverage and alignment; `dashIndex <
 dashStyles` or 0xFFFF; reserved fields zero; `nearZ`/`farZ` ordering; all floats finite. Any failure
 returns `D3_ERR_PACKET` with the field's offset in `LastError`, and leaves the pending slot unchanged.
+These are content failures. An unreadable `packet` pointer returns `D3_ERR_ARGS`, and failing to grow
+the DLL-owned copy buffer returns `D3_ERR_RESOURCE`. Both also leave the slot unchanged and count in
+`packetsRejected`. The packet's ABI field is accepted when `MM` matches and its `mm` is not newer than
+the DLL's; `pp` is ignored. Bits and enum values the layout does not define are reserved and must be 0.
 
 **Producer budget.** The tessellator enforces the 8 MiB limit, not only the decoder. It walks objects in
 draw order, computes each whole object's encoded size, and stops admitting objects at the first one that

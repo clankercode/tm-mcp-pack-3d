@@ -421,6 +421,15 @@ namespace Tests {
         cam.camVp = mat4(vec4(1, 0, 0, 0), vec4(0, 1, 0, 0), vec4(0, 0, 1, 0), vec4(0, 0, 0, 1));
         Draw3D::Classify(e, cam);
         if (e.state != "behind") throw("w > 0: expected behind, got " + e.state);
+        // The same failures for a bound wholly outside a side plane keep their state, not offscreen.
+        vec3 right = Math::Cross(cam.dir, vec3(0, 1, 0)).Normalized();
+        e.center = cam.pos + cam.dir * 20 + right * 500;
+        cam.camVp = mat4(vec4(0, 0, 0, 0), vec4(0, 0, 0, 0), vec4(0, 0, 0, 0), vec4(0, 0, 0, 0));
+        Draw3D::Classify(e, cam);
+        if (e.state != "behind") throw("side, w = 0: expected behind, got " + e.state);
+        cam.camVp = mat4(vec4(nan, 0, 0, 0), vec4(0, nan, 0, 0), vec4(0, 0, nan, 0), vec4(0, 0, 0, nan));
+        Draw3D::Classify(e, cam);
+        if (e.state != "noCamera") throw("side, NaN w: expected noCamera, got " + e.state);
     }
 
     string ZigZag(uint n) {
@@ -490,6 +499,99 @@ namespace Tests {
             bool newest = false;
             for (uint i = 0; i < s.objs.Length && !newest; i++) newest = s.objs[i].ghost && s.objs[i].sceneSeq == lastSeq;
             if (!newest) throw("Expected the newest ghost to be kept");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void Ghost_FullStoreCloseFades(Tests::Context@ ctx) {
+        // Fill the live store to kMaxObjectsTotal, then close one scene: its fade must not be capped away
+        // by its own (still counted) objects.
+        array<string> names;
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            uint free = Draw3D::kMaxObjectsTotal - Draw3D::g_store.TotalObjects();
+            for (uint k = 0; free > 0; k++) {
+                uint n = Math::Min(free, Draw3D::kMaxObjectsPerScene);
+                string objs = "";
+                for (uint i = 0; i < n; i++) objs += (i > 0 ? "," : "") + "{'id':'b" + i + "','kind':'sphere','center':[" + i + ",0," + k + "]}";
+                names.InsertLast("selfcheck-frame-full-" + k);
+                FrameCreate(names[names.Length - 1], objs, ",'fade':2");
+                free -= n;
+            }
+            if (Draw3D::g_store.TotalObjects() != Draw3D::kMaxObjectsTotal) throw("Expected a full store, got " + Draw3D::g_store.TotalObjects());
+            Draw3D::BuildSnapshotWith(cam, 1000);
+            string last = names[names.Length - 1];
+            uint closing = FrameScene(last).objects.Length;
+            CloseAt(last, 1000);
+            if (Draw3D::GhostObjectCount() != closing) throw("Expected " + closing + " ghost objects after the close, got " + Draw3D::GhostObjectCount());
+            auto s = Draw3D::BuildSnapshotWith(cam, 1000);
+            MustEval(s, last, "b0", true);
+            if (s.objs.Length != Draw3D::kMaxObjectsTotal) throw("Expected " + Draw3D::kMaxObjectsTotal + " objects in the snapshot, got " + s.objs.Length);
+        } catch {
+            err = getExceptionInfo();
+        }
+        for (uint i = 0; i < names.Length; i++) Draw3D::g_store.Close("mcp", SceneReq(names[i]));
+        Draw3D::ClearFrameState();
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void Classify_MinRadiusBeforeSides(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-minpx";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            vec3 right = FrameRight(cam);
+            // A 0.05 m ball 1 km away projects to well under a pixel; minRadiusPx 4 makes it 4 px. Centred
+            // 2 px beyond the right edge it still overlaps the viewport; 6 px beyond, it does not.
+            float depth = 1000;
+            vec3 in2 = cam.pos + cam.dir * depth + right * ((960 + 2) * depth / cam.focalPxX);
+            vec3 out6 = cam.pos + cam.dir * depth + right * ((960 + 6) * depth / cam.focalPxX);
+            FrameCreate(name, "{'id':'edge','kind':'sphere','center':" + Jv(in2) + ",'radiusM':0.05,'minRadiusPx':4},"
+                "{'id':'beyond','kind':'sphere','center':" + Jv(out6) + ",'radiusM':0.05,'minRadiusPx':4}", ",'fade':0");
+            auto s = Draw3D::BuildSnapshotWith(cam, 1000);
+            auto edge = MustEval(s, name, "edge");
+            AssertNear(edge.radiusPx, 4 * cam.pxScale, 1e-4f, "edge min radius");
+            AssertNear(edge.screen.x, 1922, 0.05f, "edge centre x");
+            ExpectState(s, name, "edge", "partial");
+            ExpectState(s, name, "beyond", "offscreen");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void Cache_IdIndexStableAcrossBuilds(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-idcache";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            // A pathless scene with an object anchor: its id index is built once per revision.
+            FrameCreate(name, "{'id':'ball','kind':'sphere','center':" + FramePt(cam, 20) + "},"
+                "{'id':'note','kind':'callout','text':'hi','anchor':{'object':'ball'}}", ",'fade':0");
+            Draw3D::BuildSnapshotWith(cam, 1000);
+            auto a = Draw3D::IdIndexOf(FrameScene(name));
+            if (a is null) throw("Expected an id index after the first build");
+            Draw3D::BuildSnapshotWith(cam, 1016);
+            auto b = Draw3D::IdIndexOf(FrameScene(name));
+            if (b !is a) throw("Expected the same id index across builds of an unchanged scene");
+            OkOut(Draw3D::g_store.Apply("mcp", SceneReq(name, "'ops':[{'op':'put','object':{'id':'ball','kind':'sphere','center':"
+                + FramePt(cam, 25) + "}}]")), "change the scene");
+            auto s = Draw3D::BuildSnapshotWith(cam, 1032);
+            auto c = Draw3D::IdIndexOf(FrameScene(name));
+            if (c is null || c is a) throw("Expected a new id index for the new revision");
+            ExpectAt(MustEval(s, name, "note"), cam.pos + cam.dir * 25, "anchor follows the new revision");
+            if (Draw3D::SceneCacheCount() > Draw3D::g_store.scenes.Length) throw("More scene caches than live scenes");
+            FrameDone(name);
+            Draw3D::BuildSnapshotWith(cam, 1048);
+            if (Draw3D::SceneCacheCount() > Draw3D::g_store.scenes.Length) throw("A closed scene's cache was kept");
         } catch {
             err = getExceptionInfo();
         }

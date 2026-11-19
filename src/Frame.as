@@ -190,25 +190,58 @@ namespace Draw3D {
         return FloorD(double(fadeSec) * 1000.0 + 0.5);
     }
 
-    // First-snapshot time per scene (createdSeq), for the fade-in when a scene appears.
-    dictionary g_seen;
-
-    float FadeIn(Scene@ s, double nowMs) {
-        if (!(s.fade > 0)) return 1;
-        string key = SeqKey(s.createdSeq);
-        double first = nowMs;
-        if (!g_seen.Get(key, first)) g_seen.Set(key, nowMs);
-        double k = (nowMs - first) / FadeMs(s.fade);
-        return k >= 1 ? 1.0f : k > 0 ? float(k) : 0.0f;
+    // Per-scene frame state, kept in g_caches sorted by createdSeq (store order), so a build finds each
+    // scene's entry by walking both lists together: no string keys and no per-frame allocation. Entries
+    // of scenes that left the store are dropped by the same walk.
+    class SceneCache {
+        uint64 seq;
+        double firstMs = -1;     // first snapshot time, for the fade-in when the scene appears
+        uint boundsRevision;     // the revision whose removed paths were last dropped from bounds
+        dictionary bounds;       // path id → PathBounds
+        SceneIds@ ids;           // id → index, built on the scene's first object anchor
     }
 
-    void PruneSeen() {
-        dictionary live;
-        for (uint i = 0; i < g_store.scenes.Length; i++) live.Set(SeqKey(g_store.scenes[i].createdSeq), true);
-        auto keys = g_seen.GetKeys();
-        for (uint i = 0; i < keys.Length; i++) {
-            if (!live.Exists(keys[i])) g_seen.Delete(keys[i]);
+    array<SceneCache@> g_caches;
+    uint g_cacheCursor = 0;      // the walk position within g_caches during a build
+
+    uint SceneCacheCount() {
+        return g_caches.Length;
+    }
+
+    // The entry for s during a build, creating it in sorted position. Entries before it whose scenes
+    // have gone are removed (scenes are visited in createdSeq order, so they are passed over for good).
+    SceneCache@ CacheOf(Scene@ s) {
+        uint64 seq = s.createdSeq;
+        uint drop = g_cacheCursor;
+        while (drop < g_caches.Length && g_caches[drop].seq < seq) drop++;
+        if (drop > g_cacheCursor) g_caches.RemoveRange(g_cacheCursor, drop - g_cacheCursor);
+        if (g_cacheCursor < g_caches.Length && g_caches[g_cacheCursor].seq == seq) return g_caches[g_cacheCursor++];
+        auto c = SceneCache();
+        c.seq = seq;
+        c.boundsRevision = s.revision;
+        g_caches.InsertAt(g_cacheCursor++, c);
+        return c;
+    }
+
+    // Removes the entries of scenes not visited this build (those after the last visited one).
+    void EndCacheWalk() {
+        if (g_cacheCursor < g_caches.Length) g_caches.RemoveRange(g_cacheCursor, g_caches.Length - g_cacheCursor);
+        g_cacheCursor = 0;
+    }
+
+    // Test support: the cache entry for a live scene, or null.
+    SceneCache@ FindCache(uint64 seq) {
+        for (uint i = 0; i < g_caches.Length; i++) {
+            if (g_caches[i].seq == seq) return g_caches[i];
         }
+        return null;
+    }
+
+    float FadeIn(SceneCache@ c, Scene@ s, double nowMs) {
+        if (!(s.fade > 0)) return 1;
+        if (c.firstMs < 0) c.firstMs = nowMs;
+        double k = (nowMs - c.firstMs) / FadeMs(s.fade);
+        return k >= 1 ? 1.0f : k > 0 ? float(k) : 0.0f;
     }
 
     // A closed scene's last evaluated objects, drawn while their alpha falls to 0 over fadeSec. The
@@ -230,7 +263,8 @@ namespace Draw3D {
     }
 
     // Ghosts count against the live-object budget (spec 04 § Limits), so a snapshot never holds more
-    // than kMaxObjectsTotal objects. The oldest ghosts are dropped first.
+    // than kMaxObjectsTotal objects. The oldest ghosts are dropped first. Called at build time, after
+    // closed scenes have left the store.
     void CapGhosts() {
         uint live = g_store.TotalObjects();
         uint budget = live >= kMaxObjectsTotal ? 0 : kMaxObjectsTotal - live;
@@ -242,9 +276,7 @@ namespace Draw3D {
     // Called by SceneStore.Close before a scene leaves the store (spec 05 § CreateScene: fade). TTL
     // expiry, epoch changes and owner loss remove marks at once, so they do not call it.
     void FadeOut(Scene@ s) {
-        if (s is null) return;
-        g_seen.Delete(SeqKey(s.createdSeq));
-        if (!(s.fade > 0) || g_built is null) return;
+        if (s is null || !(s.fade > 0) || g_built is null) return;
         Ghost@ g = null;
         for (uint i = 0; i < g_built.objs.Length; i++) {
             auto e = g_built.objs[i];
@@ -264,7 +296,8 @@ namespace Draw3D {
         if (g is null) return;
         g_ghosts.InsertLast(g);
         g_ghostObjs += g.objs.Length;
-        CapGhosts();
+        // No cap here: the closing scene is still in the store. The next build caps (CopyGhosts), once
+        // the closed scenes' objects no longer count as live.
     }
 
     // Drops finished and stale ghosts, then appends this snapshot's own faded copies of the rest.
@@ -295,62 +328,33 @@ namespace Draw3D {
     void ClearFrameState() {
         g_ghosts.Resize(0);
         g_ghostObjs = 0;
-        g_seen.DeleteAll();
-        g_bounds.DeleteAll();
-        g_idCache.DeleteAll();
+        g_caches.Resize(0);
+        g_cacheCursor = 0;
         @g_built = null;
     }
 
     // ---- Bounds -----------------------------------------------------------------------------------
 
-    // Path bounding spheres, computed once per built PathGeom. Each scene's entry lists its paths by
-    // id and is keyed by createdSeq; scenes that are no longer evaluated are evicted after every build.
+    // Path bounding spheres, computed once per built PathGeom and held in the scene's SceneCache, so
+    // they go when the scene goes. A new revision drops the bounds of paths the scene no longer has.
     class PathBounds {
         PathGeom@ g;
         vec3 c;
         float r;
     }
 
-    class SceneBounds {
-        dictionary byId;
-        uint stamp;
-        uint revision;
-    }
-
-    dictionary g_bounds;      // SeqKey(createdSeq) → SceneBounds
     uint g_buildNo = 0;
-    uint g_boundsLive = 0;    // scenes stamped this build
 
     uint BoundsCacheSize() {
         uint n = 0;
-        auto keys = g_bounds.GetKeys();
-        for (uint i = 0; i < keys.Length; i++) {
-            auto sb = cast<SceneBounds>(g_bounds[keys[i]]);
-            if (sb !is null) n += sb.byId.GetSize();
-        }
+        for (uint i = 0; i < g_caches.Length; i++) n += g_caches[i].bounds.GetSize();
         return n;
     }
 
-    SceneBounds@ SceneBoundsOf(Scene@ s) {
-        string key = SeqKey(s.createdSeq);
-        SceneBounds@ sb = null;
-        if (g_bounds.Exists(key)) @sb = cast<SceneBounds>(g_bounds[key]);
-        if (sb is null) {
-            @sb = SceneBounds();
-            sb.revision = s.revision;
-            @g_bounds[key] = sb;
-        }
-        if (sb.stamp != g_buildNo) {
-            sb.stamp = g_buildNo;
-            g_boundsLive++;
-        }
-        return sb;
-    }
-
     PathBounds@ PathBoundsOf(PathObj@ p) {
-        auto sb = SceneBoundsOf(g_ctx.scene);
+        auto c = g_ctx.cache;
         PathBounds@ b = null;
-        if (sb.byId.Exists(p.id)) @b = cast<PathBounds>(sb.byId[p.id]);
+        if (c.bounds.Exists(p.id)) @b = cast<PathBounds>(c.bounds[p.id]);
         if (b is null || b.g !is p.geom) {
             @b = PathBounds();
             @b.g = p.geom;
@@ -365,27 +369,21 @@ namespace Draw3D {
                 b.c = (lo + hi) * 0.5f;
                 b.r = (hi - lo).Length() * 0.5f;
             }
-            @sb.byId[p.id] = b;
+            @c.bounds[p.id] = b;
         }
         return b;
     }
 
-    // Keeps only the scenes evaluated this build, and drops paths a scene no longer has.
-    void PruneBounds() {
-        auto keys = g_bounds.GetKeys();
-        if (keys.Length == g_boundsLive) return;
-        for (uint i = 0; i < keys.Length; i++) {
-            auto sb = cast<SceneBounds>(g_bounds[keys[i]]);
-            if (sb is null || sb.stamp != g_buildNo) g_bounds.Delete(keys[i]);
-        }
-    }
-
-    void PruneSceneBounds(Scene@ s, SceneBounds@ sb) {
-        auto ids = sb.byId.GetKeys();
+    // Once per revision: drop the bounds of paths the scene no longer has or has rebuilt.
+    void PruneSceneBounds(Scene@ s, SceneCache@ c) {
+        if (c.boundsRevision == s.revision) return;
+        c.boundsRevision = s.revision;
+        if (c.bounds.GetSize() == 0) return;
+        auto ids = c.bounds.GetKeys();
         for (uint i = 0; i < ids.Length; i++) {
             auto p = cast<PathObj>(s.Find(ids[i]));
-            auto b = cast<PathBounds>(sb.byId[ids[i]]);
-            if (p is null || b is null || p.geom !is b.g) sb.byId.Delete(ids[i]);
+            auto b = cast<PathBounds>(c.bounds[ids[i]]);
+            if (p is null || b is null || p.geom !is b.g) c.bounds.Delete(ids[i]);
         }
     }
 
@@ -406,16 +404,16 @@ namespace Draw3D {
     class EvalCtx {
         FrameSnapshot@ snap;
         Scene@ scene;
+        SceneCache@ cache;
         uint base;
         uint count;
         double t;
         bool reduced;
         CarPose@ car;
-        SceneIds@ ids;
     }
 
-    // id → index in scene.objects, built on a scene's first object anchor and kept until its revision
-    // or object list changes. Keyed by createdSeq; evicted with the path bounds.
+    // id → index in scene.objects, built on a scene's first object anchor and kept in its SceneCache
+    // until the revision or object count changes.
     class SceneIds {
         uint revision;
         uint count;
@@ -423,34 +421,26 @@ namespace Draw3D {
     }
 
     EvalCtx g_ctx;
-    dictionary g_idCache;
 
-    EvalObj@ EvalOf(const string &in id) {
-        if (g_ctx.ids is null) {
-            string key = SeqKey(g_ctx.scene.createdSeq);
-            SceneIds@ ids = null;
-            if (g_idCache.Exists(key)) @ids = cast<SceneIds>(g_idCache[key]);
-            if (ids is null || ids.revision != g_ctx.scene.revision || ids.count != g_ctx.count) {
-                @ids = SceneIds();
-                ids.revision = g_ctx.scene.revision;
-                ids.count = g_ctx.count;
-                for (uint i = 0; i < g_ctx.count; i++) ids.index.Set(g_ctx.scene.objects[i].id, int64(i));
-                @g_idCache[key] = ids;
-            }
-            @g_ctx.ids = ids;
-        }
-        int64 i;
-        if (!g_ctx.ids.index.Get(id, i) || i < 0 || uint(i) >= g_ctx.count) return null;
-        auto e = g_ctx.snap.objs[g_ctx.base + uint(i)];
-        return e.o.id == id ? e : null;
+    // Test support: the id index a live scene's cache holds, or null.
+    SceneIds@ IdIndexOf(Scene@ s) {
+        if (s is null) return null;
+        auto c = FindCache(s.createdSeq);
+        return c is null ? null : c.ids;
     }
 
-    void PruneIdCache() {
-        if (g_idCache.GetSize() <= g_boundsLive) return;
-        auto keys = g_idCache.GetKeys();
-        for (uint i = 0; i < keys.Length; i++) {
-            if (!g_bounds.Exists(keys[i])) g_idCache.Delete(keys[i]);
+    EvalObj@ EvalOf(const string &in id) {
+        auto c = g_ctx.cache;
+        if (c.ids is null || c.ids.revision != g_ctx.scene.revision || c.ids.count != g_ctx.count) {
+            @c.ids = SceneIds();
+            c.ids.revision = g_ctx.scene.revision;
+            c.ids.count = g_ctx.count;
+            for (uint i = 0; i < g_ctx.count; i++) c.ids.index.Set(g_ctx.scene.objects[i].id, int64(i));
         }
+        int64 i;
+        if (!c.ids.index.Get(id, i) || i < 0 || uint(i) >= g_ctx.count) return null;
+        auto e = g_ctx.snap.objs[g_ctx.base + uint(i)];
+        return e.o.id == id ? e : null;
     }
 
     bool ResolveAnchor(Anchor@ a, int depth, vec3 &out p) {
@@ -594,17 +584,18 @@ namespace Draw3D {
         float r = e.radius;
         float n = cam.nearZ;
         if (e.depth + r <= n) { e.state = kStBehind; return; }
-        // Side planes, before projection: a bound crossing the near plane can still be wholly outside.
-        float ax = Math::Dot(rel, cam.right), ay = Math::Dot(rel, cam.up);
-        if (OutsideSides(ax, e.depth, r, cam.tanX) || OutsideSides(ay, e.depth, r, cam.tanY)) {
-            // Centre pixels only when the centre is in front, for edge chips; the state stays offscreen.
-            if (e.depth > n) ProjectInto(e, cam);
-            e.state = kStOffscreen;
+        if (callout is null && e.depth - r >= cam.farZ) { e.state = kStOffscreen; return; }
+        if (e.depth - r < n) {
+            // The bound crosses the near plane, so its centre pixels cannot bound it: test the frustum's
+            // side planes in camera space instead. Centre pixels are kept when the centre is in front.
+            float ax = Math::Dot(rel, cam.right), ay = Math::Dot(rel, cam.up);
+            bool outside = OutsideSides(ax, e.depth, r, cam.tanX) || OutsideSides(ay, e.depth, r, cam.tanY);
+            if (e.depth > n && !ProjectInto(e, cam)) return; // keeps behind / noCamera
+            e.state = outside ? kStOffscreen : kStPartial;
             return;
         }
-        if (callout is null && e.depth - r >= cam.farZ) { e.state = kStOffscreen; return; }
-        if (e.depth - r < n) { e.state = kStPartial; return; } // crosses the near plane: no centre pixels
-        if (!ProjectInto(e, cam)) return;
+        if (!ProjectInto(e, cam)) return; // keeps behind / noCamera
+        // Pixel radii, with any pixel minimum applied before the viewport test.
         e.radiusPxX = r * cam.focalPxX / e.depth;
         e.radiusPxY = r * cam.focalPx / e.depth;
         auto sphere = cast<SphereObj>(e.o);
@@ -641,10 +632,10 @@ namespace Draw3D {
         return false;
     }
 
-    void EvalScene(FrameSnapshot@ snap, Scene@ s, double nowMs, CarPose@ car) {
+    void EvalScene(FrameSnapshot@ snap, Scene@ s, SceneCache@ cache, double nowMs, CarPose@ car) {
         uint base = snap.objs.Length;
         uint n = s.objects.Length;
-        float fade = FadeIn(s, nowMs);
+        float fade = FadeIn(cache, s, nowMs);
         for (uint i = 0; i < n; i++) {
             auto o = s.objects[i];
             auto e = snap.Take();
@@ -657,34 +648,26 @@ namespace Draw3D {
         }
         @g_ctx.snap = snap;
         @g_ctx.scene = s;
+        @g_ctx.cache = cache;
         g_ctx.base = base;
         g_ctx.count = n;
         g_ctx.t = s.clock.timeSec;
         // The setting is only the create-time default of scene.motion (spec 04 § Motion rules).
         g_ctx.reduced = s.motion == "reduced";
         @g_ctx.car = car;
-        @g_ctx.ids = null;
         for (uint i = 0; i < n; i++) Resolve(snap.objs[base + i]);
         for (uint i = 0; i < n; i++) Classify(snap.objs[base + i], snap.cam);
-        // A changed scene drops the bounds of paths it no longer has (once per revision).
-        string key = SeqKey(s.createdSeq);
-        if (g_bounds.Exists(key)) {
-            auto sb = cast<SceneBounds>(g_bounds[key]);
-            if (sb !is null && sb.revision != s.revision) {
-                PruneSceneBounds(s, sb);
-                sb.revision = s.revision;
-            }
-        }
+        PruneSceneBounds(s, cache);
         @g_ctx.snap = null;
         @g_ctx.scene = null;
+        @g_ctx.cache = null;
         @g_ctx.car = null;
-        @g_ctx.ids = null;
     }
 
     // Starts a snapshot in a free pool slot. cam null means no camera.
     FrameSnapshot@ BeginSnapshot(double nowMs) {
         g_buildNo++;
-        g_boundsLive = 0;
+        g_cacheCursor = 0;
         auto snap = NextSnapshot();
         snap.nowMs = nowMs;
         snap.objs.Resize(0);
@@ -695,15 +678,15 @@ namespace Draw3D {
     FrameSnapshot@ FinishSnapshot(FrameSnapshot@ snap, double nowMs, CarPose@ car) {
         if (car is null) @car = g_noCar;
         CopyGhosts(snap, nowMs);
+        // Every scene is visited in store (createdSeq) order so its cache survives while it is hidden.
         for (uint i = 0; i < g_store.scenes.Length; i++) {
             auto s = g_store.scenes[i];
-            if (s.visible) EvalScene(snap, s, nowMs, car);
+            auto cache = CacheOf(s);
+            if (s.visible) EvalScene(snap, s, cache, nowMs, car);
         }
+        EndCacheWalk();
         snap.empty = snap.objs.IsEmpty();
         snap.ReleaseUnused();
-        if (g_seen.GetSize() > g_store.scenes.Length + 64) PruneSeen();
-        PruneBounds();
-        PruneIdCache();
         @g_built = snap;
         return snap;
     }

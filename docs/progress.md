@@ -711,3 +711,55 @@ Files changed: `src/Frame.as`, `src/Camera3D.as`, `src/Frame_Test.as`, `src/Came
   ```
 
 - Visual smoke: `/tmp/draw3d-task8.png`, 1920×1080 window capture (`wid=190840835`, `pid=3734302`, file time `2026-11-20 01:44:41 +1100`). Blank daytime stadium editor, game `2026-02-02_17_51`, Openplanet `1.29.14`, vector mode, seven-object `task8-smoke` scene revision 1. Camera position `(768,161.073,398.448)`, direction `(0,-0.382683,0.92388)`, FOV 60°, viewport `(0,0,1920,1080)`; internal render scale not recorded. Staged smoke digest: `f587ce87af5b6075c06b0b9554280991d64c05a827c5be1b48a7d9e94c8206c5` (includes the temporary DEV fixture, removed before the final reruns). The image shows a translucent cyan box, a shaded green sphere, a magenta ring and outlined tube, an amber path with dark chevrons and an arrowhead, a readable two-line pinned label with an outlined leader to the sphere, and a right-edge chip with the arrow pointing off-screen. The state transition timing, CPU budget and native/vector parity were not measured by this still capture. Returned to Menu and verified it with `GetMode`; no game was stopped or restarted.
+
+## 2026-11-20 — Task 7 fix round 2
+
+Re-review of `c883584` (`task-7-fix-2.md`): items 1, 2, 5, 6 and 7 fixed. Items 3, 4 and 8 were partial, via three findings. Public names and fields are unchanged; `SeqKey` stays because `Callouts.as` uses it. Only `src/Frame.as`, `src/Frame_Test.as` and three new `Reg` lines in `src/TestKit.as` changed.
+
+- **Ghost cap at a full store.** `FadeOut` runs in `Close` before the scene is removed, so capping there counted the closing scene's own objects as live. At 4,096 live objects that dropped a valid fade. `FadeOut` no longer caps. `CopyGhosts` caps on the next build, when the closed scene is gone. Test: `Ghost_FullStoreCloseFades` fills the store to 4,096, closes a scene with `fade: 2`, and expects all its objects as ghosts with the snapshot at exactly 4,096.
+- **Minimum pixel radius before culling.** `Classify` now runs behind → far plane → near-plane crossing (side planes in camera space, `offscreen` or `partial`) → project → pixel radii with `minRadiusPx × pxScale` → viewport test. A bound in front of the near plane is culled only by its pixel radii, minimum included. A failed projection keeps `behind` or `noCamera` in every branch. Tests: `Classify_MinRadiusBeforeSides` (a 0.05 m ball 1 km away with `minRadiusPx 4`, centred 2 px outside the viewport, is `partial`; 6 px outside is `offscreen`) and `Classify_ProjectFailureIsNotDrawn`, extended to the side-plane case.
+- **Per-frame allocation.**
+  - The three string-keyed dictionaries (fade-in times, path bounds, id indexes) are replaced by one `SceneCache` per scene in `g_caches`, sorted by `createdSeq` (`uint64`).
+  - Each build walks it with the store's scenes, which are in `createdSeq` order, so lookup is a cursor compare. Entries of scenes that have left the store are removed by the same walk. There are no key arrays and no string formatting.
+  - The id index lives on the scene's cache and is rebuilt only when the revision or object count changes. Path bounds are dropped per scene once per revision.
+  - Test: `Cache_IdIndexStableAcrossBuilds` checks two builds give the same index handle, a new revision gives a new index whose anchor follows the change, and after a close there are no more caches than live scenes.
+
+Concurrency: Task 8 was running its final GREEN reloads on instance 5. I edited and LSP-checked only, sent the controller "ready to stage", and staged nothing until the go-ahead.
+
+RED and GREEN ran from the isolated copy `my-plugins/.task7-iso`, staged to instance 5 / port 30500 after the controller's go. That copy is `HEAD` (`c883584`) plus this round's `Frame.as`, `Frame_Test.as` and three `Reg` lines.
+
+RED: the new and extended tests, with `Frame.as` as committed in `c883584` plus compile-only stubs (`IdIndexOf`, `SceneCacheCount`).
+
+```text
+18094:[    ScriptEngine] [ TRAC] [01:49:07.301] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+18096:[   ScriptRuntime] [  LOG] [01:49:07.302] [tm-mcp-pack-3d]  SELFCHECK BEGIN: tm-mcp-pack-3d, 126 registered
+18218:[   ScriptRuntime] [ WARN] [01:49:09.566] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Classify_ProjectFailureIsNotDrawn: side, w = 0: expected behind, got offscreen
+18221:[   ScriptRuntime] [ WARN] [01:49:11.126] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Ghost_FullStoreCloseFades: Expected 512 ghost objects after the close, got 0
+18222:[   ScriptRuntime] [ WARN] [01:49:11.138] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Classify_MinRadiusBeforeSides: edge min radius: expected 4, got 0
+18223:[   ScriptRuntime] [ WARN] [01:49:11.149] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Cache_IdIndexStableAcrossBuilds: Expected an id index after the first build
+18224:[   ScriptRuntime] [  LOG] [01:49:11.149] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 122 passed, 4 failed
+```
+
+GREEN: two fresh reloads, each 126/126, with a live camera (`Camera::GetCurrent()`). There were no Draw3D warnings or errors after the second load. The staged DEV tree digest (sorted `sha256sum` listing excluding `bin/`, then SHA-256) is `b2904cbeb51d9861144d918da4b6ecf487c7e9535c6ba3cf58bc5bb7d9b07c3d`.
+
+```text
+18276:[    ScriptEngine] [ TRAC] [01:49:23.370] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+18406:[   ScriptRuntime] [  LOG] [01:49:27.378] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 126 passed, 0 failed
+18456:[    ScriptEngine] [ TRAC] [01:49:35.044] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+18586:[   ScriptRuntime] [  LOG] [01:49:39.071] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 126 passed, 0 failed
+```
+
+Staged DEV LSP summary (the isolated tree):
+
+```text
+0 errors/warnings (7 info hidden: 4 unused field, 2 unused enum value, 1 unused function — --show-info to list) in /home/xertrov/.local/share/tm2020-multibox/compatdata-5/pfx/drive_c/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d
+```
+
+Before committing, Task 8 landed `836ac92` on top of `c883584`; it touched neither `Frame.as` nor `Frame_Test.as`. One more fresh reload of the combined tree (`836ac92` plus this round's three files) passed 133/133, with LSP 0 errors/warnings:
+
+```text
+18658:[    ScriptEngine] [ TRAC] [01:50:47.481] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+18795:[   ScriptRuntime] [  LOG] [01:50:51.485] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 133 passed, 0 failed
+```
+
+Files changed: `src/Frame.as`, `src/Frame_Test.as`, and `src/TestKit.as` (3 `Reg` lines).

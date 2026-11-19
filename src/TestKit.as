@@ -145,6 +145,9 @@ namespace Tests {
         Reg("Classify_ProjectFailureIsNotDrawn", Classify_ProjectFailureIsNotDrawn);
         Reg("Retention_PathRecreateBounded", Retention_PathRecreateBounded);
         Reg("Ghosts_CappedByObjectBudget", Ghosts_CappedByObjectBudget);
+        Reg("Ghost_FullStoreCloseFades", Ghost_FullStoreCloseFades);
+        Reg("Classify_MinRadiusBeforeSides", Classify_MinRadiusBeforeSides);
+        Reg("Cache_IdIndexStableAcrossBuilds", Cache_IdIndexStableAcrossBuilds);
         Reg("Wrap_Boundaries", Wrap_Boundaries);
         Reg("PinnedCorner_FixedByPoint", PinnedCorner_FixedByPoint);
         Reg("Auto_TriesNEFirst", Auto_TriesNEFirst);

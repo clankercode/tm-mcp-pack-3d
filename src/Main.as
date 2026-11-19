@@ -18,5 +18,11 @@ void Update(float dt) {
     Draw3D::g_store.Tick(Time::Now, Draw3D::MsToSec(dt));
 }
 
+void Render() {
+    if (Draw3D::RenderMode() == "vector") Draw3D::RenderVector(Draw3D::g_snap);
+    Draw3D::RenderCallouts(Draw3D::g_snap);
+    @Draw3D::g_lastDrawnSnap = Draw3D::g_snap;
+}
+
 void OnDisabled() { /* No resources to release yet. */ }
 void OnDestroyed() { /* No resources to release yet. */ }

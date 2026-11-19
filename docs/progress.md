@@ -681,3 +681,33 @@ Staged DEV LSP summary (the isolated tree):
 ```
 
 Files changed: `src/Frame.as`, `src/Camera3D.as`, `src/Frame_Test.as`, `src/Camera3D_Test.as`, and `src/TestKit.as` (8 `Reg` lines).
+
+## 2026-11-20 — Task 8: NanoVG vector fallback and callouts
+
+- Baseline `openplanet-lsp check` (release and `-D DEV`): 0 errors/warnings. Live verification targets only lease `l5-1795070278`, instance 5 / port 30500 (`OPENPLANET_DIR=~/tm-instances/running/tm5-lease/openplanet TM_MCP_PORT=30500 bash tools/run-plugin-tests.sh`).
+- LSP/game gap: in the initial RED stub, LSP accepted `bool ClipSegmentCam(vec3 &inout a, vec3 &inout b, CamSnap@ c)`, but the game at 00:53:08 reported `Vector.as (3, 30)` and `(3, 45) : ERR : Only object types that support object handles can use &inout. Use &in or &out instead`. The live signature uses two `const vec3 &in` inputs and two `vec3 &out` outputs instead.
+- RED (`/tmp/draw3d-task8-red.log`): fresh `Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)` at 00:53:42.787, clean staged LSP, and at 00:53:45.049:
+
+  ```text
+  SELFCHECK FAIL: tm-mcp-pack-3d / Wrap_Boundaries: 33-character word: expected '12345678901234567890123456789012|X', got '12345678901234567890123456789012X'
+  SELFCHECK FAIL: tm-mcp-pack-3d / PinnedCorner_FixedByPoint: right edge is pinned: expected 720, got 250
+  SELFCHECK FAIL: tm-mcp-pack-3d / Auto_TriesNEFirst: NE nearest corner x: expected 550.912, got 500
+  SELFCHECK FAIL: tm-mcp-pack-3d / DisplayTable: onscreen/hide/auto: expected shown, got hiddenAnchor
+  SELFCHECK FAIL: tm-mcp-pack-3d / SegmentCrossingNear_Clipped: crossing segment must survive
+  SELFCHECK FAIL: tm-mcp-pack-3d / PolygonBehind_Empty: polygon entirely behind the camera must be empty
+  SELFCHECK FAIL: tm-mcp-pack-3d / SphereCenterBehind_Culled: sphere whose centre is behind the near plane must not draw
+  SELFCHECK SUITE: tm-mcp-pack-3d, 115 passed, 7 failed
+  ```
+
+- LSP/game gaps after RED: `Vector.as (223, 38) : ERR : Can't find unambiguous implicit conversion to make both expressions have the same type`; `Vector.as (228, 35) : ERR : Can't implicitly convert from 'vec4' to 'vec3&'.` Box direction transforms now explicitly multiply a `vec4` with w = 0 and take its xyz. An initial GREEN run also logged `Callouts.as (90, 35) : WARN : Float value truncated in implicit conversion to integer` for the fade clamp. Float bounds fixed it.
+- The controller confirmed that the actual snapshot stores sRGB; NanoVG uses that directly. Only the native packet producer linearizes. `Frame.as` and `Camera3D.as` are unchanged by Task 8.
+- GREEN (`/tmp/draw3d-task8-green-{1,2}.log`): two fresh closure-aware reloads with no loaded dependents. To avoid concurrent edits, the source was an isolated copy of `c883584` plus only Task 8's changes. Build verified exact staged source and manifest. Staged digest: `99e03b267fe8578ed5ea989d4d37589bb070960b2b51179ac25e215d421eeac8`. Source release check and both staged DEV `openplanet-lsp check` runs reported 0 errors/warnings; the game reported no compile diagnostics in the final runs. The eight extra passing tests since RED are from Task 7's first review round.
+
+  ```text
+  01:48:05.113  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+  01:48:08.385  SELFCHECK SUITE: tm-mcp-pack-3d, 130 passed, 0 failed
+  01:48:19.371  Loaded plugin 'tm-mcp-pack-3d' (version 0.1.0)
+  01:48:22.834  SELFCHECK SUITE: tm-mcp-pack-3d, 130 passed, 0 failed
+  ```
+
+- Visual smoke: `/tmp/draw3d-task8.png`, 1920×1080 window capture (`wid=190840835`, `pid=3734302`, file time `2026-11-20 01:44:41 +1100`). Blank daytime stadium editor, game `2026-02-02_17_51`, Openplanet `1.29.14`, vector mode, seven-object `task8-smoke` scene revision 1. Camera position `(768,161.073,398.448)`, direction `(0,-0.382683,0.92388)`, FOV 60°, viewport `(0,0,1920,1080)`; internal render scale not recorded. Staged smoke digest: `f587ce87af5b6075c06b0b9554280991d64c05a827c5be1b48a7d9e94c8206c5` (includes the temporary DEV fixture, removed before the final reruns). The image shows a translucent cyan box, a shaded green sphere, a magenta ring and outlined tube, an amber path with dark chevrons and an arrowhead, a readable two-line pinned label with an outlined leader to the sphere, and a right-edge chip with the arrow pointing off-screen. The state transition timing, CPU budget and native/vector parity were not measured by this still capture. Returned to Menu and verified it with `GetMode`; no game was stopped or restarted.

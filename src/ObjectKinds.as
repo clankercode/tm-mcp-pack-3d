@@ -363,7 +363,7 @@ namespace Draw3D {
                     v.Fail("bad_value", tp, "Callout text must be 1–" + kMaxCalloutTextBytes + " bytes; got " + bytes + ".",
                         "Shorten the text.");
                 } else {
-                    o.lines = WrapText(o.text, CalloutWrapWidthPx(o.sizePx), o.sizePx);
+                    o.lines = WrapText(o.text);
                     if (o.lines.Length > kMaxCalloutLines)
                         v.Fail("bad_value", tp, "The text wraps to " + o.lines.Length + " lines; the limit is " + kMaxCalloutLines + ".",
                             "Lines wrap at 32 characters. Shorten the text or use fewer line breaks.");

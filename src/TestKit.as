@@ -145,6 +145,13 @@ namespace Tests {
         Reg("Classify_ProjectFailureIsNotDrawn", Classify_ProjectFailureIsNotDrawn);
         Reg("Retention_PathRecreateBounded", Retention_PathRecreateBounded);
         Reg("Ghosts_CappedByObjectBudget", Ghosts_CappedByObjectBudget);
+        Reg("Wrap_Boundaries", Wrap_Boundaries);
+        Reg("PinnedCorner_FixedByPoint", PinnedCorner_FixedByPoint);
+        Reg("Auto_TriesNEFirst", Auto_TriesNEFirst);
+        Reg("DisplayTable", DisplayTable);
+        Reg("SegmentCrossingNear_Clipped", SegmentCrossingNear_Clipped);
+        Reg("PolygonBehind_Empty", PolygonBehind_Empty);
+        Reg("SphereCenterBehind_Culled", SphereCenterBehind_Culled);
     }
 
     Json::Value@ RunAll() {

@@ -1,12 +1,5 @@
 namespace Draw3D {
-    // Each character is measured as 0.55 × sizePx. The validator and the renderer share this approximation.
-    const float kWrapCharWidthEm = 0.55f;
     const uint kCalloutWrapChars = 32;
-
-    // Callout labels wrap at 32 characters, whatever their size (spec 05 § Callout display).
-    float CalloutWrapWidthPx(float sizePx) {
-        return float(kCalloutWrapChars) * kWrapCharWidthEm * sizePx;
-    }
 
     // Splits a UTF-8 string into code points, keeping each one's bytes together.
     array<string> WrapCodePoints(const string &in s) {
@@ -29,11 +22,24 @@ namespace Draw3D {
         return r;
     }
 
-    // Greedy wrap: breaks at spaces, honours "\n", and hard-breaks words longer than a line.
+    array<string> WrapText(const string &in text) {
+        return WrapTextAt(text, kCalloutWrapChars);
+    }
+
+    // Preserve the variable-width helper for existing consumers; callouts use the exact limit above.
+    float CalloutWrapWidthPx(float sizePx) {
+        return float(kCalloutWrapChars) * 0.55f * sizePx;
+    }
+
     array<string> WrapText(const string &in text, float maxWidthPx, float sizePx) {
-        float charPx = kWrapCharWidthEm * sizePx;
+        float charPx = 0.55f * sizePx;
         uint maxChars = 1;
         if (charPx > 0 && maxWidthPx >= charPx) maxChars = uint(Math::Floor(maxWidthPx / charPx + 1e-4f));
+        return WrapTextAt(text, maxChars);
+    }
+
+    // Greedy wrap: breaks at spaces, honours "\n", and hard-breaks words longer than a line.
+    array<string> WrapTextAt(const string &in text, uint maxChars) {
 
         array<string> lines;
         auto paragraphs = text.Split("\n");

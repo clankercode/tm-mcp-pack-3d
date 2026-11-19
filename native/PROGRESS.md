@@ -231,3 +231,173 @@ msvcrt.dll
 - Validation is per field and per range; it does not check geometry limits (300 K solid, 200 K translucent, 64 K stroke segments). Spec 04 § Limits puts those on the producer; the decoder enforces only the 8 MiB limit.
 - The flag, cap and dash-kind bits that the spec doesn't define are treated as reserved and must be zero. The `layer` byte and colour bytes are not range-checked, because every value is valid.
 - No AngelScript changed, so the openplanet-lsp check did not apply.
+
+## 2026-11-19 — Task 12: pipelines, pass and composite
+
+`D3_DrawNow` now runs the real pass (spec 02 § Pass order):
+- device-loss check first;
+- the one-shot claim;
+- the backbuffer and its RTV, held only inside the call;
+- full state save, overlay resize, then solid → opaque stroke cores → their chevrons → translucent ranges → halos, translucent cores and chevrons;
+- resolve, then the composite, then restore.
+
+Verified artifact: `dist/draw3d_0100_17237627.dll`.
+
+New files:
+- `src/pipelines.{h,cpp}`, `src/pass.{h,cpp}`, `src/test_seams.h`;
+- `shaders/{common,solid,translucent,stroke,composite}.hlsl`, embedded at build time by `tools/embed-shaders.cmake` and compiled through the dynamically loaded `d3dcompiler_47`/`_43`;
+- `test/render/{render_harness.{h,cpp},rt_draw,rt_frame,rt_state,rt_dll}.cpp`;
+- the `native-render` recipe, which `native-all` now includes (root justfile too).
+
+`bind.cpp` keeps creating the overlay at `D3_Bind`; that code moved into `create_overlay` so the pass can recreate it on resize. `packet.cpp`/`packet.h` are unchanged.
+
+Decisions the spec leaves open:
+- **Lazy pipelines.** Shaders, states and dynamic buffers are created at the first non-empty draw of a binding, not in `D3_Bind`. They are released with the binding (detach, rebind, device loss). The counting fake device used by lifecheck therefore still sees only bind-time calls. A creation failure returns `D3_ERR_RESOURCE` with the step in LastError, the binding is kept, and creation is retried at the next draw.
+- **Winding and light.**
+  - The front face is the one whose numeric `(b−a)×(c−a)` points outward. The pass picks `FrontCounterClockwise` from the sign of the camera's 3×3 (clip x, flipped y, w), so the rule holds for either camera handedness.
+  - The light is `normalize(−right + up − forward)` from the inverse of that 3×3, so it comes from the camera's upper left.
+  - A zero solid normal means unlit.
+  - Task 11a's tessellator must use the same winding and light, so it is a contract to confirm there.
+- **Strokes.**
+  - One instance per `StrokeSeg`; `SV_VertexID` expands it to 102 vertices: the body quad, a start disc (round join or cap) and an end cap.
+  - The segment is clipped at `w = near` before the divide; a cut end gets no cap.
+  - An arrow is base `3×w`, height `2.6×w`, with the core ending at its base. A dot has diameter `2×w`.
+  - Dashes are computed in the pixel shader from interpolated `s` and the dash style's on/off/phase. The style is a `Buffer<uint4>` SRV, and dash kind 1 (chevron) never discards.
+- **Stencil sequence.**
+  - `ref` advances at `newLayer`, at the first segment of each stroke step, between a core and its overlay chevrons, and for each singleCoverage range.
+  - It clears the stencil and restarts at 1 when it would pass 255.
+- **Composite.**
+  - Encoding follows the spec 02 table per backbuffer format. Any other format composites nothing, returns `D3_OK` and sets LastError `bad_format:<fmt>`.
+  - Status reads that reason. D3Stats has no reason field and the layout is unchanged, so `backbufferFormat` reports the format.
+- **State restore.** The copied full saver brackets the pass. `pass.cpp` adds a save of output-merger UAVs and predication, which binding a render target can disturb and the saver does not cover. The pass also binds a null GS/HS/DS.
+- **D3Stats.**
+  - Counters: `drawOpportunities`, `framesDrawn` (the composite ran), `missedOpportunities` (no pending packet), `resizes`, `deviceLost`.
+  - Targets: `msaa`, `overlayW`/`overlayH`, `backbufferFormat`.
+  - `cpuUsLast` is measured. `gpuMsLast` stays 0, since there are no timestamp queries in v1.
+
+### RED — against the Task 10 stub
+
+The render host was built with a temporary `DRAW3D_RED_STUB` define. It made `D3_DrawNow` return the Task 10 stub's `D3_ERR_STATE` "not implemented in this build" after the device-loss check, and was removed after this run. The command, from `native/`:
+
+```sh
+bash tools/wine-test.sh build/draw3d_render.exe dist/current.dll 'build\render-out'
+```
+
+```text
+bound: overlay 128x128 msaa 4
+solid_box_readback FAIL
+translucent_premul_over FAIL
+stencil_no_double_alpha_at_joint FAIL
+chevron_visible_over_opaque_core FAIL
+nearer_solid_hides_chevron FAIL
+caps_and_dashes FAIL
+composite_each_format FAIL
+one_shot_claim FAIL
+resize_recreates_overlay FAIL
+msaa_fallback_1x FAIL
+unknown_format_skips FAIL
+warm_pass_does_not_allocate FAIL
+state_restore_sentinels FAIL
+dll_draws_into_swapchain_buffer FAIL
+FAILED: 384 checks, 244 failed
+FAIL solid_box_readback line 20: submit 0 draw 3 (not implemented in this build)
+FAIL solid_box_readback line 37: unlit solid, encoded for UNORM: (40,40).R = 64, expected 229 +- 1
+FAIL one_shot_claim line 31: first draw covers the box: 0 px
+```
+
+The first RED attempt crashed the host when a test read an un-read-back target. Reads now return 0 out of range, and the host sets `SEM_NOGPFAULTERRORBOX`, so a crash ends the run instead of waiting out Wine's timeout.
+
+### GREEN — `just native-all`
+
+Command from the worktree root: `just native-all` (exit 0), artifact `draw3d_0100_17237627.dll`.
+
+| Suite or gate | Result |
+| --- | --- |
+| Structural unit | `PASSED: 35 checks, 0 failed` |
+| Packet validation and pending slot (golden SKIP, unchanged) | `PASSED: 1007 checks, 0 failed` |
+| Fake-device lifecheck | `PASSED: 193 checks, 0 failed` |
+| Real D3D11/WARP bind and detach | `PASSED: 16 checks, 0 failed`; `Device refcount before bind=3 after detach=3` |
+| Loadcheck | `PASSED: 35 checks, 0 failed` |
+| **Render (new, 14 scenarios)** | **`PASSED: 409 checks, 0 failed`** |
+| **Windows host check total** | **1695 checks, 0 failed** |
+| PE export oracle and import allowlist | `Export oracle: 11 names match` |
+| Forced no-swapchain regression | expected exit 77, PASS |
+| Forbidden CRT API-set import regression | PASS |
+
+Changes to the lifecheck:
+- `stale_token_args` asserted the Task 10 stub text. It now asserts the real contract: a `DrawNow` with nothing pending returns `D3_OK`, counts one missed opportunity, and never calls `GetBuffer`.
+- It gains 2 checks, for 193 in all.
+
+Render scenarios. The host links the image sources with `DRAW3D_TEST_SEAMS` and binds a real WARP device and a hidden swapchain under the isolated Wine. Each scenario draws into an offscreen "backbuffer" through the test-only `test_draw_to`, then reads pixels back through a staging texture. Only interior pixels are checked, within ±1 LSB, or ±2–3 fp16 steps where two blends stack.
+
+| Scenario | Checks |
+| --- | --- |
+| `solid_box_readback` | An unlit solid box gives exactly `sRGBEncode(linear)` codes in R8G8B8A8_UNORM, and the outside is unchanged. Backbuffer alpha keeps its 0.4 clear. A lit cube's front face equals `0.55 + 0.45·n·l`, and its back faces are culled. |
+| `translucent_premul_over` | Premultiplied ONE/INV_SRC_ALPHA gives the expected values for back only, front only and front over back. Over a grey B8G8R8A8 backbuffer, the result is `a·enc(P/a) + (1−a)·bg`. A nearer solid hides a translucent fill. |
+| `stencil_no_double_alpha_at_joint` | A two-segment translucent path has the same alpha at the joint and in its round join as along each segment. A halo layer and a core layer do composite over each other. A singleCoverage range draws once where a plain range draws twice. |
+| `chevron_visible_over_opaque_core` | A chevron mark at exactly the core's depth is visible (LESS_EQUAL), both opaque and translucent. |
+| `nearer_solid_hides_chevron` | A nearer solid hides the opaque and translucent chevron marks, while the mark outside the solid stays visible. |
+| `caps_and_dashes` | The arrow tip lands on the path end, wider than the core. A dot cap has diameter 2×w. Dash on/off follows `s`. A segment through the camera is clipped at the near plane, with no pixel mirrored to the other half of the screen. |
+| `composite_each_format` | R8G8B8A8, B8G8R8A8 and R10G10B10A2 UNORM, R8G8B8A8 and B8G8R8A8 UNORM_SRGB, and R16G16B16A16_FLOAT each match the composite table within 1 LSB at alpha 1. At alpha 0 all four channels are unchanged, and backbuffer alpha is never written. |
+| `one_shot_claim` | A second DrawNow without a submit draws nothing; the counters show +2 opportunities, +1 drawn, +1 missed. Only the newer of two submits is drawn, and a newer empty packet supersedes geometry. |
+| `resize_recreates_overlay` | A 200×150 backbuffer recreates the overlay inside DrawNow (`resizes` +1) and draws beyond the old 128×128. The same size again does not recreate, and returning to 128 recreates once. |
+| `msaa_fallback_1x` | MSAA 1 binds a 1× overlay and composites without a resolve, with hard edges. At 4×, a slanted edge shows resolved partial coverage. |
+| `unknown_format_skips` | R16G16B16A16_UNORM returns `D3_OK` with LastError `bad_format:11`, draws nothing, is not counted as drawn, and leaves the binding usable. |
+| `warm_pass_does_not_allocate` | 64 steady frames after warm-up: no target recreation, 64 frames drawn, and `cpuUsLast` measured. The pass code itself allocates nothing: buffers grow geometrically, and every upload is one `WRITE_DISCARD` map. The process heap moved 35,496,437 → 35,521,477 bytes over those frames; that growth is attributed to Wine/WARP internals and recorded only as a coarse number. |
+| `state_restore_sentinels` (G2) | See below. |
+| `dll_draws_into_swapchain_buffer` | The shipped DLL, with no seams, binds the same device. `D3_DrawNow` composites into the swapchain's real buffer 0, and the backbuffer's reference count is equal before and after the call. A second DrawNow is a miss, and detach releases the device. |
+
+G2 sentinel check:
+- Distinct sentinels are bound in every slot:
+  - IA: layout, LINESTRIP_ADJ, vertex buffers in slots 0, 1 and 5 with strides and offsets, a 32-bit index buffer at offset 4.
+  - Shaders: VS, PS, GS, CS. The GS is a real stream-output geometry shader built from VS bytecode.
+  - Per stage: constant buffers, SRVs and samplers in VS/PS/GS/HS/DS/CS, including an SRV aliasing the backbuffer in PS slot 5 and CS slot 3.
+  - Output: a stream-out target; three viewports and two scissor rects; a wireframe/cull-front/biased rasterizer; a blend state with factor and sample mask 0x0f0f0f0f; a NOT_EQUAL stencil state with ref 0x2a; three RTVs, a DSV and two OM UAVs; CS UAVs; and an occlusion predicate.
+- After each step, a snapshot of every slot of all six stages, IA, SO, RS, OM and predication is compared byte for byte (memcmp). The steps are:
+  1. a real pass that draws more than 4000 px;
+  2. forced shader-creation failure (`D3_ERR_RESOURCE`, "CreatePixelShader", nothing composited);
+  3. a too-small packet buffer at the translucent upload, after solid and stroke draws had already run;
+  4. a device-loss injection at the stroke upload (`D3_ERR_DEVICE_LOST`, image idle, `deviceLost` +1);
+  5. an empty packet;
+  6. 50 passes against sentinels bound once;
+  7. a pass over a `ClearState` context, where every slot stays null.
+- The forcing seams exist only under `DRAW3D_TEST_SEAMS`; `dist/current.dll` does not contain them.
+- **Gap:** Wine 10's HLSL compiler (vkd3d) rejects `gs_5_0`, `hs_5_0` and `ds_5_0` syntax (`Unknown modifier "TriangleStream"`, `"InputPatch"`, `"OutputPatch"`). The GS sentinel therefore comes from `CreateGeometryShaderWithStreamOutput`, but HS and DS are checked only as null-preserved. The reference suite has the same gap. A precompiled HS/DS blob, or a Windows run, would close it.
+
+Mutation check: each mutant was built into the render host and caught; the restored sources pass again with 409 checks.
+
+| Mutant | Caught by |
+| --- | --- |
+| no OM UAV / predication restore | `state_restore_sentinels` (5 failed) |
+| restore skipped on failure paths | `state_restore_sentinels` (3 failed) |
+| chevron overlay depth `LESS` instead of `LESS_EQUAL` | `chevron_visible_over_opaque_core` (6 failed) |
+| single-coverage stencil disabled | `stencil_no_double_alpha_at_joint` (1 failed) |
+| composite writes alpha (mask ALL) | `solid_box_readback`, `composite_each_format` (7 failed). This mutant first survived, because the backbuffers were cleared to alpha 1. The test now clears to 0.4. |
+| SDR composite skips the sRGB encode | `solid_box_readback`, `translucent_premul_over`, `composite_each_format` (38 failed) |
+
+### Imports and oracle
+
+```text
+x86_64-w64-mingw32-objdump -p native/dist/current.dll | grep "DLL Name"
+	DLL Name: KERNEL32.dll
+	DLL Name: msvcrt.dll
+Export oracle: 11 names match
+```
+
+There is still no static `d3dcompiler`, `d3d11` or `dxgi` import. Every D3D call is virtual, and the compiler is loaded at the first draw and freed right after pipeline creation.
+
+### Render-test images
+
+`just native-render` writes PNGs to `build/render-out` (the sandbox's writable tree) and copies them to `test/render/out/`, which is gitignored. FLOAT targets are sRGB-encoded for viewing.
+- `solid_box_readback.png`: the unlit red solid box (codes 229/96/56) composited into an R8G8B8A8_UNORM backbuffer cleared to 25% grey.
+- `translucent_premul_over.png`: a translucent blue quad behind a translucent red quad, blended over a 50% grey B8G8R8A8 backbuffer. The overlap shows front-over-back in encoded space.
+- `stencil_no_double_alpha_at_joint.png`: a 40%-alpha green L-shaped screen path, one layer, with a round join. The corner is the same green as both arms; there is no darker joint.
+- `chevron_visible_over_opaque_core.png`: a light-grey opaque core with a dark `>` chevron drawn on it at the same depth.
+- `msaa_fallback_1x.png`: a white box with a translucent blue band across its top, at 1× with hard edges.
+
+### Known gaps
+
+- HS/DS sentinels are null-only under Wine (see above).
+- `gpuMsLast` is 0: no timestamp queries.
+- The winding and light conventions above are this DLL's contract. The AS tessellator (Task 11a) must produce outward `(b−a)×(c−a)` winding and expect the light from the camera's upper left.
+- With no new AngelScript, the openplanet-lsp check did not apply.

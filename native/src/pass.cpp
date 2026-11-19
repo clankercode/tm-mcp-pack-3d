@@ -1,0 +1,478 @@
+#include "pass.h"
+#include "pipelines.h"
+#include "state_save.h"
+#include "test_seams.h"
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace draw3d {
+#ifdef DRAW3D_TEST_SEAMS
+TestSeams test_seams{};
+#endif
+namespace {
+template <typename T> void drop(T *&p) {
+    if (p) p->Release();
+    p = nullptr;
+}
+
+// Raw pointers in zero-initialised data: nothing runs at image load or unload.
+struct Overlay {
+    ID3D11Texture2D *colour, *depth, *resolved;
+    ID3D11RenderTargetView *rtv;
+    ID3D11DepthStencilView *dsv;
+    ID3D11ShaderResourceView *srv;  // what the composite samples: resolved (4×) or colour (1×)
+    uint32_t msaa, width, height;
+};
+struct Stream {
+    ID3D11Buffer *buffer;
+    ID3D11ShaderResourceView *srv;
+    uint32_t capacity;  // bytes
+};
+struct PassState {
+    Overlay overlay;
+    Pipelines pipes;
+    bool pipesReady;
+    Stream solid, translucent, strokes, dashes;
+};
+PassState s{};
+
+void release_overlay(Overlay &o) {
+    drop(o.srv), drop(o.resolved), drop(o.dsv), drop(o.rtv), drop(o.depth), drop(o.colour);
+    o.msaa = o.width = o.height = 0;
+}
+void release_stream(Stream &b) {
+    drop(b.srv), drop(b.buffer);
+    b.capacity = 0;
+}
+
+bool device_removed(HRESULT hr) {
+    return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_HUNG || hr == DXGI_ERROR_DEVICE_RESET ||
+           hr == DXGI_ERROR_DRIVER_INTERNAL_ERROR;
+}
+int32_t step_failure(const char *step, HRESULT hr) {
+    resource_failure(step, hr);
+    return device_removed(hr) ? D3_ERR_DEVICE_LOST : D3_ERR_RESOURCE;
+}
+
+// The composite's view of the overlay. 4× resolves into a 1× twin first.
+int32_t ensure_composite_source(ID3D11Device *device, Overlay &o) {
+    if (o.srv) return D3_OK;
+    ID3D11Resource *source = o.colour;
+    if (o.msaa > 1) {
+        D3D11_TEXTURE2D_DESC d{};
+        o.colour->GetDesc(&d);
+        d.SampleDesc = {1, 0};
+        d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        const HRESULT hr = device->CreateTexture2D(&d, nullptr, &o.resolved);
+        if (FAILED(hr) || !o.resolved) return step_failure("CreateTexture2D resolve", hr);
+        source = o.resolved;
+    }
+    const HRESULT hr = device->CreateShaderResourceView(source, nullptr, &o.srv);
+    return SUCCEEDED(hr) && o.srv ? D3_OK : step_failure("CreateShaderResourceView overlay", hr);
+}
+
+// Recreates the overlay when the backbuffer size changed; a failure keeps the
+// old targets and skips this frame.
+int32_t ensure_overlay(ID3D11Device *device, uint32_t width, uint32_t height, uint32_t requestedMsaa, D3Stats &stats) {
+    if (s.overlay.colour && s.overlay.width == width && s.overlay.height == height) return D3_OK;
+    OverlayTargets next;
+    const int32_t rc = create_overlay(device, width, height, requestedMsaa, next);
+    if (rc) return rc;
+    release_overlay(s.overlay);
+    s.overlay.colour = next.colour.take();
+    s.overlay.depth = next.depth.take();
+    s.overlay.rtv = next.rtv.take();
+    s.overlay.dsv = next.dsv.take();
+    s.overlay.msaa = next.msaa;
+    s.overlay.width = next.width;
+    s.overlay.height = next.height;
+    stats.msaa = next.msaa;
+    stats.overlayW = width;
+    stats.overlayH = height;
+    ++stats.resizes;
+    return D3_OK;
+}
+
+// Dynamic buffers grow geometrically and never shrink, so a warm pass
+// allocates nothing. Every upload is one WRITE_DISCARD map.
+int32_t upload(ID3D11Device *device, ID3D11DeviceContext *ctx, Stream &b, const void *data, uint32_t bytes,
+               UINT bind, bool view, uint32_t which, const char *name) {
+    if (!bytes) return D3_OK;
+    char step[64];
+    (void)which;
+#ifdef DRAW3D_TEST_SEAMS
+    if (test_seams.tooSmallBuffer == which) {
+        std::snprintf(step, sizeof(step), "%s buffer too small for %u bytes", name, bytes);
+        return fail(D3_ERR_RESOURCE, step);
+    }
+#endif
+    if (b.capacity < bytes) {
+        uint32_t capacity = b.capacity ? b.capacity : 64u * 1024u;
+        while (capacity < bytes) capacity *= 2;  // bytes <= 8 MiB, so this cannot wrap
+        release_stream(b);
+        D3D11_BUFFER_DESC d{};
+        d.ByteWidth = capacity;
+        d.Usage = D3D11_USAGE_DYNAMIC;
+        d.BindFlags = bind;
+        d.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        HRESULT hr = device->CreateBuffer(&d, nullptr, &b.buffer);
+        std::snprintf(step, sizeof(step), "CreateBuffer %s", name);
+        if (FAILED(hr) || !b.buffer) return step_failure(step, hr);
+        if (view) {
+            D3D11_SHADER_RESOURCE_VIEW_DESC v{};
+            v.Format = DXGI_FORMAT_R32G32B32A32_UINT;
+            v.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+            v.Buffer.NumElements = capacity / 16;
+            hr = device->CreateShaderResourceView(b.buffer, &v, &b.srv);
+            std::snprintf(step, sizeof(step), "CreateShaderResourceView %s", name);
+            if (FAILED(hr) || !b.srv) {
+                release_stream(b);
+                return step_failure(step, hr);
+            }
+        }
+        b.capacity = capacity;
+    }
+    D3D11_MAPPED_SUBRESOURCE map{};
+    HRESULT hr = ctx->Map(b.buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &map);
+#ifdef DRAW3D_TEST_SEAMS
+    if (SUCCEEDED(hr) && test_seams.loseDevice == which) {
+        ctx->Unmap(b.buffer, 0);
+        hr = DXGI_ERROR_DEVICE_REMOVED;
+    }
+#endif
+    std::snprintf(step, sizeof(step), "Map %s", name);
+    if (FAILED(hr) || !map.pData) return step_failure(step, FAILED(hr) ? hr : E_POINTER);
+    std::memcpy(map.pData, data, bytes);
+    ctx->Unmap(b.buffer, 0);
+    return D3_OK;
+}
+
+// The composite encoding per backbuffer format (spec 02 § Colour and the
+// composite): 1 encodes sRGB in the shader, 0 writes linear, -1 is unlisted.
+int composite_mode(DXGI_FORMAT f) {
+    switch (f) {
+    case DXGI_FORMAT_R8G8B8A8_UNORM: case DXGI_FORMAT_B8G8R8A8_UNORM: case DXGI_FORMAT_R10G10B10A2_UNORM:
+        return 1;
+    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: case DXGI_FORMAT_R16G16B16A16_FLOAT:
+        return 0;
+    default:
+        return -1;
+    }
+}
+
+float length3(const float *v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
+
+// The camera's frame from the wire matrix. A maps a world offset from the eye
+// to (clip x, clip y after the shader's flip, clip w); its inverse's rows are
+// the world directions of screen right, screen up and forward. The light comes
+// from the camera's upper left: toward-light = normalize(-right + up - forward).
+// det(A) > 0 means outward faces (numeric (b-a)×(c-a)) appear clockwise.
+void camera_frame(const float vp[16], float light[4], bool &frontCounterClockwise) {
+    const int cols[3] = {0, 1, 3};
+    float a[3][3];
+    for (int i = 0; i < 3; ++i)
+        for (int k = 0; k < 3; ++k) a[i][k] = vp[i * 4 + cols[k]] * (k == 1 ? -1.f : 1.f);
+    const float c00 = a[1][1] * a[2][2] - a[1][2] * a[2][1], c01 = a[1][2] * a[2][0] - a[1][0] * a[2][2],
+                c02 = a[1][0] * a[2][1] - a[1][1] * a[2][0];
+    const float det = a[0][0] * c00 + a[0][1] * c01 + a[0][2] * c02;
+    frontCounterClockwise = det < 0.f;
+    light[0] = 0.f, light[1] = 1.f, light[2] = 0.f, light[3] = 0.f;
+    if (!(std::fabs(det) > 1e-20f)) return;
+    // Rows of A^-1 = columns of the adjugate's transpose, divided by det.
+    float inv[3][3];
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) {
+            const int r1 = (c + 1) % 3, r2 = (c + 2) % 3, c1 = (r + 1) % 3, c2 = (r + 2) % 3;
+            inv[r][c] = (a[r1][c1] * a[r2][c2] - a[r1][c2] * a[r2][c1]) / det;
+        }
+    float l[3] = {0, 0, 0};
+    const float sign[3] = {-1.f, 1.f, -1.f};
+    for (int r = 0; r < 3; ++r) {
+        const float len = length3(inv[r]);
+        if (!(len > 0.f)) return;
+        for (int k = 0; k < 3; ++k) l[k] += sign[r] * inv[r][k] / len;
+    }
+    const float len = length3(l);
+    if (!(len > 0.f)) return;
+    for (int k = 0; k < 3; ++k) light[k] = l[k] / len;
+}
+
+// One 8-bit single-coverage sequence across the frame (spec 02 § Single coverage).
+struct StencilSequence {
+    ID3D11DeviceContext *ctx;
+    ID3D11DepthStencilView *dsv;
+    uint32_t ref;
+    uint32_t next() {
+        if (ref == 255) {
+            ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_STENCIL, 1.f, 0);
+            ref = 0;
+        }
+        return ++ref;
+    }
+};
+
+// Pass steps 2, 2b and 4 over the stroke stream, in packet order. A run is a
+// contiguous slice with one layer and one state; a new layer starts at
+// newLayer, at the step's first segment, and between a core and its chevrons.
+enum StrokeStep { kOpaqueCores, kOpaqueChevrons, kBlendedStrokes };
+void draw_strokes(ID3D11DeviceContext *ctx, const PendingFrame &f, StrokeStep step, StencilSequence &stencil) {
+    const Pipelines &p = s.pipes;
+    uint32_t start = 0, count = 0, ref = 0;
+    bool runOverlay = false, first = true;
+    auto flush = [&] {
+        if (!count) return;
+        ID3D11DepthStencilState *dss = step == kOpaqueCores ? p.core : runOverlay ? p.overlay : p.single;
+        ctx->OMSetDepthStencilState(dss, ref);
+        ctx->OMSetBlendState(step == kOpaqueCores ? p.opaque : p.premultiplied, nullptr, 0xffffffffu);
+        ctx->DrawInstanced(kStrokeVertices, count, 0, start);
+        count = 0;
+    };
+    for (uint32_t i = 0; i < f.header->strokeSegs; ++i) {
+        const uint8_t flags = f.strokes[i].flags;
+        const bool opaque = flags & D3_STROKE_OPAQUE, overlay = flags & D3_STROKE_OVERLAY;
+        const bool wanted = step == kOpaqueCores ? opaque && !overlay
+                          : step == kOpaqueChevrons ? opaque && overlay : !opaque;
+        if (!wanted) {
+            flush();
+            continue;
+        }
+        const bool advance = first || (flags & D3_STROKE_NEW_LAYER) || overlay != runOverlay;
+        if (advance || !count) flush();
+        if (advance) ref = stencil.next();
+        if (!count) start = i;
+        ++count;
+        runOverlay = overlay;
+        first = false;
+    }
+    flush();
+}
+
+// Steps 1-4, resolve and composite. Context state is saved by the caller.
+int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTargetView *backRtv, int mode,
+                   uint32_t width, uint32_t height) {
+    ID3D11Device *device = in.device;
+    ID3D11DeviceContext *ctx = in.ctx;
+    const D3PacketHeader &h = *f.header;
+    Pipelines &p = s.pipes;
+
+    FrameConstants frame{};
+    std::memcpy(frame.viewProj, h.viewProj, sizeof(frame.viewProj));
+    std::memcpy(frame.viewport, h.viewport, sizeof(frame.viewport));
+    frame.depthMap[0] = h.nearZ;
+    frame.depthMap[1] = h.farZ / (h.farZ - h.nearZ);
+    frame.depthMap[2] = h.pxScale;
+    bool ccw = false;
+    camera_frame(h.viewProj, frame.lightDir, ccw);
+    frame.params[0] = mode == 1 ? 1.f : 0.f;
+    D3D11_MAPPED_SUBRESOURCE map{};
+    HRESULT hr = ctx->Map(p.frame, 0, D3D11_MAP_WRITE_DISCARD, 0, &map);
+    if (FAILED(hr) || !map.pData) return step_failure("Map frame constants", FAILED(hr) ? hr : E_POINTER);
+    std::memcpy(map.pData, &frame, sizeof(frame));
+    ctx->Unmap(p.frame, 0);
+
+    // Our pipeline only: no GS/HS/DS, no class instances, one vertex stream.
+    ctx->GSSetShader(nullptr, nullptr, 0);
+    ctx->HSSetShader(nullptr, nullptr, 0);
+    ctx->DSSetShader(nullptr, nullptr, 0);
+    ctx->VSSetConstantBuffers(0, 1, &p.frame);
+    ctx->PSSetConstantBuffers(0, 1, &p.frame);
+    ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11ShaderResourceView *noViews[2] = {nullptr, nullptr};
+    ctx->PSSetShaderResources(0, 2, noViews);
+
+    Overlay &o = s.overlay;
+    ctx->OMSetRenderTargets(1, &o.rtv, o.dsv);
+    const float clear[4] = {0.f, 0.f, 0.f, 0.f};
+    ctx->ClearRenderTargetView(o.rtv, clear);
+    ctx->ClearDepthStencilView(o.dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.f, 0);
+    D3D11_VIEWPORT viewport{h.viewport[0], h.viewport[1], h.viewport[2], h.viewport[3], 0.f, 1.f};
+    ctx->RSSetViewports(1, &viewport);
+    StencilSequence stencil{ctx, o.dsv, 0};
+
+    // 1. Solid batch: LESS + write, opaque.
+    int32_t rc = upload(device, ctx, s.solid, f.solid, h.solidVerts * sizeof(D3SolidVertex), D3D11_BIND_VERTEX_BUFFER,
+                        false, kUploadSolid, "solid vertices");
+    if (rc) return rc;
+    if (h.solidVerts) {
+        const UINT stride = sizeof(D3SolidVertex), offset = 0;
+        ctx->IASetInputLayout(p.solidLayout);
+        ctx->IASetVertexBuffers(0, 1, &s.solid.buffer, &stride, &offset);
+        ctx->VSSetShader(p.solidVs, nullptr, 0);
+        ctx->PSSetShader(p.solidPs, nullptr, 0);
+        ctx->RSSetState(p.cullBack[ccw]);
+        ctx->OMSetBlendState(p.opaque, nullptr, 0xffffffffu);
+        ctx->OMSetDepthStencilState(p.solid, 0);
+        ctx->Draw(h.solidVerts, 0);
+    }
+
+    // 2 and 2b. Opaque stroke cores (LESS + write), then their chevrons (LESS_EQUAL).
+    rc = upload(device, ctx, s.strokes, f.strokes, h.strokeSegs * sizeof(D3StrokeSeg), D3D11_BIND_VERTEX_BUFFER, false,
+                kUploadStrokes, "stroke segments");
+    if (!rc)
+        rc = upload(device, ctx, s.dashes, f.dashes, h.dashStyles * sizeof(D3DashStyle), D3D11_BIND_SHADER_RESOURCE,
+                    true, kUploadDashes, "dash styles");
+    if (rc) return rc;
+    auto bind_strokes = [&] {
+        const UINT stride = sizeof(D3StrokeSeg), offset = 0;
+        ctx->IASetInputLayout(p.strokeLayout);
+        ctx->IASetVertexBuffers(0, 1, &s.strokes.buffer, &stride, &offset);
+        ctx->VSSetShader(p.strokeVs, nullptr, 0);
+        ctx->PSSetShader(p.strokePs, nullptr, 0);
+        ID3D11ShaderResourceView *dashes = h.dashStyles ? s.dashes.srv : nullptr;
+        ctx->PSSetShaderResources(1, 1, &dashes);
+        ctx->RSSetState(p.noCull);
+    };
+    if (h.strokeSegs) {
+        bind_strokes();
+        draw_strokes(ctx, f, kOpaqueCores, stencil);
+        draw_strokes(ctx, f, kOpaqueChevrons, stencil);
+    }
+
+    // 3. Translucent ranges, already sorted back to front.
+    rc = upload(device, ctx, s.translucent, f.translucent, h.translucentVerts * sizeof(D3TranslucentVertex),
+                D3D11_BIND_VERTEX_BUFFER, false, kUploadTranslucent, "translucent vertices");
+    if (rc) return rc;
+    if (h.translucentRanges) {
+        const UINT stride = sizeof(D3TranslucentVertex), offset = 0;
+        ctx->IASetInputLayout(p.translucentLayout);
+        ctx->IASetVertexBuffers(0, 1, &s.translucent.buffer, &stride, &offset);
+        ctx->VSSetShader(p.translucentVs, nullptr, 0);
+        ctx->PSSetShader(p.translucentPs, nullptr, 0);
+        ctx->OMSetBlendState(p.premultiplied, nullptr, 0xffffffffu);
+        for (uint32_t i = 0; i < h.translucentRanges; ++i) {
+            const D3TranslucentRange &r = f.ranges[i];
+            if (!r.vertexCount) continue;
+            ctx->RSSetState(r.flags & D3_RANGE_CULL_FRONT ? p.cullFront[ccw] : p.cullBack[ccw]);
+            if (r.flags & D3_RANGE_SINGLE_COVERAGE) ctx->OMSetDepthStencilState(p.single, stencil.next());
+            else ctx->OMSetDepthStencilState(p.blended, 0);
+            ctx->Draw(r.vertexCount, r.firstVertex);
+        }
+    }
+
+    // 4. Halos, translucent cores and their chevrons, in packet order.
+    if (h.strokeSegs) {
+        bind_strokes();
+        draw_strokes(ctx, f, kBlendedStrokes, stencil);
+    }
+
+    // Resolve, then composite onto the backbuffer with no depth-stencil view.
+    ID3D11RenderTargetView *none = nullptr;
+    ctx->OMSetRenderTargets(1, &none, nullptr);
+    if (o.msaa > 1) ctx->ResolveSubresource(o.resolved, 0, o.colour, 0, DXGI_FORMAT_R16G16B16A16_FLOAT);
+    ctx->OMSetRenderTargets(1, &backRtv, nullptr);
+    D3D11_VIEWPORT full{0.f, 0.f, float(width), float(height), 0.f, 1.f};
+    ctx->RSSetViewports(1, &full);
+    ctx->IASetInputLayout(nullptr);
+    ctx->VSSetShader(p.compositeVs, nullptr, 0);
+    ctx->PSSetShader(p.compositePs, nullptr, 0);
+    ctx->PSSetShaderResources(0, 1, &o.srv);
+    ctx->RSSetState(p.noCull);
+    ctx->OMSetBlendState(p.composite, nullptr, 0xffffffffu);
+    ctx->OMSetDepthStencilState(p.off, 0);
+    ctx->Draw(3, 0);
+    return D3_OK;
+}
+
+// Output-merger UAVs and predication: the copied saver does not cover them,
+// and binding render targets can unbind a pixel-shader UAV.
+struct ExtraState {
+    Com<ID3D11UnorderedAccessView> uav[D3D11_PS_CS_UAV_REGISTER_COUNT];
+    Com<ID3D11Predicate> predicate;
+    BOOL predicateValue = FALSE;
+    void capture(ID3D11DeviceContext *ctx) {
+        ID3D11UnorderedAccessView *views[D3D11_PS_CS_UAV_REGISTER_COUNT] = {};
+        ctx->OMGetRenderTargetsAndUnorderedAccessViews(0, nullptr, nullptr, 0, D3D11_PS_CS_UAV_REGISTER_COUNT, views);
+        for (UINT i = 0; i < D3D11_PS_CS_UAV_REGISTER_COUNT; ++i) uav[i].reset(views[i]);
+        ctx->GetPredication(predicate.put(), &predicateValue);
+        if (predicate) ctx->SetPredication(nullptr, FALSE);
+    }
+    // After the saver restored the eight render-target slots.
+    void restore(ID3D11DeviceContext *ctx, MeshSavedState &saved) {
+        if (predicate) ctx->SetPredication(predicate.get(), predicateValue);
+        UINT first = D3D11_PS_CS_UAV_REGISTER_COUNT;
+        for (UINT i = 0; i < D3D11_PS_CS_UAV_REGISTER_COUNT && first == D3D11_PS_CS_UAV_REGISTER_COUNT; ++i)
+            if (uav[i]) first = i;
+        if (first == D3D11_PS_CS_UAV_REGISTER_COUNT) return;
+        UINT rtvs = 0;
+        for (UINT i = 0; i < saved.rtv.capacity(); ++i)
+            if (saved.rtv[i]) rtvs = i + 1;
+        if (rtvs > first) rtvs = first;
+        ID3D11UnorderedAccessView *views[D3D11_PS_CS_UAV_REGISTER_COUNT] = {};
+        UINT keep[D3D11_PS_CS_UAV_REGISTER_COUNT];
+        for (UINT i = 0; i < D3D11_PS_CS_UAV_REGISTER_COUNT; ++i) views[i] = uav[i].get(), keep[i] = ~0u;
+        ctx->OMSetRenderTargetsAndUnorderedAccessViews(rtvs, saved.rtv.items, saved.dsv.get(), first,
+                                                       D3D11_PS_CS_UAV_REGISTER_COUNT - first, views + first, keep);
+    }
+};
+}  // namespace
+
+void pass_adopt(OverlayTargets &overlay) {
+    pass_release();
+    s.overlay.colour = overlay.colour.take();
+    s.overlay.depth = overlay.depth.take();
+    s.overlay.rtv = overlay.rtv.take();
+    s.overlay.dsv = overlay.dsv.take();
+    s.overlay.msaa = overlay.msaa;
+    s.overlay.width = overlay.width;
+    s.overlay.height = overlay.height;
+}
+
+void pass_release() {
+    release_overlay(s.overlay);
+    pipelines_release(s.pipes);
+    s.pipesReady = false;
+    release_stream(s.solid), release_stream(s.translucent), release_stream(s.strokes), release_stream(s.dashes);
+}
+
+int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bool &composited) {
+    composited = false;
+    const D3PacketHeader &h = *f.header;
+    if (!h.solidVerts && !h.translucentVerts && !h.strokeSegs) return D3_OK;  // nothing to draw
+    if (!(h.viewport[2] >= 1.f) || !(h.viewport[3] >= 1.f)) return D3_OK;
+
+    // The backbuffer and its view are held only inside this call.
+    Com<ID3D11Texture2D> back;
+    if (in.target) {
+        in.target->AddRef();
+        back.reset(in.target);
+    } else {
+        void *buffer = nullptr;
+        const HRESULT hr = in.swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), &buffer);
+        back.reset(static_cast<ID3D11Texture2D *>(buffer));
+        if (FAILED(hr) || !back) return step_failure("IDXGISwapChain::GetBuffer", FAILED(hr) ? hr : E_POINTER);
+    }
+    D3D11_TEXTURE2D_DESC desc{};
+    back->GetDesc(&desc);
+    stats.backbufferFormat = desc.Format;
+    const int mode = composite_mode(desc.Format);
+    if (mode < 0) {
+        char reason[32];
+        std::snprintf(reason, sizeof(reason), "bad_format:%u", unsigned(desc.Format));
+        fail(D3_OK, reason);
+        return D3_OK;
+    }
+    Com<ID3D11RenderTargetView> backRtv;
+    HRESULT hr = in.device->CreateRenderTargetView(back.get(), nullptr, backRtv.put());
+    if (FAILED(hr) || !backRtv) return step_failure("CreateRenderTargetView backbuffer", FAILED(hr) ? hr : E_POINTER);
+
+    MeshSavedState saved;
+    ExtraState extra;
+    mesh_capture_state(in.ctx, &saved);
+    extra.capture(in.ctx);
+    mesh_capture_output_aliases(in.ctx, &saved, backRtv.get(), nullptr);
+
+    int32_t rc = ensure_overlay(in.device, desc.Width, desc.Height, in.requestedMsaa, stats);
+    if (!rc && !s.pipesReady) {
+        rc = pipelines_create(in.device, s.pipes);
+        s.pipesReady = rc == D3_OK;
+    }
+    if (!rc) rc = ensure_composite_source(in.device, s.overlay);
+    if (!rc) rc = draw_frame(in, f, backRtv.get(), mode, desc.Width, desc.Height);
+    composited = rc == D3_OK;
+
+    mesh_restore_state(in.ctx, &saved);
+    extra.restore(in.ctx, saved);
+    return rc;
+}
+}  // namespace draw3d

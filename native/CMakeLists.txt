@@ -16,10 +16,20 @@ function(draw3d_target target)
                            -Wall -Wextra -Wformat=2 -Werror=format -Wno-cast-function-type)
 endfunction()
 
-add_library(draw3d SHARED src/core.cpp src/registry.cpp src/bind.cpp src/compiler.cpp src/state_save.cpp
-            src/packet.cpp)
+# Shaders are HLSL files embedded as strings and compiled at the first draw.
+set(DRAW3D_SHADERS shaders/common.hlsl shaders/solid.hlsl shaders/translucent.hlsl shaders/stroke.hlsl
+    shaders/composite.hlsl)
+set(DRAW3D_SHADERS_INC "${CMAKE_BINARY_DIR}/generated/shaders.inc")
+add_custom_command(OUTPUT "${DRAW3D_SHADERS_INC}"
+    COMMAND "${CMAKE_COMMAND}" -DSRC=${CMAKE_SOURCE_DIR}/shaders -DOUT=${DRAW3D_SHADERS_INC}
+            -P "${CMAKE_SOURCE_DIR}/tools/embed-shaders.cmake"
+    DEPENDS ${DRAW3D_SHADERS} tools/embed-shaders.cmake VERBATIM)
+set(DRAW3D_IMAGE_SOURCES src/core.cpp src/registry.cpp src/bind.cpp src/compiler.cpp src/state_save.cpp
+    src/packet.cpp src/pipelines.cpp src/pass.cpp "${DRAW3D_SHADERS_INC}")
+
+add_library(draw3d SHARED ${DRAW3D_IMAGE_SOURCES})
 draw3d_target(draw3d)
-target_include_directories(draw3d PRIVATE src)
+target_include_directories(draw3d PRIVATE src "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(draw3d PRIVATE DRAW3D_EXPORTS)
 # All D3D11 calls are virtual, and the shader compiler is loaded lazily.
 target_link_options(draw3d PRIVATE -nostdlib++ -static-libgcc -static-libstdc++ -s
@@ -53,3 +63,13 @@ draw3d_test(lifecheck test/lifecheck.cpp)
 draw3d_test(loadcheck test/loadcheck.cpp)
 draw3d_test(real_device test/real_device.cpp)
 target_link_libraries(draw3d_real_device PRIVATE d3d11 user32)
+
+# Render tests: the image sources compiled again with the test-only seams
+# (offscreen target, forced failures), linked into the host. The shipped DLL
+# is built without DRAW3D_TEST_SEAMS.
+draw3d_test(render test/render/render_harness.cpp test/render/rt_draw.cpp test/render/rt_frame.cpp
+            test/render/rt_state.cpp test/render/rt_dll.cpp ${DRAW3D_IMAGE_SOURCES})
+target_include_directories(draw3d_render PRIVATE src test/render "${CMAKE_BINARY_DIR}/generated")
+target_compile_definitions(draw3d_render PRIVATE DRAW3D_EXPORTS DRAW3D_TEST_SEAMS)
+target_link_libraries(draw3d_render PRIVATE d3d11 dxguid uuid user32)
+target_link_options(draw3d_render PRIVATE -Wl,--exclude-all-symbols)

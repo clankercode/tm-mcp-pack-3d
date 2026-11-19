@@ -99,39 +99,44 @@ int32_t create_targets(PreparedBinding &p, uint32_t requestedMsaa) {
     const HRESULT descResult = p.swapchain->GetDesc(&swapDesc);
     if (FAILED(descResult)) return resource_failure("IDXGISwapChain::GetDesc", descResult);
     const auto &backDesc = swapDesc.BufferDesc;
-    if (!backDesc.Width || !backDesc.Height) return fail(D3_ERR_RESOURCE, "empty backbuffer dimensions");
+    const int32_t rc = create_overlay(p.device.get(), backDesc.Width, backDesc.Height, requestedMsaa, p.overlay);
+    p.format = backDesc.Format;
+    return rc;
+}
+}  // namespace
 
+int32_t create_overlay(ID3D11Device *device, uint32_t width, uint32_t height, uint32_t requestedMsaa,
+                       OverlayTargets &p) {
+    if (!width || !height) return fail(D3_ERR_RESOURCE, "empty backbuffer dimensions");
     constexpr DXGI_FORMAT colourFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
     constexpr DXGI_FORMAT depthFormat = DXGI_FORMAT_D24_UNORM_S8_UINT;
     UINT colourLevels = 0, depthLevels = 0;
     p.msaa = requestedMsaa == 4 &&
-        SUCCEEDED(p.device->CheckMultisampleQualityLevels(colourFormat, 4, &colourLevels)) && colourLevels &&
-        SUCCEEDED(p.device->CheckMultisampleQualityLevels(depthFormat, 4, &depthLevels)) && depthLevels ? 4 : 1;
+        SUCCEEDED(device->CheckMultisampleQualityLevels(colourFormat, 4, &colourLevels)) && colourLevels &&
+        SUCCEEDED(device->CheckMultisampleQualityLevels(depthFormat, 4, &depthLevels)) && depthLevels ? 4 : 1;
 
     D3D11_TEXTURE2D_DESC d{};
-    d.Width = backDesc.Width;
-    d.Height = backDesc.Height;
+    d.Width = width;
+    d.Height = height;
     d.MipLevels = d.ArraySize = 1;
     d.SampleDesc.Count = p.msaa;
     d.Usage = D3D11_USAGE_DEFAULT;
     d.Format = colourFormat;
     d.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-    HRESULT hr = p.device->CreateTexture2D(&d, nullptr, p.colour.put());
+    HRESULT hr = device->CreateTexture2D(&d, nullptr, p.colour.put());
     if (FAILED(hr) || !p.colour) return resource_failure("CreateTexture2D colour", hr);
-    hr = p.device->CreateRenderTargetView(p.colour.get(), nullptr, p.rtv.put());
+    hr = device->CreateRenderTargetView(p.colour.get(), nullptr, p.rtv.put());
     if (FAILED(hr) || !p.rtv) return resource_failure("CreateRenderTargetView", hr);
     d.Format = depthFormat;
     d.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-    hr = p.device->CreateTexture2D(&d, nullptr, p.depth.put());
+    hr = device->CreateTexture2D(&d, nullptr, p.depth.put());
     if (FAILED(hr) || !p.depth) return resource_failure("CreateTexture2D depth", hr);
-    hr = p.device->CreateDepthStencilView(p.depth.get(), nullptr, p.dsv.put());
+    hr = device->CreateDepthStencilView(p.depth.get(), nullptr, p.dsv.put());
     if (FAILED(hr) || !p.dsv) return resource_failure("CreateDepthStencilView", hr);
-    p.width = backDesc.Width;
-    p.height = backDesc.Height;
-    p.format = backDesc.Format;
+    p.width = width;
+    p.height = height;
     return D3_OK;
 }
-}  // namespace
 
 bool writable(void *ptr, size_t bytes) { return checked_range(ptr, bytes, writable_protection); }
 bool readable(const void *ptr, size_t bytes) { return checked_range(ptr, bytes, readable_protection); }

@@ -8,19 +8,27 @@
 #include "packet.h"
 
 namespace draw3d {
+// The private overlay: MSAA colour and depth-stencil, sized to the backbuffer.
+struct OverlayTargets {
+    Com<ID3D11Texture2D> colour, depth;
+    Com<ID3D11RenderTargetView> rtv;
+    Com<ID3D11DepthStencilView> dsv;
+    uint32_t msaa{}, width{}, height{};
+};
 // Borrowed game pointers become COM-owned only in prepare_binding. All owners
 // are scoped until the final, infallible transfer into the image's binding.
 struct PreparedBinding {
     Com<ID3D11Device> device;
     Com<ID3D11DeviceContext> ctx;
     Com<IDXGISwapChain> swapchain;
-    Com<ID3D11Texture2D> colour, depth;
-    Com<ID3D11RenderTargetView> rtv;
-    Com<ID3D11DepthStencilView> dsv;
-    uint32_t msaa{}, width{}, height{}, format{};
+    OverlayTargets overlay;
+    uint32_t format{};
 };
 int32_t prepare_binding(void *device, void *ctx, void *swapchain, uint32_t requestedMsaa,
                         PreparedBinding &out);
+// 4× MSAA when the device supports both formats at 4×, otherwise 1×.
+int32_t create_overlay(ID3D11Device *device, uint32_t width, uint32_t height, uint32_t requestedMsaa,
+                       OverlayTargets &out);
 bool writable(void *ptr, size_t bytes);
 bool readable(const void *ptr, size_t bytes);
 int32_t fail(int32_t code, const char *detail);

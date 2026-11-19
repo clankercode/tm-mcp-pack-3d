@@ -37,4 +37,11 @@ native-oracle: native-build
     bash tools/check-pe.sh "{{dist}}/current.dll" exports.oracle
     bash test/check_pe_imports.sh
 
-native-all: native-build native-unit native-lifecheck native-loadcheck native-oracle
+# Offscreen render tests on a real D3D11 (WARP) device under the isolated Wine.
+# PNGs land in build/render-out (the sandbox's writable tree), then test/render/out.
+native-render: native-build
+    rm -rf build/render-out && mkdir -p build/render-out test/render/out
+    bash tools/wine-test.sh build/draw3d_render.exe dist/current.dll 'build\render-out'
+    cp build/render-out/*.png test/render/out/
+
+native-all: native-build native-unit native-lifecheck native-loadcheck native-oracle native-render

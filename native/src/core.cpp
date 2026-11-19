@@ -1,4 +1,6 @@
 #include "internal.h"
+#include "pass.h"
+#include "test_seams.h"
 #include <cstdio>
 #include <cstring>
 
@@ -14,9 +16,6 @@ struct ImageState {
     ID3D11Device *device{};
     ID3D11DeviceContext *ctx{};
     IDXGISwapChain *swapchain{};
-    ID3D11Texture2D *colour{}, *depth{};
-    ID3D11RenderTargetView *rtv{};
-    ID3D11DepthStencilView *dsv{};
     uint32_t requestedMsaa = 4;
     bool statsEnabled = true;
     D3Stats stats{};
@@ -56,10 +55,7 @@ void release_binding() {
     // Every unbind path (detach, rebind, device loss) clears the slot and seq.
     packet_reset();
     if (!g.device) return;
-    release(g.dsv);
-    release(g.rtv);
-    release(g.depth);
-    release(g.colour);
+    pass_release();
     release(g.swapchain);
     release(g.ctx);
     release(g.device);
@@ -151,14 +147,11 @@ int32_t __cdecl D3_Bind(void *device, void *ctx, void *swapchain, uint32_t flags
     g.device = binding.device.take();
     g.ctx = binding.ctx.take();
     g.swapchain = binding.swapchain.take();
-    g.colour = binding.colour.take();
-    g.depth = binding.depth.take();
-    g.rtv = binding.rtv.take();
-    g.dsv = binding.dsv.take();
-    g.stats.msaa = binding.msaa;
-    g.stats.overlayW = binding.width;
-    g.stats.overlayH = binding.height;
+    g.stats.msaa = binding.overlay.msaa;
+    g.stats.overlayW = binding.overlay.width;
+    g.stats.overlayH = binding.overlay.height;
     g.stats.backbufferFormat = binding.format;
+    pass_adopt(binding.overlay);
     ++g.stats.binds;
     std::memcpy(outToken, &g.lastToken, sizeof(g.lastToken));
     return D3_OK;
@@ -185,19 +178,46 @@ int32_t __cdecl D3_SubmitFrame(const void *packet, uint32_t bytes, uint64_t toke
     const int32_t rc = validate_bound(token);
     return rc != D3_OK ? rc : packet_submit(packet, bytes, readable, g.stats, g.error, sizeof(g.error));
 }
-int32_t __cdecl D3_DrawNow(uint64_t token) {
+namespace draw3d {
+namespace {
+int32_t device_lost() {
+    ++g.stats.deviceLost;
+    release_binding();
+    return fail(D3_ERR_DEVICE_LOST, "device_lost");
+}
+// One draw opportunity (spec 02 § Pass order, § Frame freshness). `target`
+// replaces the swapchain's buffer 0 only in the render test host.
+int32_t draw_now(uint64_t token, ID3D11Texture2D *target) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;
     const int32_t rc = validate_bound(token);
     if (rc != D3_OK) return rc;
-    // The pass is stubbed, but exercise the real device-loss transition now.
-    if (g.device->GetDeviceRemovedReason() != S_OK) {
-        ++g.stats.deviceLost;
-        release_binding();
-        return fail(D3_ERR_DEVICE_LOST, "device_lost");
+    if (g.device->GetDeviceRemovedReason() != S_OK) return device_lost();
+    ++g.stats.drawOpportunities;
+    const PendingFrame *frame = nullptr;
+    if (!packet_claim(&frame) || !frame) {
+        ++g.stats.missedOpportunities;
+        return D3_OK;
     }
-    return fail(D3_ERR_STATE, "not implemented in this build");
+    LARGE_INTEGER start{}, end{}, frequency{};
+    if (g.statsEnabled) QueryPerformanceCounter(&start);
+    const PassInput in{g.device, g.ctx, g.swapchain, target, g.requestedMsaa, g.statsEnabled};
+    bool composited = false;
+    const int32_t drawn = pass_draw(in, *frame, g.stats, composited);
+    if (drawn == D3_ERR_DEVICE_LOST || g.device->GetDeviceRemovedReason() != S_OK) return device_lost();
+    if (composited) ++g.stats.framesDrawn;
+    if (g.statsEnabled && QueryPerformanceCounter(&end) && QueryPerformanceFrequency(&frequency) &&
+        frequency.QuadPart)
+        g.stats.cpuUsLast = float(double(end.QuadPart - start.QuadPart) * 1e6 / double(frequency.QuadPart));
+    return drawn;
 }
+}  // namespace
+#ifdef DRAW3D_TEST_SEAMS
+int32_t test_draw_to(uint64_t token, ID3D11Texture2D *target) { return draw_now(token, target); }
+#endif
+}  // namespace draw3d
+
+int32_t __cdecl D3_DrawNow(uint64_t token) { return draw_now(token, nullptr); }
 int32_t __cdecl D3_SetOptions(uint32_t key, float value) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;

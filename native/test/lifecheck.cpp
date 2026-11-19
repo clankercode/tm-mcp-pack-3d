@@ -311,8 +311,11 @@ void stale_token_args() {
     CHECK(a.SubmitFrame(nullptr, 0, first) == D3_ERR_ARGS);
     CHECK(a.SubmitFrame(nullptr, 0, next) == D3_ERR_PACKET);
     CHECK(std::strstr(a.LastError(), "shorter than the 160-byte header") != nullptr);
-    CHECK(a.DrawNow(next) == D3_ERR_STATE);
-    CHECK(std::strcmp(a.LastError(), "not implemented in this build") == 0);
+    // Nothing pending: a missed opportunity, which draws nothing and touches
+    // no backbuffer (spec 02 § Frame freshness).
+    const auto missedBefore = a.stats().missedOpportunities;
+    CHECK(a.DrawNow(next) == D3_OK);
+    CHECK(a.stats().missedOpportunities == missedBefore + 1 && f.getBufferCalls == 0);
     CHECK(a.binding().token == next);
     CHECK(a.Detach(next) == D3_OK && f.balanced());
     CHECK(a.Detach(0) == D3_OK);

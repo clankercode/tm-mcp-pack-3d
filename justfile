@@ -13,5 +13,8 @@ native-loadcheck:
 native-oracle:
     @just --justfile native/justfile native-oracle
 
+native-render:
+    @just --justfile native/justfile native-render
+
 native-all:
     @just --justfile native/justfile native-all

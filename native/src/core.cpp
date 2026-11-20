@@ -199,7 +199,7 @@ int32_t draw_now(uint64_t token, ID3D11Texture2D *target) {
     if (g.diagPresent && !g.diagDone) {
         g.diagDone = true;
         g.stats.drawThreadId = GetCurrentThreadId();
-        g.stats.presentNested = present_nesting(g.swapchain);
+        g.stats.presentNested = present_nesting(g.swapchain, g.stats.drawThreadId);
     }
     ++g.stats.drawOpportunities;
     const PendingFrame *frame = nullptr;

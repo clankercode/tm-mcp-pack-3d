@@ -1,0 +1,10 @@
+{
+ "result": "PASS",
+ "renderer": {
+  "mode": "vector",
+  "reason": "disabled_by_setting"
+ },
+ "differingFraction": 0.0,
+ "row": "A8",
+ "at": "2026-11-20 17:07:47"
+}

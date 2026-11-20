@@ -1,0 +1,14 @@
+{
+ "result": "PARTIAL",
+ "testDrive": "PASS",
+ "soloPlay": "not tested: needs a validated, saved map played from the menu; the lease's editor maps have no start/finish",
+ "visible": [
+  "zone",
+  "route",
+  "ball",
+  "note"
+ ],
+ "capture": "docs/evidence/raw/A2/test-drive.png",
+ "row": "A2",
+ "at": "2026-11-20 16:53:06"
+}

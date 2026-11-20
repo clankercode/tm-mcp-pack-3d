@@ -140,7 +140,7 @@ int32_t create_overlay(ID3D11Device *device, uint32_t width, uint32_t height, ui
 
 bool writable(void *ptr, size_t bytes) { return checked_range(ptr, bytes, writable_protection); }
 
-uint32_t present_nesting(IDXGISwapChain *swapchain) {
+uint32_t present_nesting(IDXGISwapChain *swapchain, uint32_t drawThreadId) {
     constexpr unsigned kPresentSlot = 8;  // IUnknown (3) + IDXGIObject (4) + IDXGIDeviceSubObject (1)
     const void *vtable = nullptr;
     void *slots[kPresentSlot + 1];
@@ -157,11 +157,17 @@ uint32_t present_nesting(IDXGISwapChain *swapchain) {
     // scanned raw, from here to the thread's stack base: a slot counts when it lies within 4 KiB after the
     // routine's entry and the bytes before it are a call (e8 rel32, or ff /2 of 2, 3, 6 or 7 bytes). A larger
     // routine reads as NO; a stale slot in a live frame could read as YES (the Update() control on l5 had none).
+    // UNKNOWN, never NO, when the scan cannot run: off the draw thread, stack bounds that do not bracket this
+    // frame, or an unreadable range.
+    if (GetCurrentThreadId() != drawThreadId) return D3_NESTED_UNKNOWN;
     const auto *tib = reinterpret_cast<const NT_TIB *>(NtCurrentTeb());
-    const auto top = reinterpret_cast<uintptr_t>(tib->StackBase);
+    const auto top = tib ? reinterpret_cast<uintptr_t>(tib->StackBase) : 0;
+    const auto bottom = tib ? reinterpret_cast<uintptr_t>(tib->StackLimit) : 0;
     auto at = reinterpret_cast<uintptr_t>(__builtin_frame_address(0)) & ~uintptr_t(7);
+    if (!top || at < bottom || at >= top) return D3_NESTED_UNKNOWN;
     constexpr uintptr_t kScanBytes = 256 * 1024;
     const uintptr_t end = top - at > kScanBytes ? at + kScanBytes : top;
+    if (!checked_range(reinterpret_cast<const void *>(at), end - at, readable_protection)) return D3_NESTED_UNKNOWN;
     for (; at + sizeof(uintptr_t) <= end; at += sizeof(uintptr_t)) {
         uintptr_t pc;
         std::memcpy(&pc, reinterpret_cast<const void *>(at), sizeof(pc));

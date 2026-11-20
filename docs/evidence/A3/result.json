@@ -1,0 +1,107 @@
+{
+ "result": "PASS",
+ "rows": [
+  {
+   "x": -80,
+   "magentaPx": 1489,
+   "span": 242,
+   "route": "partial",
+   "callout": "shown"
+  },
+  {
+   "x": -60,
+   "magentaPx": 19,
+   "span": 7,
+   "route": "partial",
+   "callout": "shown"
+  },
+  {
+   "x": -40,
+   "magentaPx": 31,
+   "span": 7,
+   "route": "partial",
+   "callout": "shown"
+  },
+  {
+   "x": -20,
+   "magentaPx": 68,
+   "span": 241,
+   "route": "partial",
+   "callout": "shown"
+  },
+  {
+   "x": 0,
+   "magentaPx": 169,
+   "span": 15,
+   "route": "partial",
+   "callout": "shown"
+  },
+  {
+   "x": 20,
+   "magentaPx": 404,
+   "span": 23,
+   "route": "partial",
+   "callout": "hiddenBehind"
+  },
+  {
+   "x": 40,
+   "magentaPx": 1590,
+   "span": 45,
+   "route": "partial",
+   "callout": "hiddenBehind"
+  },
+  {
+   "x": 60,
+   "magentaPx": 0,
+   "span": 0,
+   "route": "partial",
+   "callout": "hiddenBehind"
+  },
+  {
+   "x": 80,
+   "magentaPx": 0,
+   "span": 0,
+   "route": "behind",
+   "callout": "hiddenBehind"
+  }
+ ],
+ "inside": [
+  {
+   "x": -40,
+   "magentaPx": 31,
+   "span": 7,
+   "route": "partial",
+   "callout": "shown"
+  },
+  {
+   "x": -20,
+   "magentaPx": 68,
+   "span": 241,
+   "route": "partial",
+   "callout": "shown"
+  },
+  {
+   "x": 0,
+   "magentaPx": 169,
+   "span": 15,
+   "route": "partial",
+   "callout": "shown"
+  },
+  {
+   "x": 20,
+   "magentaPx": 404,
+   "span": 23,
+   "route": "partial",
+   "callout": "hiddenBehind"
+  },
+  {
+   "x": 40,
+   "magentaPx": 1590,
+   "span": 45,
+   "route": "partial",
+   "callout": "hiddenBehind"
+  }
+ ],
+ "row": "A3",
+ "at": "2026-11-20 16:57:20"
+}

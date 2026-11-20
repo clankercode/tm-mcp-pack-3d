@@ -1,0 +1,8 @@
+{
+ "result": "PASS",
+ "runner": "tests/live/test_lifecycle.py",
+ "summary": "2 passed, 1 skipped in 13.54s",
+ "note": "callback-skipped unload row: not tested live (ControlPlugin has no kill path); covered by native lifecheck",
+ "row": "A10",
+ "at": "2026-11-20 17:09:25"
+}

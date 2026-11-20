@@ -818,3 +818,55 @@ Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGates
  }
 }
 ```
+
+## G0: PASS (Observed)
+
+*Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
+
+- box: projected corner bounds (np.float64(818.3), np.float64(375.1), np.float64(1101.7), np.float64(615.4)), magenta pixel bounds (np.int64(818), np.int64(375), np.int64(1102), np.int64(615)), worst edge error 0.4 px (budget 4 px), 49446 px
+- path: nearest green pixel to each projected vertex [0.2, 0.5, 0.6] px (budget 5 px)
+- 600-frame window: {'drawOpportunities': 1150, 'framesDrawn': 1150, 'missedOpportunities': 0, 'packetsAccepted': 1150, 'packetsRejected': 0}; box pixel counts across 8 grabs [49446, 49481, 49481, 49481, 49470, 49470, 49398, 49398] (spread 0.0017, budget 0.01)
+- wrongThreadCalls 0 (must be 0: every D3_* call on the one owner thread)
+- game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live empty-packet diff (G2); see G2
+- nested inside Present (DEV diagnostic, first D3_DrawNow of the binding, a return address inside the swapchain's Present-slot routine): yes; drawThreadId 1172; binds 1
+- Captures (raw, not committed): `docs/evidence/raw/gates/G0/static.png`
+- Previews: `docs/evidence/gates/G0/static.jpg`
+
+```json
+{
+ "window": {
+  "drawOpportunities": 1150,
+  "framesDrawn": 1150,
+  "missedOpportunities": 0,
+  "packetsAccepted": 1150,
+  "packetsRejected": 0
+ },
+ "final": {
+  "presentNested": 1,
+  "strokeSegs": 16,
+  "msaa": 4,
+  "overlayH": 1080,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 1648,
+  "binds": 1,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 2063,
+  "deviceLost": 0,
+  "cpuUsLast": 64.8,
+  "drawThreadId": 1172,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 100,
+  "missedOpportunities": 0,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 2063,
+  "packetsRejected": 0,
+  "solidVerts": 36,
+  "packetsAccepted": 2063,
+  "gpuMsLast": 0,
+  "resizes": 0
+ }
+}
+```

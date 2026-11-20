@@ -36,7 +36,7 @@ namespace Draw3D {
 
     // Gate results (spec 02 § Draw path, spec 08): the gates observed PASS on the owner's machine, compiled in as
     // data (evidence: docs/evidence/gates.md, Task 14, 2026-11-20, Openplanet 1.29.14; G0 with its nesting
-    // diagnostic on DLL draw3d_0100_9d15d387). G5 and G7 also passed but gate nothing here; G6 was not tested.
+    // diagnostic on DLL draw3d_0100_902d42f5). G5 and G7 also passed but gate nothing here; G6 was not tested.
     const array<string> kGatesPassed = {"G0", "G1", "G2", "G3", "G4"};
     const array<string> kNativeGates = {"G0", "G1", "G2", "G3"};
 

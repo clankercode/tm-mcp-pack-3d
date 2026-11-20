@@ -1,0 +1,122 @@
+{
+ "result": "PASS",
+ "inspect": {
+  "camera": {
+   "pos": [
+    731.258,
+    38,
+    731.258
+   ],
+   "available": true,
+   "dir": [
+    0.612372,
+    -0.5,
+    0.612372
+   ],
+   "fovDeg": 60
+  },
+  "scene": "t9-0dfb09-a1",
+  "objects": [
+   {
+    "id": "zone",
+    "pixelSize": 990.714,
+    "distanceM": 56.0447,
+    "kind": "box",
+    "screenBox": [
+     0.242002,
+     -0.0802861,
+     0.757998,
+     0.837041
+    ],
+    "state": "partial"
+   },
+   {
+    "id": "route",
+    "pixelSize": 1830.53,
+    "distanceM": 63.1637,
+    "kind": "path",
+    "screenBox": [
+     0.0508537,
+     -0.463731,
+     1.00426,
+     1.23121
+    ],
+    "state": "partial"
+   },
+   {
+    "id": "ball",
+    "pixelSize": 50.6044,
+    "distanceM": 59.2925,
+    "kind": "sphere",
+    "screenBox": [
+     0.670351,
+     0.442688,
+     0.696707,
+     0.489544
+    ],
+    "state": "onscreen"
+   },
+   {
+    "id": "note",
+    "callout": "shown",
+    "distanceM": 59.2925,
+    "screen": [
+     0.683529,
+     0.466116
+    ],
+    "kind": "callout",
+    "state": "onscreen"
+   }
+  ],
+  "revision": 2,
+  "occlusion": "unknown",
+  "warnings": [],
+  "source": "frame",
+  "suggestedView": {
+   "target": {
+    "z": 775,
+    "y": 14.0148,
+    "x": 770
+   },
+   "targetDistance": 140.679
+  },
+  "frame": 693,
+  "center": [
+   770,
+   14.0148,
+   775
+  ]
+ },
+ "native": {
+  "presentNested": 1,
+  "strokeSegs": 182,
+  "msaa": 4,
+  "overlayH": 1080,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 22928,
+  "binds": 2,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 5770,
+  "deviceLost": 0,
+  "cpuUsLast": 40.1,
+  "drawThreadId": 1172,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 100,
+  "missedOpportunities": 3346,
+  "translucentVerts": 36,
+  "overlayW": 1920,
+  "framesDrawn": 2423,
+  "packetsRejected": 0,
+  "solidVerts": 672,
+  "packetsAccepted": 2424,
+  "gpuMsLast": 0,
+  "resizes": 0
+ },
+ "moved": 0.25373648968615065,
+ "capture": "docs/evidence/raw/A1/canonical.png",
+ "imageMean": 111.18057934670782,
+ "row": "A1",
+ "at": "2026-11-20 16:52:41"
+}

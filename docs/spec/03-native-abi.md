@@ -225,7 +225,8 @@ stack base (at most 256 KiB). `RtlCaptureStackBackTrace` is not used: live, it s
 Openplanet's script-call stub, which has no unwind data. `presentNested` is 1 when a stack slot holds a return
 address (the bytes before it are a call) inside the routine that the swapchain's Present slot (vtable slot 8) points
 at, i.e. inside whatever Present hook runs Openplanet's frame and plugin `Render()` before the original Present;
-2 when none does; 0 when the slot cannot be read. Module identity alone is not used, because AngelScript calls
+2 when none does; 0 when the slot cannot be read, when the scan runs on any thread other than `drawThreadId`, or when
+the stack bounds cannot be read (0, never 2). Module identity alone is not used, because AngelScript calls
 from `Update()` also run on Openplanet.dll frames. The routine's body is taken to lie within 4 KiB of its entry
 (a larger body reads as 2); a stale return address left in a live frame could read as 1, which the `Update()`
 control in the T14 probe did not show.

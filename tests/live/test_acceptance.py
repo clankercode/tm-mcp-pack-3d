@@ -179,7 +179,9 @@ def test_a3_route_through_near_plane(editor, run_token):
             b.ok("SetEditorCamera", {"x": TX + x, "y": TY + 6, "z": TZ, "hAngle": 90, "vAngle": 0, "distance": 0.5})
             p = grab(b, "A3", f"fly-{i:02d}", preview=(i % 4 == 0))
             im = G.rgb(p)
-            m = G.magenta(im)
+            # Pure #FF00FF only: shading keeps green <= 4 on drawn tube pixels (p95), while dim purple scenery that
+            # the loose G.magenta test also catches sits at green 39-68 (l5, 2026-11-20).
+            m = G.magenta(im) & (im[..., 1] < 30)
             ys, xs = np.nonzero(m)
             o = objs_by_id(inspect(b, scene))
             # Stretched/mirrored geometry shows as magenta spanning (nearly) the whole frame width at a single row band,
@@ -213,7 +215,9 @@ def test_a4_camera_inside_translucent_box(editor, run_token):
         counts = []
         for i in range(6):
             p = grab(b, "A4", f"inside-{i}", preview=(i == 0))
-            im = G.rgb(p)
+            # The 3D view only (1920x1080): the editor's toolbars, palettes and tooltips change state on their own
+            # (a block palette popped up in one grab on l5, 2026-11-20), which is not flicker of the box.
+            im = G.rgb(p)[100:700, 300:1700]
             r, g, bl = im[..., 0], im[..., 1], im[..., 2]
             tint = (r - g > 25) & (bl - g > 25)  # translucent magenta over the scene
             counts.append(float(tint.mean()))

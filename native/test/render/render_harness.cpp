@@ -372,6 +372,7 @@ int main(int argc, char **argv) {
         if (SUCCEEDED(hr)) break;
     }
     REQUIRE(swap && dev && ctx);
+    run_fresh_image_tests();
     REQUIRE(rebind() == D3_OK);
     std::printf("bound: overlay %ux%u msaa %u\n", stats().overlayW, stats().overlayH, stats().msaa);
     run_draw_tests();

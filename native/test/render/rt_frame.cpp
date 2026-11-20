@@ -162,12 +162,17 @@ void bind_compiles_draw_never_does() {
     CHECKF(stats().framesDrawn >= 5, "frames drawn");
 }
 
-// Task 12 fix round 2: each of Bind's compile steps (4 programs × VS, PS)
-// failing in turn leaves the image idle with the device at its idle baseline.
-// The device creation steps are faulted one by one in lifecheck.
-void nth_compile_failure_holds_nothing() {
-    CHECKF(D3_Detach(token) == D3_OK && stats().state == D3_IDLE, "detach");
-    const ULONG base = device_refs();
+ULONG refs(IUnknown *o) {
+    o->AddRef();
+    return o->Release();
+}
+
+// Task 12 fix round 2 (+ T13 batch item 12): each of Bind's compile steps
+// (4 programs × VS, PS) failing in turn leaves the image in `state` with the
+// device, the immediate context and the swapchain at their baselines. The
+// device creation steps are faulted one by one in lifecheck.
+void compile_faults(uint32_t state, const char *what) {
+    const ULONG devBase = refs(dev), ctxBase = refs(ctx), swapBase = refs(swap);
     for (uint32_t n = 1; n <= 8; ++n) {
         const uint32_t start = draw3d::test_seams.compiles;
         draw3d::test_seams.failCompileAt = start + n;
@@ -175,11 +180,20 @@ void nth_compile_failure_holds_nothing() {
         const char *err = D3_LastError();
         const uint32_t made = draw3d::test_seams.compiles - start;
         CHECKF(rc == D3_ERR_RESOURCE && err && std::strstr(err, "compile draw3d_") && made == n,
-               "compile %u fails the bind after %u compiles: %d %s", n, made, rc, err ? err : "");
-        CHECKF(stats().state == D3_IDLE && device_refs() == base, "compile %u: holds nothing (refs %lu vs %lu)", n,
-               device_refs(), base);
+               "%s: compile %u fails the bind after %u compiles: %d %s", what, n, made, rc, err ? err : "");
+        const D3Stats s = stats();
+        CHECKF(s.state == state && s.pinned == (state != D3_FRESH ? 1u : 0u), "%s: compile %u leaves state %u pinned %u",
+               what, n, s.state, s.pinned);
+        CHECKF(refs(dev) == devBase && refs(ctx) == ctxBase && refs(swap) == swapBase,
+               "%s: compile %u holds nothing (device %lu/%lu, context %lu/%lu, swapchain %lu/%lu)", what, n,
+               refs(dev), devBase, refs(ctx), ctxBase, refs(swap), swapBase);
     }
     draw3d::test_seams.failCompileAt = 0;
+}
+
+void nth_compile_failure_holds_nothing() {
+    CHECKF(D3_Detach(token) == D3_OK && stats().state == D3_IDLE, "detach");
+    compile_faults(D3_IDLE, "idle image");
     CHECKF(rebind() == D3_OK, "rebind");
 }
 
@@ -288,6 +302,12 @@ void warm_pass_heap_bounded() {
     CHECKF(stats().cpuUsLast > 0.f, "cpuUsLast measured: %.1f us", double(stats().cpuUsLast));
 }
 }  // namespace
+
+// Before the host's first bind: the fresh image (never bound, unpinned).
+void run_fresh_image_tests() {
+    CHECKF(stats().state == D3_FRESH, "the image is fresh before the first bind: %u", stats().state);
+    rt::run("nth_compile_failure_fresh_image", [] { compile_faults(D3_FRESH, "fresh image"); });
+}
 
 void run_frame_tests() {
     rt::run("one_shot_claim", one_shot_claim);

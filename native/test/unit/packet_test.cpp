@@ -499,18 +499,134 @@ void bind_detach_and_device_loss_reset_sequence() {
     CHECK(bind(api, f, third) == D3_OK);
     ACCEPT(third, p100);
     f.removed = DXGI_ERROR_DEVICE_REMOVED;
-    CHECK(api.DrawNow(third) == D3_ERR_DEVICE_LOST);
+    CHECK(api.DrawNow(third) == D3_ERR_DEVICE_LOST);  // lost before the pending p100 was claimed
+    CHECK(api.stats().state == D3_IDLE);
     f.removed = S_OK;
     CHECK(bind(api, f, third) == D3_OK);
+    // T13 batch item 9: device loss reset the pending slot, so the rebound
+    // image has nothing to claim (the unclaimed p100 is gone, not drawn late).
+    const uint32_t missed = api.stats().missedOpportunities;
+    CHECK(api.DrawNow(third) == D3_OK && api.stats().missedOpportunities == missed + 1 && f.getBufferCalls == 0);
     ACCEPT(third, p1);
     CHECK(api.Detach(third) == D3_OK && f.balanced());
+}
+
+// T13 batch item 7 (R25): the bytes between a section's last record and the
+// next 16-byte boundary are reserved. Only SolidVertex (20 bytes) leaves
+// padding: 6 solid vertices end at 280, padded to 288.
+void section_padding_must_be_zero() {
+    Session s;
+    const Bytes p = PacketBuilder(1).build();
+    for (uint32_t at = kSolid + 6 * 20; at < kTranslucent; ++at) {
+        Bytes q = p;
+        q.data[at] = 0x01;
+        REJECT(s.token, q, "solidVerts: padding byte nonzero", at);
+    }
+    // 1 solid vertex short of a triangle is rejected earlier; 3 vertices end at
+    // 220 and pad to 224, with the next section at 224.
+    PacketBuilder b(1);
+    b.h.solidVerts = 3;
+    Bytes q = b.build();
+    CHECK(q.size == kDefaultBytes - 64);
+    q.data[160 + 60 + 3] = 0x80;
+    REJECT(s.token, q, "solidVerts: padding byte nonzero", 160 + 60 + 3);
+    ACCEPT(s.token, p);
+}
+
+// T13 batch item 9: every undefined bit is reserved, not just the lowest.
+void reserved_bits_each_rejected() {
+    Session s;
+    const Bytes p = PacketBuilder(1).build();
+    for (uint32_t bit = 4; bit < 16; ++bit) {  // capFlags bits 4-15 (4-7 in the low byte)
+        Bytes q = p;
+        const uint16_t caps = uint16_t(D3_CAP_DOT | (1u << bit));
+        std::memcpy(q.data + kStrokes + 48 + 44, &caps, sizeof(caps));
+        char rule[64];
+        std::snprintf(rule, sizeof(rule), "strokeSegs[1].capFlags: unknown bits 0x%x", 1u << bit);
+        REJECT(s.token, q, rule, kStrokes + 48 + 44);
+    }
+    for (uint32_t bit = 4; bit < 8; ++bit) {  // StrokeSeg.flags bits 4-7 (bits 0-3 are defined)
+        Bytes q = p;
+        q.data[kStrokes + 48 + 43] |= uint8_t(1u << bit);
+        char rule[64];
+        std::snprintf(rule, sizeof(rule), "strokeSegs[1].flags: unknown bits 0x%x", 1u << bit);
+        REJECT(s.token, q, rule, kStrokes + 48 + 43);
+    }
+    ACCEPT(s.token, p);
+}
+
+// T13 batch item 9: a zero-length translucent range is legal anywhere in the
+// tiling (it covers nothing) and the pass skips it.
+void zero_length_translucent_ranges() {
+    Session s;
+    PacketBuilder b(1);
+    b.h.translucentRanges = 4;
+    b.ranges[0] = {0, 0, D3_RANGE_SINGLE_COVERAGE, 0};
+    b.ranges[1] = {0, 3, 0, 0};
+    b.ranges[2] = {3, 0, D3_RANGE_CULL_FRONT, 0};
+    b.ranges[3] = {3, 3, 0, 0};
+    ACCEPT(s.token, b.build());
+    // ...but it still must start where the previous range ended.
+    PacketBuilder c(2);
+    c.h.translucentRanges = 3;
+    c.ranges[0] = {0, 3, 0, 0};
+    c.ranges[1] = {4, 0, 0, 0};
+    c.ranges[2] = {3, 3, 0, 0};
+    REJECT(s.token, c.build(), "translucentRanges[1].firstVertex: ranges leave a gap at 3, next is 4", kRanges + 16);
+    // Every range empty with no translucent vertices.
+    PacketBuilder e(3);
+    e.h.translucentVerts = 0;
+    e.h.translucentRanges = 2;
+    e.ranges[0] = {0, 0, 0, 0};
+    e.ranges[1] = {0, 0, 0, 0};
+    ACCEPT(s.token, e.build());
+}
+
+// T13 batch item 9: failing to grow the image's copy buffer is
+// D3_ERR_RESOURCE, counted as a rejection, and leaves the pending slot and
+// the sequence untouched (host copy of packet.cpp, DRAW3D_PACKET_SEAMS).
+void copy_growth_failure_is_resource() {
+    using namespace draw3d;
+    packet_reset();
+    D3Stats stats{};
+    char error[160] = "";
+    const Bytes first = PacketBuilder(1).build();
+    CHECK(packet_submit(first.data, first.size, always_readable, stats, error, sizeof(error)) == D3_OK);
+    // Above the 64 KiB granule the buffers already hold, so the copy must grow.
+    const uint32_t big = 0x20000;
+    auto *data = static_cast<unsigned char *>(VirtualAlloc(nullptr, big, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    CHECK(data);
+    if (!data) return;
+    PacketBuilder b(2);
+    b.h.solidVerts = b.h.translucentVerts = b.h.translucentRanges = b.h.strokeSegs = 0;
+    b.h.dashStyles = (big - 160) / 16;
+    std::memcpy(data, &b.h, sizeof(b.h));
+    packet_seams.failGrowth = true;
+    const int32_t rc = packet_submit(data, big, always_readable, stats, error, sizeof(error));
+    packet_seams.failGrowth = false;
+    CHECK(rc == D3_ERR_RESOURCE && std::strstr(error, "packet: copy: cannot allocate 131072 bytes"));
+    CHECK(stats.packetsAccepted == 1 && stats.packetsRejected == 1 && stats.lastPacketBytes == first.size);
+    // The pending packet is still the first one, and seq 2 was not consumed.
+    const PendingFrame *frame = nullptr;
+    CHECK(packet_claim(&frame) && frame && frame->header->seq == 1 && frame->bytes == first.size);
+    CHECK(packet_submit(data, big, always_readable, stats, error, sizeof(error)) == D3_OK);
+    CHECK(packet_claim(&frame) && frame && frame->header->seq == 2 && frame->bytes == big);
+    packet_reset();
+    VirtualFree(data, 0, MEM_RELEASE);
 }
 
 void decode_golden_if_present() {
     const HANDLE file = goldenPath ? CreateFileA(goldenPath, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                                  FILE_ATTRIBUTE_NORMAL, nullptr) : INVALID_HANDLE_VALUE;
     if (file == INVALID_HANDLE_VALUE) {
-        std::printf("decode_golden_if_present SKIP (%s not present)\n", goldenPath ? goldenPath : "no golden path");
+        // T13 batch item 8 (R26): a committed digest means the golden must exist.
+        char digest[MAX_PATH + 8] = "";
+        if (goldenPath) std::snprintf(digest, sizeof(digest), "%s.sha256", goldenPath);
+        const bool expected = goldenPath && GetFileAttributesA(digest) != INVALID_FILE_ATTRIBUTES;
+        if (expected) std::fprintf(stderr, "  %s exists but %s does not\n", digest, goldenPath);
+        CHECK(!expected);
+        if (!expected)
+            std::printf("decode_golden_if_present SKIP (%s not present)\n", goldenPath ? goldenPath : "no golden path");
         return;
     }
     LARGE_INTEGER size{};
@@ -567,6 +683,10 @@ int main(int argc, char **argv) {
     run("short_or_unreadable_rejected", short_or_unreadable_rejected);
     run("claim_is_one_shot", claim_is_one_shot);
     run("bind_detach_and_device_loss_reset_sequence", bind_detach_and_device_loss_reset_sequence);
+    run("section_padding_must_be_zero", section_padding_must_be_zero);
+    run("reserved_bits_each_rejected", reserved_bits_each_rejected);
+    run("zero_length_translucent_ranges", zero_length_translucent_ranges);
+    run("copy_growth_failure_is_resource", copy_growth_failure_is_resource);
     run("decode_golden_if_present", decode_golden_if_present);
     CHECK(api.ReleaseAll() == D3_OK);
     return report();

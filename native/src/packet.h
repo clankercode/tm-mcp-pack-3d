@@ -34,4 +34,12 @@ int32_t packet_submit(const void *packet, uint32_t bytes, Readable readable, D3S
 bool packet_claim(const PendingFrame **out);
 // Clears the slot, forgets the last accepted seq and frees the copy buffers.
 void packet_reset();
+#ifdef DRAW3D_PACKET_SEAMS
+// Test host only (the packet test links its own copy of packet.cpp); the DLL
+// is built without it.
+struct PacketSeams {
+    bool failGrowth;  // growing a copy buffer fails, as if VirtualAlloc had
+};
+extern PacketSeams packet_seams;
+#endif
 }  // namespace draw3d

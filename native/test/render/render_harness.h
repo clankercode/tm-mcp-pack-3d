@@ -122,6 +122,7 @@ D3Stats stats();
 bool write_png(const char *name, const Target &t);  // into outDir; UNORM codes or sRGB-encoded float
 
 void run_draw_tests();
+void run_fresh_image_tests();  // before the first bind
 void run_frame_tests();
 void run_state_tests();
 void run_dll_tests(const char *dllPath);

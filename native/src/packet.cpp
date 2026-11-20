@@ -23,9 +23,17 @@ struct Slot {
     uint64_t lastSeq;
 };
 Slot slot{};  // zero-initialised data: nothing runs at image load or unload
+}  // namespace
+#ifdef DRAW3D_PACKET_SEAMS
+PacketSeams packet_seams{};
+#endif
+namespace {
 
 bool reserve(Buffer &b, uint32_t bytes) {
     if (b.capacity >= bytes) return true;
+#ifdef DRAW3D_PACKET_SEAMS
+    if (packet_seams.failGrowth) return false;  // leaves the buffer as it was
+#endif
     if (b.data) VirtualFree(b.data, 0, MEM_RELEASE);
     b = {};
     // Grow in allocation-granularity steps; bytes <= 8 MiB, so this cannot wrap.
@@ -130,6 +138,19 @@ int32_t validate_header(const D3PacketHeader &h, uint32_t bytes, Report &r, uint
     return D3_OK;
 }
 
+// The bytes between the end of each section's records and the next 16-byte
+// boundary are reserved and must be zero (spec 03 § Frame packet).
+int32_t validate_padding(const unsigned char *base, const D3PacketHeader &h, const uint64_t (&at)[6], Report &r) {
+    static const char *const names[5] = {"solidVerts", "translucentVerts", "translucentRanges", "strokeSegs",
+                                         "dashStyles"};
+    const uint32_t counts[5] = {h.solidVerts, h.translucentVerts, h.translucentRanges, h.strokeSegs, h.dashStyles};
+    for (int s = 0; s < 5; ++s) {
+        for (uint64_t o = at[s] + uint64_t(counts[s]) * kRecord[s]; o < at[s + 1]; ++o)
+            if (base[o]) return reject(r, D3_ERR_PACKET, o, "%s: padding byte nonzero", names[s]);
+    }
+    return D3_OK;
+}
+
 int32_t validate_sections(const unsigned char *base, const D3PacketHeader &h, const uint64_t (&at)[6], Report &r) {
     for (uint32_t i = 0; i < h.solidVerts; ++i) {
         const uint64_t o = at[0] + uint64_t(i) * sizeof(D3SolidVertex);
@@ -230,6 +251,7 @@ int32_t packet_submit(const void *packet, uint32_t bytes, Readable readable, D3S
     uint64_t at[6];
     int32_t rc = validate_header(h, bytes, r, at);
     if (rc == D3_OK) rc = validate_sections(base, h, at, r);
+    if (rc == D3_OK) rc = validate_padding(base, h, at, r);
     if (rc != D3_OK) return rc;
 
     const Buffer previous = slot.pending;

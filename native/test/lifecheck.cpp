@@ -297,6 +297,54 @@ void releaseall_skips_stale_entry() {
     CHECK(std::strstr(b.LastError(), "skipped 1") != nullptr);
     r.count = count;
 }
+// T13 batch item 11: stale entries whose memory is actually gone. (1) An
+// executable page that was VirtualFree'd; (2) a DLL image that was unloaded,
+// keeping the entry's moduleBase and releaseFn from while it was mapped. Both
+// must be skipped without a call (calling either would fault the host).
+const char *unloadPath;
+void releaseall_skips_freed_regions() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    RegistryView registry;
+    if (!registry.table) { a.Detach(token); return; }
+    auto &r = *registry.table;
+    const auto count = r.count;
+    CHECK(count < 61);
+    if (count >= 61) { a.Detach(token); return; }
+
+    auto *page = static_cast<unsigned char *>(VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE,
+                                                           PAGE_EXECUTE_READWRITE));
+    CHECK(page);
+    if (page) {
+        page[0] = 0xC3;  // ret: harmless only while mapped
+        CHECK(VirtualFree(page, 0, MEM_RELEASE));
+        MEMORY_BASIC_INFORMATION info{};
+        CHECK(VirtualQuery(page, &info, sizeof(info)) && info.State == MEM_FREE);
+        r.entries[r.count++] = {reinterpret_cast<uint64_t>(page), D3_ABI_VERSION, D3_BOUND, 1, 0,
+                               reinterpret_cast<D3ReleaseFn>(page)};
+    }
+
+    HMODULE gone = unloadPath ? LoadLibraryA(unloadPath) : nullptr;
+    CHECK(gone && gone != a.module && gone != b.module);
+    if (gone) {
+        auto fn = reinterpret_cast<D3ReleaseFn>(GetProcAddress(gone, "D3_ReleaseAll"));
+        CHECK(fn);
+        CHECK(FreeLibrary(gone));
+        HMODULE still = nullptr;
+        CHECK(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                  reinterpret_cast<LPCWSTR>(fn), &still));
+        r.entries[r.count++] = {reinterpret_cast<uint64_t>(gone), D3_ABI_VERSION, D3_BOUND, 1, 0, fn};
+    }
+    const unsigned stale = (page ? 1u : 0u) + (gone ? 1u : 0u);
+    char want[48];
+    std::snprintf(want, sizeof(want), "skipped %u", stale);
+    CHECK(b.ReleaseAll() == D3_ERR_REGISTRY);
+    CHECK(std::strstr(b.LastError(), want) != nullptr);
+    CHECK(f.balanced());  // the live entry was still released
+    CHECK(a.binding().state == D3_IDLE);
+    r.count = count;
+}
 struct LockHolder {
     volatile LONG *word;
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -469,6 +517,13 @@ int main(int argc, char **argv) {
     run("wrong_thread_returns_state", wrong_thread_returns_state);
     run("unknown_registry_version_returns_registry", unknown_registry_version_returns_registry);
     run("stale_token_args", stale_token_args);
+    {
+        char third[MAX_PATH];
+        std::snprintf(third, sizeof(third), "build\\unloaded-%lu.dll", GetCurrentProcessId());
+        unloadPath = CopyFileA(argv[1], third, FALSE) ? third : nullptr;
+        run("releaseall_skips_freed_regions", releaseall_skips_freed_regions);
+        if (unloadPath) DeleteFileA(unloadPath);
+    }
     run("options_and_output_bounds", options_and_output_bounds);
     run("releaseall_skips_stale_entry", releaseall_skips_stale_entry);
     run("lock_timeout_does_not_block_teardown", lock_timeout_does_not_block_teardown);

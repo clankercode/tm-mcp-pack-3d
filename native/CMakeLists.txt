@@ -59,6 +59,7 @@ draw3d_test(unit test/unit/bind_checks.cpp)
 # observe the one-shot claim without a test-only DLL export.
 draw3d_test(packet test/unit/packet_test.cpp src/packet.cpp)
 target_include_directories(draw3d_packet PRIVATE src)
+target_compile_definitions(draw3d_packet PRIVATE DRAW3D_PACKET_SEAMS)
 draw3d_test(lifecheck test/lifecheck.cpp)
 draw3d_test(loadcheck test/loadcheck.cpp)
 draw3d_test(real_device test/real_device.cpp)

@@ -3,11 +3,12 @@
  "input": {
   "scene": "{scene}",
   "action": "seek",
-  "timeSec": 1.5
+  "t": 0.5
  },
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [
     {
      "id": "route",

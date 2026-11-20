@@ -7,8 +7,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PARITY = ROOT / "tests" / "parity"
-EXPORTS = {"Status", "CreateScene", "ApplyScene", "SetPlayback", "GetScene", "ListScenes", "CloseScene", "Inspect",
-           "SamplePath", "Project"}
+EXPORTS = {"Status", "CreateScene", "ApplyScene", "SetLayer", "SetPlayback", "GetScene", "ListScenes", "CloseScene",
+           "Inspect", "SamplePath", "Project"}
 
 
 def cases():

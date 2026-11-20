@@ -51,6 +51,7 @@ namespace Draw3D {
             if (tool == "Status") return StatusTool(input);
             if (tool == "CreateScene") return g_store.Create(owner, input);
             if (tool == "ApplyScene") return g_store.Apply(owner, input);
+            if (tool == "SetLayer") return g_store.SetLayer(owner, input);
             if (tool == "SetPlayback") return g_store.SetPlayback(owner, input);
             if (tool == "GetScene") return g_store.Get(owner, input);
             if (tool == "ListScenes") return g_store.List(owner, input);
@@ -136,9 +137,22 @@ namespace Draw3D {
         o["mapEpoch"] = int(g_epoch.epoch);
         o["scenes"] = g_store.Counts();
         o["expired"] = int(g_store.expired);
+        o["layers"] = LayersJson();
+        o["sceneLayers"] = SceneLayersJson(kMcpOwner);
         auto warnings = Json::Array();
         auto sceneWarnings = g_store.StatusWarnings();
         for (uint i = 0; i < sceneWarnings.Length; i++) warnings.Add(Json::Value(sceneWarnings[i]));
+        // While any world scene is skipped, warnings says so (spec 05 § Status).
+        uint skippedWorlds = 0;
+        string skipReason = "";
+        for (uint i = 0; i < g_store.scenes.Length; i++) {
+            if (!SceneSkipped(g_store.scenes[i])) continue;
+            skippedWorlds++;
+            if (skipReason.Length == 0) skipReason = WorldReasonText();
+        }
+        if (skippedWorlds > 0)
+            warnings.Add(Json::Value(skippedWorlds + " world scene" + (skippedWorlds == 1 ? "" : "s")
+                + " skipped: " + skipReason));
         for (uint i = 0; i < g_statusEpp.Length; i++)
             warnings.Add(Json::Value(g_statusEpp[i] + " is loaded; both draw onto the same frame and their draw order is not guaranteed."));
         if (g_pack.collision.Length > 0)
@@ -149,7 +163,7 @@ namespace Draw3D {
         auto capture = Json::Object();
         capture["nativeScreenshot"] = false;
         capture["recommended"] = "window grab";
-        capture["note"] = kFactCapture + " " + kFactXray;
+        capture["note"] = kFactCapture + " " + kFactLayer;
         o["capture"] = capture;
         o["pack"] = g_pack.StatusJson();
         return o;

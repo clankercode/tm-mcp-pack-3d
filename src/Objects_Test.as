@@ -165,7 +165,7 @@ namespace Tests {
     [Test]
     void Patch_BadToGood_ClearsDerivedDash(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", Jq("{'scene':'s','objects':[{'id':'p','kind':'path','color':'bad'," + kTwoPoints + "}]}")), "create");
+        OkOut(store.Create("mcp", Jq("{'scene':'s','layer':'overlay','objects':[{'id':'p','kind':'path','color':'bad'," + kTwoPoints + "}]}")), "create");
         auto before = SceneObject(store, "mcp", "s", "p");
         ExpectStaticDash(before["dash"], "dash before the patch");
         OkOut(store.Apply("mcp", Jq("{'scene':'s','ops':[{'op':'patch','id':'p','set':{'color':'good'}}]}")), "patch");
@@ -177,7 +177,7 @@ namespace Tests {
     [Test]
     void Put_CanonicalKeepsDash(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", Jq("{'scene':'s','objects':[{'id':'p','kind':'path','color':'bad'," + kTwoPoints + "}]}")), "create");
+        OkOut(store.Create("mcp", Jq("{'scene':'s','layer':'overlay','objects':[{'id':'p','kind':'path','color':'bad'," + kTwoPoints + "}]}")), "create");
         auto put = Jq("{'scene':'s','ops':[{'op':'put'}]}");
         put["ops"][0]["object"] = SceneObject(store, "mcp", "s", "p");
         OkOut(store.Apply("mcp", put), "put canonical");

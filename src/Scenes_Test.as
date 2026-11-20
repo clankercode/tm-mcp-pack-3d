@@ -15,9 +15,15 @@ namespace Tests {
         return Json::Parse(Json::Write(v));
     }
 
-    // The helper passes layer:"overlay" so the layer tests that matter write it explicitly.
     Json::Value@ SceneReq(const string &in name, const string &in rest = "") {
-        return Jq("{'scene':'" + name + "','layer':'overlay'" + (rest.Length > 0 ? "," + rest : "") + "}");
+        return Jq("{'scene':'" + name + "'" + (rest.Length > 0 ? "," + rest : "") + "}");
+    }
+
+    // Create requests carry the required layer (R77); an explicit 'layer' in rest wins.
+    Json::Value@ CreateReq(const string &in name, const string &in rest = "") {
+        string extra = rest;
+        if (!extra.Contains("'layer'")) extra = "'layer':'overlay'" + (extra.Length > 0 ? "," + extra : "");
+        return SceneReq(name, extra);
     }
 
     Json::Value@ OkOut(Json::Value@ r, const string &in what) {
@@ -78,31 +84,31 @@ namespace Tests {
     [Test]
     void Create_DuplicateName_SceneExists(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        auto res = OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kBall + "]")), "first create");
+        auto res = OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kBall + "]")), "first create");
         if (int(res["revision"]) != 1 || int(res["objectCount"]) != 1 || string(res["owner"]) != "mcp")
             throw("Unexpected create output " + Json::Write(res));
         if (!res.HasKey("render") || string(res["render"]["mode"]) != "vector" || !res.HasKey("motion"))
             throw("Expected render and motion in the write output: " + Json::Write(res));
-        ExpectErr(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + "]")), "scene_exists", "scene", "second create");
+        ExpectErr(store.Create("mcp", CreateReq("tour", "'objects':[" + kRoute + "]")), "scene_exists", "scene", "second create");
         if (Revision(store, "mcp", "tour") != 1 || Ids(store, "mcp", "tour") != "ball") throw("Expected the original scene to be untouched");
     }
 
     [Test]
     void Create_ReplaceTrue(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kBall + "]")), "first create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kBall + "]")), "first create");
         OkOut(store.Apply("mcp", SceneReq("tour", "'ops':[]")), "bump to revision 2");
-        auto res = OkOut(store.Create("mcp", SceneReq("tour", "'replace':true,'objects':[" + kRoute + "]")), "replace");
+        auto res = OkOut(store.Create("mcp", CreateReq("tour", "'replace':true,'objects':[" + kRoute + "]")), "replace");
         if (int(res["revision"]) != 3) throw("Expected a replace to continue the revision sequence, got " + Json::Write(res));
         if (Ids(store, "mcp", "tour") != "route") throw("Expected the replaced objects, got " + Ids(store, "mcp", "tour"));
-        res = OkOut(store.Create("mcp", SceneReq("other", "'replace':true")), "replace:true without an existing scene");
+        res = OkOut(store.Create("mcp", CreateReq("other", "'replace':true")), "replace:true without an existing scene");
         if (int(res["revision"]) != 1 || int(res["objectCount"]) != 0) throw("Expected a new empty scene at revision 1");
     }
 
     [Test]
     void Namespaces_AreIsolated(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kBall + "]")), "mcp create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kBall + "]")), "mcp create");
         ExpectNoScene(store, "plugin:a", "tour", "plugin GetScene");
         ExpectErr(store.Apply("plugin:a", SceneReq("tour", "'ops':[{'op':'remove','id':'ball'}]")), "no_such_scene", "scene", "plugin ApplyScene");
         ExpectErr(store.SetPlayback("plugin:a", SceneReq("tour", "'action':'pause'")), "no_such_scene", "scene", "plugin SetPlayback");
@@ -110,7 +116,7 @@ namespace Tests {
         if (closed["closed"].Length != 0 || !HasWarning(closed, "no_such_scene")) throw("Expected nothing closed: " + Json::Write(closed));
         auto listed = OkOut(store.List("plugin:a", Json::Object()), "plugin ListScenes");
         if (listed["scenes"].Length != 0) throw("Expected no plugin scenes");
-        OkOut(store.Create("plugin:a", SceneReq("tour", "'objects':[" + kRoute + "]")), "plugin create with the same name");
+        OkOut(store.Create("plugin:a", CreateReq("tour", "'objects':[" + kRoute + "]")), "plugin create with the same name");
         if (Ids(store, "mcp", "tour") != "ball" || Ids(store, "plugin:a", "tour") != "route") throw("Expected two separate scenes");
         OkOut(store.Close("plugin:a", Jq("{'all':true}")), "plugin closes all");
         if (Ids(store, "mcp", "tour") != "ball") throw("Expected the mcp scene to survive");
@@ -122,7 +128,7 @@ namespace Tests {
     void ApplyScene_IsAtomic(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
         store.Tick(1000, 0);
-        OkOut(store.Create("mcp", SceneReq("tour", "'ttlSec':60,'objects':[" + kBall + "]")), "create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'ttlSec':60,'objects':[" + kBall + "]")), "create");
         auto r = store.Apply("mcp", SceneReq("tour", "'ops':["
             "{'op':'put','object':{'id':'r1','kind':'ring','center':[0,0,0]}},"
             "{'op':'patch','id':'ball','set':{'color':'focus'}},"
@@ -140,7 +146,7 @@ namespace Tests {
     [Test]
     void ApplyScene_RemoveWithRetargetSucceeds(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + "," + kRoute2 + ","
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kRoute + "," + kRoute2 + ","
             "{'id':'ball','kind':'sphere','follow':{'path':'route'}},"
             "{'id':'note','kind':'callout','anchor':{'object':'ball'},'text':'Here'}]")), "create");
         auto res = OkOut(store.Apply("mcp", SceneReq("tour", "'expectRevision':1,'ops':["
@@ -163,7 +169,7 @@ namespace Tests {
     [Test]
     void ApplyScene_RemoveDependencyRejected(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + ","
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kRoute + ","
             "{'id':'ball','kind':'sphere','follow':{'path':'route'}},"
             "{'id':'note','kind':'callout','anchor':{'object':'ball'},'text':'Here'}]")), "create");
         ExpectErr(store.Apply("mcp", SceneReq("tour", "'ops':[{'op':'remove','id':'route'}]")), "bad_reference", "ops[0].id", "remove followed path");
@@ -177,31 +183,31 @@ namespace Tests {
     [Test]
     void References_CycleRejected(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        ExpectErr(store.Create("mcp", SceneReq("loop", "'objects':[{'id':'a','kind':'sphere','anchor':{'object':'b'}},"
+        ExpectErr(store.Create("mcp", CreateReq("loop", "'objects':[{'id':'a','kind':'sphere','anchor':{'object':'b'}},"
             "{'id':'b','kind':'ring','anchor':{'object':'a'}}]")), "bad_reference", "objects[0].anchor.object", "a to b to a");
         ExpectNoScene(store, "mcp", "loop", "a rejected create makes no scene");
-        ExpectErr(store.Create("mcp", SceneReq("self", "'objects':[{'id':'a','kind':'ring','anchor':{'object':'a'}}]")),
+        ExpectErr(store.Create("mcp", CreateReq("self", "'objects':[{'id':'a','kind':'ring','anchor':{'object':'a'}}]")),
             "bad_reference", "objects[0].anchor.object", "self anchor");
-        ExpectErr(store.Create("mcp", SceneReq("missing", "'objects':[{'id':'a','kind':'sphere','follow':{'path':'nope'}}]")),
+        ExpectErr(store.Create("mcp", CreateReq("missing", "'objects':[{'id':'a','kind':'sphere','follow':{'path':'nope'}}]")),
             "bad_reference", "objects[0].follow.path", "missing follow target");
-        ExpectErr(store.Create("mcp", SceneReq("kind", "'objects':[{'id':'r','kind':'ring','center':[0,0,0]},"
+        ExpectErr(store.Create("mcp", CreateReq("kind", "'objects':[{'id':'r','kind':'ring','center':[0,0,0]},"
             "{'id':'a','kind':'sphere','follow':{'path':'r'}}]")), "bad_reference", "objects[1].follow.path", "follow a ring");
-        ExpectErr(store.Create("mcp", SceneReq("at", "'objects':[" + kBall + ",{'id':'n','kind':'callout','anchor':{'object':'ball','at':'top'},'text':'x'}]")),
+        ExpectErr(store.Create("mcp", CreateReq("at", "'objects':[" + kBall + ",{'id':'n','kind':'callout','anchor':{'object':'ball','at':'top'},'text':'x'}]")),
             "bad_reference", "objects[1].anchor.at", "top of a sphere");
-        OkOut(store.Create("mcp", SceneReq("ok", "'objects':[" + kRoute + ",{'id':'n','kind':'callout','anchor':{'object':'route','at':{'t':0.5}},'text':'x'}]")),
+        OkOut(store.Create("mcp", CreateReq("ok", "'objects':[" + kRoute + ",{'id':'n','kind':'callout','anchor':{'object':'route','at':{'t':0.5}},'text':'x'}]")),
             "{t} on a path");
     }
 
     [Test]
     void References_ChainOver4Rejected(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("chain", "'objects':[{'id':'s0','kind':'sphere','center':[0,0,0]},"
+        OkOut(store.Create("mcp", CreateReq("chain", "'objects':[{'id':'s0','kind':'sphere','center':[0,0,0]},"
             "{'id':'r1','kind':'ring','anchor':{'object':'s0'}},{'id':'s2','kind':'sphere','anchor':{'object':'r1'}},"
             "{'id':'r3','kind':'ring','anchor':{'object':'s2'}},{'id':'s4','kind':'sphere','anchor':{'object':'r3'}}]")), "4 links");
         ExpectErr(store.Apply("mcp", SceneReq("chain", "'ops':[{'op':'put','object':{'id':'r5','kind':'ring','anchor':{'object':'s4'}}}]")),
             "bad_reference", "ops[0].object.anchor.object", "5 links");
         if (Revision(store, "mcp", "chain") != 1) throw("Expected the revision to stay at 1");
-        OkOut(store.Create("mcp", SceneReq("follow", "'objects':[" + kRoute + ",{'id':'s1','kind':'sphere','follow':{'path':'route'}},"
+        OkOut(store.Create("mcp", CreateReq("follow", "'objects':[" + kRoute + ",{'id':'s1','kind':'sphere','follow':{'path':'route'}},"
             "{'id':'r2','kind':'ring','anchor':{'object':'s1'}},{'id':'s3','kind':'sphere','anchor':{'object':'r2'}},"
             "{'id':'c4','kind':'callout','anchor':{'object':'s3'},'text':'x'}]")), "4 links including a follow");
         ExpectErr(store.Apply("mcp", SceneReq("follow", "'ops':[{'op':'put','object':{'id':'c5','kind':'callout','anchor':{'object':'c4'},'text':'x'}}]")),
@@ -211,7 +217,7 @@ namespace Tests {
     [Test]
     void ExpectRevision_Conflict(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kBall + "]")), "create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kBall + "]")), "create");
         OkOut(store.Apply("mcp", SceneReq("tour", "'expectRevision':1,'set':{'fade':0}")), "matching revision");
         auto r = store.Apply("mcp", SceneReq("tour", "'expectRevision':1,'ops':[{'op':'remove','id':'ball'}]"));
         ExpectErr(r, "revision_conflict", "expectRevision", "stale ApplyScene");
@@ -226,9 +232,9 @@ namespace Tests {
     [Test]
     void IntegerFields_RejectFractions(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kBall + "],'schema':2")), "schema 2");
-        ExpectErr(store.Create("mcp", SceneReq("frac", "'schema':1.5")), "bad_value", "schema", "fractional schema");
-        ExpectErr(store.Create("mcp", SceneReq("old", "'schema':1")), "bad_request", "schema", "schema 1");
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kBall + "],'schema':2")), "schema 2");
+        ExpectErr(store.Create("mcp", CreateReq("frac", "'schema':1.5")), "bad_value", "schema", "fractional schema");
+        ExpectErr(store.Create("mcp", CreateReq("old", "'schema':1")), "bad_request", "schema", "schema 1");
         ExpectErr(store.Apply("mcp", SceneReq("tour", "'expectRevision':1.5")), "bad_value", "expectRevision", "fractional revision");
         ExpectErr(Draw3D::SamplePathTool("mcp", Jq("{'points':[[0,0,0],[10,0,0]],'count':2.5}")), "bad_value", "count", "fractional count");
         if (Revision(store, "mcp", "tour") != 1) throw("Expected the scene unchanged at revision 1");
@@ -240,9 +246,9 @@ namespace Tests {
         auto res = OkOut(store.Close("mcp", SceneReq("nope")), "close missing");
         if (res["closed"].Length != 0 || res["warnings"].Length != 1 || string(res["warnings"][0]) != "no_such_scene")
             throw("Expected closed [] and warnings [no_such_scene], got " + Json::Write(res));
-        OkOut(store.Create("mcp", SceneReq("a")), "create a");
-        OkOut(store.Create("mcp", SceneReq("b")), "create b");
-        OkOut(store.Create("plugin:x", SceneReq("a")), "create plugin a");
+        OkOut(store.Create("mcp", CreateReq("a")), "create a");
+        OkOut(store.Create("mcp", CreateReq("b")), "create b");
+        OkOut(store.Create("plugin:x", CreateReq("a")), "create plugin a");
         @res = OkOut(store.Close("mcp", SceneReq("a")), "close a");
         if (res["closed"].Length != 1 || string(res["closed"][0]) != "a") throw("Expected closed [a]: " + Json::Write(res));
         ExpectNoScene(store, "mcp", "a", "closed scene");
@@ -257,8 +263,8 @@ namespace Tests {
     void Ttl_Expires(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
         store.Tick(1000, 0);
-        OkOut(store.Create("mcp", SceneReq("short", "'ttlSec':2")), "create");
-        OkOut(store.Create("mcp", SceneReq("paused", "'ttlSec':1,'startPaused':true")), "create paused");
+        OkOut(store.Create("mcp", CreateReq("short", "'ttlSec':2")), "create");
+        OkOut(store.Create("mcp", CreateReq("paused", "'ttlSec':1,'startPaused':true")), "create paused");
         auto g = GetQ(store, "mcp", "short");
         if (float(g["ttlRemainingSec"]) != 2) throw("Expected 2 s remaining, got " + Json::Write(g));
         store.Tick(1999, 0.999);
@@ -274,7 +280,7 @@ namespace Tests {
 
         // Before real time is known, a TTL starts at the first Tick rather than at time 0.
         auto fresh = Draw3D::SceneStore();
-        OkOut(fresh.Create("mcp", SceneReq("early", "'ttlSec':2")), "create before any Tick");
+        OkOut(fresh.Create("mcp", CreateReq("early", "'ttlSec':2")), "create before any Tick");
         fresh.Tick(5000000, 0);
         @g = GetQ(fresh, "mcp", "early");
         if (float(g["ttlRemainingSec"]) != 2) throw("Expected the TTL to start at the first Tick: " + Json::Write(g));
@@ -282,8 +288,8 @@ namespace Tests {
         GetQ(fresh, "mcp", "early");
         fresh.Tick(5002000, 0);
         ExpectNoScene(fresh, "mcp", "early", "expired 2 s after the first Tick");
-        ExpectErr(store.Create("mcp", SceneReq("bad", "'ttlSec':0.5")), "bad_value", "ttlSec", "TTL below 1 s");
-        ExpectErr(store.Create("mcp", SceneReq("bad", "'ttlSec':86401")), "bad_value", "ttlSec", "TTL above a day");
+        ExpectErr(store.Create("mcp", CreateReq("bad", "'ttlSec':0.5")), "bad_value", "ttlSec", "TTL below 1 s");
+        ExpectErr(store.Create("mcp", CreateReq("bad", "'ttlSec':86401")), "bad_value", "ttlSec", "TTL above a day");
     }
 
     // T13 batch items 2 and 3: SetNow alone ends an expired scene (no Tick, so no clock advance), and a
@@ -292,7 +298,7 @@ namespace Tests {
     void Ttl_SetNowExpires_CopyKeepsClock(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
         store.SetNow(1000);
-        OkOut(store.Create("mcp", SceneReq("short", "'ttlSec':1")), "create");
+        OkOut(store.Create("mcp", CreateReq("short", "'ttlSec':1")), "create");
         store.SetNow(1999);
         GetQ(store, "mcp", "short");
         store.SetNow(2000);
@@ -314,16 +320,16 @@ namespace Tests {
     void Ttl0_McpWarns(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
         store.Tick(1000, 0);
-        auto res = OkOut(store.Create("mcp", SceneReq("forever", "'ttlSec':0")), "mcp create");
+        auto res = OkOut(store.Create("mcp", CreateReq("forever", "'ttlSec':0")), "mcp create");
         if (!HasWarning(res, "TTL")) throw("Expected a TTL warning: " + Json::Write(res));
-        @res = OkOut(store.Create("plugin:a", SceneReq("forever", "'ttlSec':0")), "plugin create");
+        @res = OkOut(store.Create("plugin:a", CreateReq("forever", "'ttlSec':0")), "plugin create");
         if (res["warnings"].Length != 0) throw("Expected no warning for a plugin scene: " + Json::Write(res));
         auto warnings = store.StatusWarnings();
         if (warnings.Length != 1 || warnings[0] != "mcp scene 'forever' has no TTL") throw("Unexpected Status warnings: " + Text::Join(warnings, "; "));
         store.Tick(1e12, 0);
         auto g = GetQ(store, "mcp", "forever");
         if (g["ttlRemainingSec"].GetType() != Json::Type::Null) throw("Expected ttlRemainingSec null: " + Json::Write(g));
-        OkOut(store.Create("mcp", SceneReq("later")), "create with the default TTL");
+        OkOut(store.Create("mcp", CreateReq("later")), "create with the default TTL");
         @res = OkOut(store.Apply("mcp", SceneReq("later", "'set':{'ttlSec':0}")), "apply ttlSec 0");
         if (!HasWarning(res, "TTL")) throw("Expected a TTL warning from ApplyScene: " + Json::Write(res));
     }
@@ -331,14 +337,14 @@ namespace Tests {
     [Test]
     void Epoch_ClearsMapScope_KeepsSession(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("m")), "map scene");
-        OkOut(store.Create("mcp", SceneReq("s", "'scope':'session'")), "session scene");
+        OkOut(store.Create("mcp", CreateReq("m")), "map scene");
+        OkOut(store.Create("mcp", CreateReq("s", "'scope':'session'")), "session scene");
         store.OnEpoch(0);
         GetQ(store, "mcp", "m");
         store.OnEpoch(1);
         ExpectNoScene(store, "mcp", "m", "map scene after an epoch change");
         GetQ(store, "mcp", "s");
-        OkOut(store.Create("mcp", SceneReq("m2")), "map scene in epoch 1");
+        OkOut(store.Create("mcp", CreateReq("m2")), "map scene in epoch 1");
         store.OnEpoch(1);
         GetQ(store, "mcp", "m2");
         OkOut(store.Apply("mcp", SceneReq("s", "'set':{'scope':'map'}")), "session to map");
@@ -350,10 +356,10 @@ namespace Tests {
     [Test]
     void DropOwner_RemovesOnlyThatOwner(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour")), "mcp");
-        OkOut(store.Create("plugin:a", SceneReq("tour")), "plugin:a");
-        OkOut(store.Create("plugin:a", SceneReq("intro")), "plugin:a intro");
-        OkOut(store.Create("plugin:b", SceneReq("tour")), "plugin:b");
+        OkOut(store.Create("mcp", CreateReq("tour")), "mcp");
+        OkOut(store.Create("plugin:a", CreateReq("tour")), "plugin:a");
+        OkOut(store.Create("plugin:a", CreateReq("intro")), "plugin:a intro");
+        OkOut(store.Create("plugin:b", CreateReq("tour")), "plugin:b");
         store.DropOwner("plugin:a");
         ExpectNoScene(store, "plugin:a", "tour", "dropped owner");
         ExpectNoScene(store, "plugin:a", "intro", "dropped owner");
@@ -367,11 +373,11 @@ namespace Tests {
     [Test]
     void CreatedSeq_Monotonic(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("a")), "a");
-        OkOut(store.Create("plugin:x", SceneReq("b")), "b");
-        OkOut(store.Create("mcp", SceneReq("hidden", "'visible':false")), "hidden");
-        OkOut(store.Create("mcp", SceneReq("c")), "c");
-        OkOut(store.Create("mcp", SceneReq("a", "'replace':true")), "replace a");
+        OkOut(store.Create("mcp", CreateReq("a")), "a");
+        OkOut(store.Create("plugin:x", CreateReq("b")), "b");
+        OkOut(store.Create("mcp", CreateReq("hidden", "'visible':false")), "hidden");
+        OkOut(store.Create("mcp", CreateReq("c")), "c");
+        OkOut(store.Create("mcp", CreateReq("a", "'replace':true")), "replace a");
         auto visible = store.Visible();
         array<string> names;
         for (uint i = 0; i < visible.Length; i++) {
@@ -380,7 +386,7 @@ namespace Tests {
         }
         if (Text::Join(names, ",") != "b,c,a") throw("Expected draw order b,c,a, got " + Text::Join(names, ","));
         auto other = Draw3D::SceneStore();
-        OkOut(other.Create("mcp", SceneReq("d")), "d in another store");
+        OkOut(other.Create("mcp", CreateReq("d")), "d in another store");
         if (other.Visible()[0].createdSeq <= visible[2].createdSeq) throw("Expected a process-wide counter");
     }
 
@@ -396,7 +402,7 @@ namespace Tests {
         if (clock.timeSec != 0.5) throw("Expected a paused clock to hold");
 
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + ",{'id':'ball','kind':'sphere','follow':{'path':'route','delaySec':1}}]")), "create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kRoute + ",{'id':'ball','kind':'sphere','follow':{'path':'route','delaySec':1}}]")), "create");
         auto res = OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'rate','rate':2")), "rate");
         if (int(res["revision"]) != 2 || string(res["state"]) != "playing" || float(res["durationSec"]) != 5)
             throw("Unexpected rate output " + Json::Write(res));
@@ -418,7 +424,7 @@ namespace Tests {
         @res = OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'play'")), "play");
         if (string(res["state"]) != "playing" || int(res["revision"]) != 7) throw("Expected playing at revision 7: " + Json::Write(res));
 
-        OkOut(store.Create("mcp", SceneReq("still", "'startPaused':true")), "start paused");
+        OkOut(store.Create("mcp", CreateReq("still", "'startPaused':true")), "start paused");
         ExpectErr(store.SetPlayback("mcp", SceneReq("still", "'action':'seek','t':0.5")), "bad_value", "t", "t seek with horizon 0");
         @res = OkOut(store.SetPlayback("mcp", SceneReq("still", "'action':'seek','timeSec':3")), "timeSec seek with horizon 0");
         if (string(res["state"]) != "paused" || float(res["timeSec"]) != 3) throw("Expected a paused scene at 3 s");
@@ -427,10 +433,10 @@ namespace Tests {
     [Test]
     void Create_WarnsOnLikelyMistakes(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        auto res = OkOut(store.Create("mcp", SceneReq("ok", "'objects':[{'id':'b','kind':'box','min':[0,0,0],'max':[5000,1,1]},"
+        auto res = OkOut(store.Create("mcp", CreateReq("ok", "'objects':[{'id':'b','kind':'box','min':[0,0,0],'max':[5000,1,1]},"
             "{'id':'p','kind':'path','points':[[0,0,0],[5000,0,0]]}]")), "5 km is not a mistake");
         if (res["warnings"].Length != 0) throw("Expected no warnings: " + Json::Write(res));
-        @res = OkOut(store.Create("mcp", SceneReq("odd", "'objects':[{'id':'b','kind':'box','center':[0,0,0],'size':[1,6000,1]},"
+        @res = OkOut(store.Create("mcp", CreateReq("odd", "'objects':[{'id':'b','kind':'box','center':[0,0,0],'size':[1,6000,1]},"
             "{'id':'p','kind':'path','points':[[0,0,0],[1,0,0],[1,0,5001]]}]")), "likely mistakes");
         if (!HasWarning(res, "box 'b'") || !HasWarning(res, "path 'p'") || res["warnings"].Length != 2)
             throw("Expected a box and a path warning: " + Json::Write(res));
@@ -441,7 +447,7 @@ namespace Tests {
     [Test]
     void Patch_DottedPathsKindAndNull(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + ",{'id':'ball','kind':'sphere','follow':{'path':'route'}},"
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kRoute + ",{'id':'ball','kind':'sphere','follow':{'path':'route'}},"
             "{'id':'p','kind':'path','color':'bad','points':[[0,0,0],[1,0,0]],'dash':{'kind':'dash','speedMps':3}}]")), "create");
         OkOut(store.Apply("mcp", SceneReq("tour", "'ops':[{'op':'patch','id':'ball','set':{'follow.durationSec':6,'radiusM':1}}]")), "dotted patch");
         auto ball = SceneObject(store, "mcp", "tour", "ball");
@@ -494,7 +500,7 @@ namespace Tests {
     void SetLayer_BumpsRevision_KeepsClockAndObjects(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
         store.Tick(1000, 0);
-        OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world','ttlSec':60,'objects':[" + kRoute + ","
+        OkOut(store.Create("mcp", CreateReq("tour", "'layer':'world','ttlSec':60,'objects':[" + kRoute + ","
             "{'id':'ball','kind':'sphere','follow':{'path':'route'}}]")), "world scene");
         auto res = OkOut(store.SetLayer("mcp", Jq("{'scene':'tour','layer':'overlay'}")), "to overlay");
         if (int(res["revision"]) != 2 || string(res["layer"]) != "overlay")
@@ -517,7 +523,7 @@ namespace Tests {
     [Test]
     void SetLayer_ExpectRevision(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world'")), "create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'layer':'world'")), "create");
         OkOut(store.SetLayer("mcp", Jq("{'scene':'tour','layer':'overlay','expectRevision':1}")), "matching revision");
         auto r = store.SetLayer("mcp", Jq("{'scene':'tour','layer':'world','expectRevision':1}"));
         ExpectErr(r, "revision_conflict", "expectRevision", "stale SetLayer");
@@ -529,7 +535,7 @@ namespace Tests {
     [Test]
     void ApplySet_LayerRejected(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world'")), "create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'layer':'world'")), "create");
         auto r = store.Apply("mcp", SceneReq("tour", "'set':{'layer':'overlay'}"));
         ExpectErr(r, "bad_request", "set.layer", "set.layer rejected");
         if (!r.HasKey("hint") || !string(r["hint"]).Contains("Draw3D.SetLayer"))
@@ -550,8 +556,8 @@ namespace Tests {
     [Test]
     void GetScene_ListScenes_CarryLayer(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("w", "'layer':'world','objects':[" + kBall + "]")), "world");
-        OkOut(store.Create("mcp", SceneReq("o")), "overlay");
+        OkOut(store.Create("mcp", CreateReq("w", "'layer':'world','objects':[" + kBall + "]")), "world");
+        OkOut(store.Create("mcp", CreateReq("o")), "overlay");
         if (string(GetQ(store, "mcp", "w")["layer"]) != "world") throw("GetScene must carry the world layer");
         if (string(GetQ(store, "mcp", "o")["layer"]) != "overlay") throw("GetScene must carry the overlay layer");
         auto listed = OkOut(store.List("mcp", Json::Object()), "list");
@@ -566,10 +572,10 @@ namespace Tests {
         if (worlds != 1 || overlays != 1) throw("ListScenes entries must carry the layer");
         // A world scene that cannot draw now is accepted, with the skip warning on the write.
         auto fresh = Draw3D::SceneStore();
-        auto res = OkOut(fresh.Create("mcp", SceneReq("w2", "'layer':'world'")), "world create");
+        auto res = OkOut(fresh.Create("mcp", CreateReq("w2", "'layer':'world'")), "world create");
         if (!HasWarning(res, "world layer unavailable"))
             throw("Expected a world-unavailable warning on the create: " + Json::Write(res["warnings"]));
-        @res = OkOut(fresh.Create("mcp", SceneReq("o2")), "overlay create");
+        @res = OkOut(fresh.Create("mcp", CreateReq("o2")), "overlay create");
         if (HasWarning(res, "world layer unavailable"))
             throw("Overlay create must not warn about the world layer: " + Json::Write(res["warnings"]));
     }

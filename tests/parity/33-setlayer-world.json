@@ -1,12 +1,13 @@
 {
- "tool": "SetPlayback",
+ "tool": "SetLayer",
  "input": {
   "scene": "{scene}",
-  "action": "pause"
+  "layer": "world"
  },
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [
     {
      "id": "route",

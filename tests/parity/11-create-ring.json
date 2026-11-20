@@ -2,6 +2,7 @@
  "tool": "CreateScene",
  "input": {
   "scene": "{scene}",
+  "layer": "overlay",
   "objects": [
    {
     "id": "ring",

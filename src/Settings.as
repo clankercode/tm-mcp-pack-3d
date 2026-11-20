@@ -8,6 +8,15 @@ namespace Draw3D {
     [Setting name="Renderer" description="auto, native, or vector"]
     RendererChoice Renderer = RendererChoice::Auto;
 
+    enum WorldChoice {
+        Auto,
+        Off
+    }
+
+    // R77/T17: world scenes are drawn only in native mode with the scene depth in band; off skips them.
+    [Setting name="World layer" description="auto, or off (world scenes are skipped)"]
+    WorldChoice WorldLayer = WorldChoice::Auto;
+
     [Setting name="Reduce motion"]
     bool ReduceMotion = false;
 

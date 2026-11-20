@@ -1,11 +1,14 @@
 {
- "tool": "GetScene",
+ "tool": "SamplePath",
  "input": {
-  "scene": "{scene}"
+  "scene": "{scene}",
+  "id": "route",
+  "count": 5
  },
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [
     {
      "id": "route",

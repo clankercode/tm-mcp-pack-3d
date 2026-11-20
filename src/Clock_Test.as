@@ -32,7 +32,7 @@ namespace Tests {
         if (clock.timeSec != 0.5) throw("Expected Update(250) at rate 2 to add exactly 0.5 s, got " + Text::Format("%.17g", clock.timeSec));
         // Through the store, as Update(dt) drives it: four 250 ms frames at rate 2.
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + "]")), "create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kRoute + "]")), "create");
         OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'rate','rate':2")), "rate");
         for (int i = 0; i < 4; i++) store.Tick(0, Draw3D::MsToSec(250));
         double t = ClkTime(store, "tour");
@@ -46,10 +46,10 @@ namespace Tests {
         clock.Advance(1);
         if (clock.timeSec != 0) throw("Expected a manual clock to hold");
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("still", "'startPaused':true")), "create paused");
+        OkOut(store.Create("mcp", CreateReq("still", "'startPaused':true")), "create paused");
         store.Tick(0, 1);
         if (ClkTime(store, "still") != 0) throw("Expected a startPaused scene to stay at 0");
-        OkOut(store.Create("mcp", SceneReq("tour")), "create playing");
+        OkOut(store.Create("mcp", CreateReq("tour")), "create playing");
         store.Tick(0, 0.5);
         OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'pause'")), "pause");
         store.Tick(0, 1);
@@ -62,7 +62,7 @@ namespace Tests {
     [Test]
     void Seek_T_UsesHorizon(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[{'id':'route','kind':'path','points':[[0,0,0],[10,0,0]],"
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[{'id':'route','kind':'path','points':[[0,0,0],[10,0,0]],"
             "'reveal':{'durationSec':3,'delaySec':1}},{'id':'ball','kind':'sphere','follow':{'path':'route','durationSec':6,'delaySec':0.5}}]")), "create");
         auto res = OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'seek','t':0.5")), "seek t");
         if (double(res["durationSec"]) != 6.5) throw("Expected horizon 6.5, got " + Json::Write(res));
@@ -75,7 +75,7 @@ namespace Tests {
     void Seek_T_ZeroHorizonRejected(Tests::Context@ ctx) {
         // Dash scrolling and ring pulses animate, but only follow and reveal make a horizon.
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[{'id':'route','kind':'path','points':[[0,0,0],[10,0,0]],"
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[{'id':'route','kind':'path','points':[[0,0,0],[10,0,0]],"
             "'dash':{'speedMps':2}},{'id':'r','kind':'ring','center':[0,0,0],'pulse':true}]")), "create");
         auto s = store.scenes[uint(store.IndexOf("mcp", "tour"))];
         if (Draw3D::SceneHorizon(s) != 0) throw("Expected horizon 0 without follow or reveal");
@@ -88,7 +88,7 @@ namespace Tests {
     [Test]
     void Seek_DoesNotChangeState(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + ",{'id':'ball','kind':'sphere','follow':{'path':'route'}}]")), "create");
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kRoute + ",{'id':'ball','kind':'sphere','follow':{'path':'route'}}]")), "create");
         OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'rate','rate':0.5")), "rate");
         auto res = OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'seek','timeSec':1.5")), "seek playing");
         if (string(res["state"]) != "playing" || double(res["rate"]) != 0.5) throw("Expected seek to keep playing at 0.5: " + Json::Write(res));
@@ -194,7 +194,7 @@ namespace Tests {
         // 10 m at 12.5 m/s: D = 0.8. delaySec 1.3 is the float 1.2999999523, so the horizon is
         // 2.0999999523 and the active time at t:1 is 0.7999999999999998, just under D.
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'motion':'reduced','objects':[" + kRoute + ","
+        OkOut(store.Create("mcp", CreateReq("tour", "'motion':'reduced','objects':[" + kRoute + ","
             "{'id':'ball','kind':'sphere','follow':{'path':'route','speedMps':12.5,'delaySec':1.3,'loop':'once','ease':'inOut'}},"
             "{'id':'ping','kind':'sphere','follow':{'path':'route','speedMps':12.5,'delaySec':1.3,'loop':'pingpong','ease':'inOut'}}]")), "create");
         OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'seek','t':1")), "seek t 1");
@@ -217,7 +217,7 @@ namespace Tests {
     void Loop_SeekEnd_ShowsEnd(Tests::Context@ ctx) {
         // 10 m at 11 m/s after delaySec 0.7: the phase at t:1 is 1.0000000000000002, past the wrap.
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kRoute + ","
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[" + kRoute + ","
             "{'id':'ball','kind':'sphere','follow':{'path':'route','speedMps':11,'delaySec':0.7}}]")), "create");
         OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'seek','t':1")), "seek t 1");
         auto s = store.scenes[uint(store.IndexOf("mcp", "tour"))];
@@ -326,7 +326,7 @@ namespace Tests {
     void Horizon_IsMaxDelayPlusD(Tests::Context@ ctx) {
         // route is 10 m: ball1 6 (1 + 10/2), ball2 5 (2 + 3), reveal 6.5 (0.5 + 6).
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[{'id':'route','kind':'path','points':[[0,0,0],[10,0,0]],"
+        OkOut(store.Create("mcp", CreateReq("tour", "'objects':[{'id':'route','kind':'path','points':[[0,0,0],[10,0,0]],"
             "'reveal':{'durationSec':6,'delaySec':0.5}},"
             "{'id':'ball1','kind':'sphere','follow':{'path':'route','speedMps':2,'delaySec':1,'loop':'pingpong','startT':0.5}},"
             "{'id':'ball2','kind':'sphere','follow':{'path':'route','durationSec':3,'delaySec':2}}]")), "create");

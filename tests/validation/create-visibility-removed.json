@@ -2,6 +2,7 @@
  "tool": "CreateScene",
  "input": {
   "scene": "{scene}",
+  "layer": "overlay",
   "objects": [
    {
     "id": "s",
@@ -20,9 +21,9 @@
  "expect": {
   "adapter": null,
   "pack": {
-   "code": "unsupported_visibility",
+   "code": "bad_request",
    "path": "objects[0].visibility",
-   "hint": "Use \"always\"; marks draw over terrain in v1."
+   "hint": "visibility is removed; occlusion is the scene's layer (\"world\" or \"overlay\", Draw3D.CreateScene / Draw3D.SetLayer)."
   }
  }
 }

@@ -116,10 +116,21 @@ namespace Draw3D {
     }
 
     // Request helpers
-    Json::Value@ Scene(const string &in name, Json::Value@ objects) {
+    // R77 (ApiVersion 2): the layer is required on CreateScene — "world" (hidden behind the game's world;
+    // native only) or "overlay" (always on top, every renderer). Choose it per scene and say why.
+    Json::Value@ Scene(const string &in name, const string &in layer, Json::Value@ objects) {
         auto r = Json::Object();
         r["scene"] = name;
+        r["layer"] = layer;
         r["objects"] = objects is null ? Json::Array() : objects;
+        return r;
+    }
+
+    // The SetLayer input: {scene, layer}.
+    Json::Value@ Layer(const string &in name, const string &in layer) {
+        auto r = Json::Object();
+        r["scene"] = name;
+        r["layer"] = layer;
         return r;
     }
 

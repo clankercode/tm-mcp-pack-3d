@@ -2,6 +2,7 @@
  "tool": "CreateScene",
  "input": {
   "scene": "{scene}",
+  "layer": "overlay",
   "objects": [],
   "scope": "session",
   "ttlSec": 60
@@ -18,6 +19,7 @@
   "count": 64,
   "input": {
    "scene": "{scene}-f{i}",
+   "layer": "overlay",
    "objects": [],
    "scope": "session",
    "ttlSec": 60

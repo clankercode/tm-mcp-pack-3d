@@ -1,0 +1,47 @@
+{
+ "tool": "SetLayer",
+ "input": {
+  "scene": "{scene}"
+ },
+ "expect": {
+  "adapter": "invalid_input",
+  "pack": {
+   "code": "layer_required",
+   "path": "layer",
+   "hint": "layer is required: \"world\" (hidden behind the game's world; native only) or \"overlay\" (always on top; every mode)"
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "layer": "overlay",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "follow": {
+      "path": "route"
+     }
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

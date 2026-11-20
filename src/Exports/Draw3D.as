@@ -5,6 +5,7 @@ namespace Draw3D {
     import Json::Value@ Status(Json::Value@ input) from "Draw3D";
     import Json::Value@ CreateScene(Json::Value@ input) from "Draw3D";
     import Json::Value@ ApplyScene(Json::Value@ input) from "Draw3D";
+    import Json::Value@ SetLayer(Json::Value@ input) from "Draw3D";      // ApiVersion 2 (R77)
     import Json::Value@ SetPlayback(Json::Value@ input) from "Draw3D";
     import Json::Value@ GetScene(Json::Value@ input) from "Draw3D";
     import Json::Value@ ListScenes(Json::Value@ input) from "Draw3D";
@@ -18,6 +19,6 @@ namespace Draw3D {
     import Json::Value@ Call(const string &in tool, Json::Value@ input) from "Draw3D";
 
     // Contract versions, for feature checks.
-    import int ApiVersion() from "Draw3D";        // export contract version, starts at 1
-    import int SchemaVersion() from "Draw3D";     // request format version (the "schema" field)
+    import int ApiVersion() from "Draw3D";        // export contract version: 2 since R77 (1 before)
+    import int SchemaVersion() from "Draw3D";     // request format version (the "schema" field): 2 since R77
 }

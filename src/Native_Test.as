@@ -299,9 +299,9 @@ namespace Tests {
     [Test]
     void OwnerLoss_DropsOnlyThatOwner(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("plugin:a", SceneReq("tour")), "a tour");
-        OkOut(store.Create("plugin:b", SceneReq("tour")), "b tour");
-        OkOut(store.Create("mcp", SceneReq("tour")), "mcp tour");
+        OkOut(store.Create("plugin:a", CreateReq("tour")), "a tour");
+        OkOut(store.Create("plugin:b", CreateReq("tour")), "b tour");
+        OkOut(store.Create("mcp", CreateReq("tour")), "mcp tour");
         g_aliveA = true;
         store.DropLostOwners(AliveForTest);
         if (store.scenes.Length != 3) throw("Nothing is lost while every owner is alive");

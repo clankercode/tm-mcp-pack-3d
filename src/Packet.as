@@ -1,12 +1,15 @@
 namespace Draw3D {
     const uint kPacketMagic = 0x4B503344;
-    const uint kPacketAbi = 0x00010000; // native/include/draw3d.h
+    const uint kPacketAbi = 0x00010100; // native/include/draw3d.h (1.1 since R77/T17)
     const uint kPacketMaxBytes = 8388608;
     const uint kPacketHeader = 160;
     const uint kSolidRecord = 20, kTranslucentRecord = 16, kRangeRecord = 16, kStrokeRecord = 48, kDashRecord = 16;
     const uint16 kDashNone = 0xFFFF;
-    const uint8 kRangeSingle = 1, kRangeCullFront = 2;
-    const uint8 kStrokeOpaque = 1, kStrokeNewLayer = 2, kStrokeJoin = 4, kStrokeOverlay = 8;
+    const uint8 kRangeSingle = 1, kRangeCullFront = 2, kRangeWorld = 4;
+    const uint8 kStrokeOpaque = 1, kStrokeNewLayer = 2, kStrokeJoin = 4, kStrokeOverlay = 8, kStrokeWorld = 16;
+    // The header's slack floats (ABI 1.1, spec 03): the world-layer depth test loosens by
+    // slackM + slackPerM · viewZ metres. The defaults here match the DLL's.
+    const float kWorldSlackM = 0.10f, kWorldSlackPerM = 0.002f;
 
     uint64 PacketSection(uint count, uint stride) {
         // Both operands are u32; all actual strides are <= 48. Widen before multiplying or aligning.
@@ -102,13 +105,13 @@ namespace Draw3D {
             Dev::Write(buf + 80, cam.pos);
             Dev::Write(buf + 92, uint(0));
             Dev::Write(buf + 96, cam.viewport);
-            Dev::Write(buf + 112, vec4(cam.nearZ, cam.farZ, cam.pxScale, 0));
+            Dev::Write(buf + 112, vec4(cam.nearZ, cam.farZ, cam.pxScale, kWorldSlackM));
             Dev::Write(buf + 128, ns);
             Dev::Write(buf + 132, nt);
             Dev::Write(buf + 136, nr);
             Dev::Write(buf + 140, nl);
             Dev::Write(buf + 144, nd);
-            Dev::Write(buf + 148, uint(0));
+            Dev::Write(buf + 148, kWorldSlackPerM);
             Dev::Write(buf + 152, uint64(0));
         }
 

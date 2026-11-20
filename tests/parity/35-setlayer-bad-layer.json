@@ -1,11 +1,13 @@
 {
- "tool": "Inspect",
+ "tool": "SetLayer",
  "input": {
-  "scene": "{scene}"
+  "scene": "{scene}",
+  "layer": "terrain"
  },
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [
     {
      "id": "route",

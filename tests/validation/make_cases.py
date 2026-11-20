@@ -21,8 +21,8 @@ HERE = Path(__file__).resolve().parent
 
 ROUTE = {"id": "route", "kind": "path", "points": [[0, 0, 0], [10, 0, 0]]}
 BALL = {"id": "ball", "kind": "sphere", "follow": {"path": "route"}}
-BASE = {"scene": "{scene}", "objects": [ROUTE, BALL], "scope": "session", "ttlSec": 60}
-STILL = {"scene": "{scene}", "objects": [], "scope": "session", "ttlSec": 60}
+BASE = {"scene": "{scene}", "layer": "overlay", "objects": [ROUTE, BALL], "scope": "session", "ttlSec": 60}
+STILL = {"scene": "{scene}", "layer": "overlay", "objects": [], "scope": "session", "ttlSec": 60}
 
 
 def obj(**fields):
@@ -30,6 +30,13 @@ def obj(**fields):
 
 
 def create(*objects, **extra):
+    req = {"scene": "{scene}", "layer": "overlay", "objects": list(objects), "scope": "session", "ttlSec": 60}
+    req.update(extra)
+    return req
+
+
+def create_raw(*objects, **extra):
+    """A create without layer: what the layer_required and adapter cases send."""
     req = {"scene": "{scene}", "objects": list(objects), "scope": "session", "ttlSec": 60}
     req.update(extra)
     return req
@@ -55,12 +62,17 @@ def num_range(lo, hi):
 NO_SCENE = 'Check ListScenes. Scenes end on CloseScene, TTL expiry, or a map change for scope "map".'
 UNKNOWN_KEY = "Remove the key or check its spelling."
 NO_OBJECT = "Check GetScene for the current ids."
+LAYER_REQUIRED = 'layer is required: "world" (hidden behind the game\'s world; native only) or "overlay" (always on top; every mode)'
+LAYER_ENUM = "Use one of: world, overlay."
+VISIBILITY_REMOVED = 'visibility is removed; occlusion is the scene\'s layer ("world" or "overlay", Draw3D.CreateScene / Draw3D.SetLayer).'
 
 P = [[0, 0, 0], [10, 0, 0]]
 CASES = {
     # ---- adapter rejections: the loose published schema fails before the pack runs --------------
     "adapter-create-missing-scene": case("CreateScene", {"objects": []}, "bad_request", "scene", "Supply the scene name.", "invalid_input",
                                          note="required scene"),
+    "adapter-create-missing-layer": case("CreateScene", {"scene": "{scene}"}, "layer_required", "layer", LAYER_REQUIRED,
+                                         "invalid_input", note="required layer (R77): the adapter rejects it first"),
     "adapter-create-objects-not-array": case("CreateScene", {"scene": "{scene}", "objects": {}}, "bad_value", "objects", "Use an array of objects.",
                                              "invalid_input"),
     "adapter-create-unknown-top-key": case("CreateScene", {"scene": "{scene}", "colour": "info"}, "bad_request", "colour", UNKNOWN_KEY,
@@ -76,13 +88,26 @@ CASES = {
     "adapter-demo-missing-name": case("Demo", {"distanceM": 60}, "bad_request", "name", "Use tour, region, route or callout.", "invalid_input"),
 
     # ---- bad_request reachable through the adapter ----------------------------------------------
-    "create-schema-version-2": case("CreateScene", create(schema=2), "bad_request", "schema", "This pack supports schema 1."),
+    "create-schema-version-1": case("CreateScene", create(schema=1), "bad_request", "schema",
+                                    "schema 2: CreateScene needs layer; see consumer-migration-r77.md"),
     "create-object-unknown-key": case("CreateScene", create(obj(id="b", kind="box", min=[0, 0, 0], max=[1, 1, 1], colour="info")),
                                       "bad_request", "objects[0].colour", UNKNOWN_KEY),
     "apply-set-unknown-key": case("ApplyScene", {"scene": "{scene}", "set": {"ttl": 5}}, "bad_request", "set.ttl", UNKNOWN_KEY, setup=[BASE]),
+    # ---- the layer (R77) ------------------------------------------------------------------------
+    # layer_required over MCP is the adapter's invalid_input (the published schema requires layer);
+    # through an export it is the pack's layer_required (spec 05 § Common input fields).
+    "create-layer-required-export": case("CreateScene", create_raw(), "layer_required", "layer", LAYER_REQUIRED,
+                                         "invalid_input"),
+    "create-layer-bad-value": case("CreateScene", create(layer="terrain"), "bad_value", "layer", LAYER_ENUM),
+    "apply-set-layer": case("ApplyScene", {"scene": "{scene}", "set": {"layer": "overlay"}}, "bad_request", "set.layer",
+                            "use Draw3D.SetLayer", setup=[BASE]),
+    "setlayer-no-such-scene": case("SetLayer", {"scene": "{scene}", "layer": "world"}, "no_such_scene", "scene", NO_SCENE),
+    "setlayer-bad-layer": case("SetLayer", {"scene": "{scene}", "layer": "terrain"}, "bad_value", "layer", LAYER_ENUM, setup=[BASE]),
+    "setlayer-missing-layer": case("SetLayer", {"scene": "{scene}"}, "layer_required", "layer", LAYER_REQUIRED,
+                                   "invalid_input", setup=[BASE]),
 
     # ---- bad_value ------------------------------------------------------------------------------
-    "create-bad-scene-name": case("CreateScene", {"scene": "-bad name"}, "bad_value", "scene", "Use 1–48 ASCII letters, digits, underscores, dots or hyphens, starting with a letter or digit."),
+    "create-bad-scene-name": case("CreateScene", {"scene": "-bad name", "layer": "overlay"}, "bad_value", "scene", "Use 1–48 ASCII letters, digits, underscores, dots or hyphens, starting with a letter or digit."),
     "create-ttl-out-of-range": case("CreateScene", create(ttlSec=86401), "bad_value", "ttlSec", num_range("0", "86400")),
     "create-ttl-fraction": case("CreateScene", create(ttlSec=0.5), "bad_value", "ttlSec", "Use 0 to keep the scene until it is closed."),
     "create-scope-unknown": case("CreateScene", create(scope="world"), "bad_value", "scope", "Use one of: map, session."),
@@ -125,7 +150,7 @@ CASES = {
     "samplepath-two-selectors": case("SamplePath", {"points": P, "count": 2, "at": [0]}, "bad_value", "count", "Remove count or at."),
     "project-too-many-points": case("Project", {"points": [[0, 0, 0]] * 257}, "bad_value", "points", "Use [[x,y,z], ...]."),
     "demo-distance-range": case("Demo", {"name": "tour", "distanceM": 5}, "bad_value", "distanceM", num_range("10", "1000")),
-    "create-schema-fraction": case("CreateScene", create(schema=1.5), "bad_value", "schema", "This pack supports schema 1."),
+    "create-schema-fraction": case("CreateScene", create(schema=1.5), "bad_value", "schema", "This pack supports schema 2."),
     "apply-revision-fraction": case("ApplyScene", {"scene": "{scene}", "expectRevision": 1.5, "ops": []}, "bad_value",
                                     "expectRevision", "Use the revision returned by the last write.", setup=[BASE]),
     "samplepath-count-fraction": case("SamplePath", {"points": P, "count": 2.5}, "bad_value", "count", "Use 1 to 4096."),
@@ -151,8 +176,9 @@ CASES = {
                                   "degenerate_geometry", "objects[0].max", "Give min and max different values on every axis."),
     "create-degenerate-path": case("CreateScene", create(obj(id="p", kind="path", points=[[0, 0, 0], [0, 0, 0.0005]])),
                                    "degenerate_geometry", "objects[0].points", "Use at least two points more than 1 mm apart."),
-    "create-terrain-visibility": case("CreateScene", create(obj(id="s", kind="sphere", center=[0, 0, 0], visibility="terrain")),
-                                      "unsupported_visibility", "objects[0].visibility", 'Use "always"; marks draw over terrain in v1.'),
+    # R77: `visibility` is removed; occlusion is the scene's layer (spec 04 § Objects).
+    "create-visibility-removed": case("CreateScene", create(obj(id="s", kind="sphere", center=[0, 0, 0], visibility="terrain")),
+                                      "bad_request", "objects[0].visibility", VISIBILITY_REMOVED),
     "create-scene-exists": case("CreateScene", create(), "scene_exists", "scene", "Pass replace:true to replace it, or edit it with ApplyScene.", setup=[STILL]),
     "apply-no-such-scene": case("ApplyScene", {"scene": "{scene}", "ops": []}, "no_such_scene", "scene", NO_SCENE),
     "get-no-such-scene": case("GetScene", {"scene": "{scene}"}, "no_such_scene", "scene", NO_SCENE),
@@ -167,8 +193,8 @@ CASES = {
     "create-limit-objects": case("CreateScene", create(*[obj(id=f"s{i}", kind="sphere", center=[i, 0, 0]) for i in range(513)]),
                                  "limit_objects", "objects", "Split the objects over several scenes."),
     "create-limit-scenes": case("CreateScene", create(), "limit_scenes", "scene", "Close scenes you no longer need.",
-                                fill={"count": 64, "input": {"scene": "{scene}-f{i}", "objects": [], "scope": "session",
-                                                             "ttlSec": 60}},
+                                fill={"count": 64, "input": {"scene": "{scene}-f{i}", "layer": "overlay", "objects": [],
+                                                             "scope": "session", "ttlSec": 60}},
                                 note="the 65th scene of one owner (per-owner limit 64)"),
     "create-request-too-large": case("CreateScene", create(obj(id="c", kind="callout", anchor={"point": [0, 0, 0]},
                                                                text={"$repeat": ["x", 1 << 20]})), "request_too_large", "", "Split the objects over several ApplyScene calls."),
@@ -179,6 +205,8 @@ UNREACHABLE = {
     "owner_unavailable": "export-only, while Gate G4 has not passed (Task 13)",
     "renderer_unavailable": "only from Demo with no camera, a game state, not an input; covered by Demo_ReplaceOnlyOwnAndNoCamera",
     "internal": "a caught exception, not an input; covered by Api_InternalAndSizeCheck",
+    "bad_state": "DEV DebugTextures only (T18, 09-debug-textures.md): a state mismatch of the held texture",
+    "limit_requests": "DEV DebugTextures only (T18, 09-debug-textures.md): more than 4 pending requests",
 }
 
 

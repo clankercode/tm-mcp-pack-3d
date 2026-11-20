@@ -1,0 +1,15 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}"
+ },
+ "expect": {
+  "adapter": "invalid_input",
+  "pack": {
+   "code": "layer_required",
+   "path": "layer",
+   "hint": "layer is required: \"world\" (hidden behind the game's world; native only) or \"overlay\" (always on top; every mode)"
+  }
+ },
+ "note": "required layer (R77): the adapter rejects it first"
+}

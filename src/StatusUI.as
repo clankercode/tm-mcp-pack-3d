@@ -31,7 +31,7 @@ namespace Draw3D {
             for (uint i = 0; i < g_statusEpp.Length; i++)
                 UI::TextWrapped("\\$fd0" + g_statusEpp[i] + " is loaded; both draw onto the same frame and their draw order is not guaranteed.");
             UI::Separator();
-            UI::TextWrapped("\\$aaa" + kFactCapture + " " + kFactXray);
+            UI::TextWrapped("\\$aaa" + kFactLayer + " " + kFactCapture);
         }
         UI::End();
         if (!open) ShowStatusWindow = false;

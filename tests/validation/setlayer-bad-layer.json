@@ -1,0 +1,48 @@
+{
+ "tool": "SetLayer",
+ "input": {
+  "scene": "{scene}",
+  "layer": "terrain"
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "layer",
+   "hint": "Use one of: world, overlay."
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "layer": "overlay",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "follow": {
+      "path": "route"
+     }
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

@@ -73,21 +73,23 @@ class PackSurface(unittest.TestCase):
     def test_tool_list_matches_spec05(self):
         spec = SPEC05.read_text().split("## Tool list", 1)[1].split("## Common", 1)[0]
         listed = re.findall(r"^\| `(\w+)` \|", spec, re.M)
+        # DebugTextures is the DEV-only T18 tool (09-debug-textures.md); it joins kToolNames with T18.
+        listed = [t for t in listed if t != "DebugTextures"]
         self.assertEqual(tool_names(), listed)
 
     def test_descriptions(self):
-        xray = literal("kFactXray")
+        layer = literal("kFactLayer")
         capture = literal("kFactCapture")
-        spec = SPEC05.read_text()
-        # The facts are the spec's sentences, with the spec's backticks dropped.
-        self.assertIn(xray, spec)
-        self.assertIn(capture.replace("Draw3D.Status capture", "Draw3D.Status\n   `capture`"), spec.replace("`capture`)", "`capture`)"))
+        # The spec wraps its sentences and backticks `capture`; collapse whitespace and drop backticks.
+        spec = " ".join(SPEC05.read_text().replace('\\"', '"').replace("`", "").split())
+        self.assertIn(layer, spec)
+        self.assertIn(capture, spec)
         for tool in tool_names():
             desc = literal("kDesc" + tool)
             self.assertLessEqual(len(desc), 400, tool)
             self.assertTrue("Draw3D." in desc or "Visual." in desc, f"{tool} names no next tool")
-        for tool in ("CreateScene", "Status"):
-            self.assertIn(xray, literal("kDesc" + tool))
+        for tool in ("CreateScene", "SetLayer", "Status"):
+            self.assertIn(layer, literal("kDesc" + tool))
             self.assertIn(capture, literal("kDesc" + tool))
 
     def test_published_schemas_are_loose(self):
@@ -117,7 +119,7 @@ class PackSurface(unittest.TestCase):
         reads = {"GetScene", "ListScenes", "Inspect", "SamplePath", "Project"}
         # Spec 05 (0281d2b): MCP defaults destructiveHint to true without readOnlyHint, so the other writes
         # say false explicitly.
-        explicit_false = {"Status", "CreateScene", "ApplyScene", "SetPlayback", "Demo"}
+        explicit_false = {"Status", "CreateScene", "ApplyScene", "SetLayer", "SetPlayback", "Demo"}
         for tool, a in annotations.items():
             self.assertIs(a["openWorldHint"], False, tool)
             self.assertEqual(a.get("readOnlyHint", False), tool in reads, tool)
@@ -151,10 +153,16 @@ class Corpus(unittest.TestCase):
             self.assertEqual(set(c["expect"]["pack"]), {"code", "path", "hint"}, name)
             self.assertIn(c["expect"]["pack"]["code"], codes, name)
             self.assertIsInstance(c["expect"]["pack"]["path"], str, name)
-            # Spec 08 A9: the exact hint, a non-empty sentence.
+            # Spec 08 A9: the exact hint, a non-empty sentence. Three spec hints (R77) are not sentences:
+            # layer_required ends with its closing parenthesis, ApplyScene's set.layer hint is the verbatim
+            # "use Draw3D.SetLayer" (spec 05 § ApplyScene), and the schema-1 hint names the migration note
+            # (spec 06 § R77 contract change).
             hint = c["expect"]["pack"]["hint"]
             self.assertIsInstance(hint, str, name)
-            self.assertTrue(hint.endswith("."), f"{name}: {hint!r}")
+            self.assertTrue(hint.endswith((".", ")"))
+                            or hint in ("use Draw3D.SetLayer",
+                                        "schema 2: CreateScene needs layer; see consumer-migration-r77.md"),
+                            f"{name}: {hint!r}")
             for setup in c.get("setup", []):
                 self.assertEqual(setup["scene"], "{scene}", name)
             if "setupFill" in c:

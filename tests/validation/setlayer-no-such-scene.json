@@ -1,0 +1,15 @@
+{
+ "tool": "SetLayer",
+ "input": {
+  "scene": "{scene}",
+  "layer": "world"
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "no_such_scene",
+   "path": "scene",
+   "hint": "Check ListScenes. Scenes end on CloseScene, TTL expiry, or a map change for scope \"map\"."
+  }
+ }
+}

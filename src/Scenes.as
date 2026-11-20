@@ -6,6 +6,7 @@ namespace Draw3D {
         string name;
         string owner;
         uint revision = 1;
+        string layer = ""; // "world" | "overlay"; no default (spec 04 § Scenes), set by Create/SetLayer
         array<Obj@> objects;
         dictionary byId;
         Clock clock;
@@ -26,6 +27,7 @@ namespace Draw3D {
             s.name = name;
             s.owner = owner;
             s.revision = revision;
+            s.layer = layer;
             s.objects = objects;
             s.clock = clock; // the whole clock, so a new Clock field cannot be left behind
             s.createdSeq = createdSeq;
@@ -132,6 +134,9 @@ namespace Draw3D {
 
     const array<string> kScopes = {"map", "session"};
     const array<string> kMotions = {"normal", "reduced"};
+    const array<string> kLayers = {"world", "overlay"};
+    // spec 04 § Scenes layer_required hint, verbatim.
+    const string kLayerHint = "layer is required: \"world\" (hidden behind the game's world; native only) or \"overlay\" (always on top; every mode)";
     const uint kMaxRefLinks = 4;
     const float kWarnSpanM = 5000; // write warnings: a box wider, or path points further apart, than 5 km
 
@@ -180,14 +185,15 @@ namespace Draw3D {
             auto v = V(input);
             v.NoUnknownKeys(input, keys, "");
             if (v.ok() && input.HasKey("schema")) {
-                // Published as a JSON number, so a fraction reaches the pack: bad_value. Another whole
-                // version is bad_request (spec 05 § Common input fields).
+                // Published as a JSON number, so a fraction reaches the pack: bad_value. Any whole
+                // version but this pack's is bad_request (spec 05 § Common input fields; R77: schema 2).
                 auto schema = input["schema"];
                 double d = schema.GetType() == Json::Type::Number ? double(schema) : 0.5;
                 if (d != double(int64(d)))
-                    v.Fail("bad_value", "schema", "Expected a whole number.", "This pack supports schema 1.");
-                else if (d != 1)
-                    v.Fail("bad_request", "schema", "Unsupported request format version.", "This pack supports schema 1.");
+                    v.Fail("bad_value", "schema", "Expected a whole number.", "This pack supports schema 2.");
+                else if (d != 2)
+                    v.Fail("bad_request", "schema", "Unsupported request format version.",
+                        "schema 2: CreateScene needs layer; see consumer-migration-r77.md");
             }
             return v;
         }
@@ -344,12 +350,20 @@ namespace Draw3D {
             o["scene"] = s.name;
             if (withOwner) o["owner"] = s.owner;
             o["revision"] = int(s.revision);
+            o["layer"] = s.layer;
             o["objectCount"] = int(s.objects.Length);
             o["motion"] = s.motion;
             o["render"] = RenderState();
             auto warnings = Json::Array();
             if (s.ttlSec == 0 && s.owner == "mcp")
                 warnings.Add(Json::Value("ttlSec 0: MCP scene '" + s.name + "' has no TTL and stays until CloseScene."));
+            // Accepted is not rendered: a world scene that cannot draw now says so (spec 05 § CreateScene).
+            if (s.layer == "world") {
+                string reason = WorldReasonText();
+                if (reason.Length > 0)
+                    warnings.Add(Json::Value("world layer unavailable (" + reason
+                        + "): this scene is skipped until it is available, or use layer \"overlay\""));
+            }
             for (uint i = 0; i < s.objects.Length; i++) {
                 if (tx.Written(s.objects[i].id).Length == 0) continue;
                 auto b = cast<BoxObj>(s.objects[i]);
@@ -372,12 +386,17 @@ namespace Draw3D {
         Json::Value@ Create(const string &in owner, Json::Value@ input) {
             if (input is null) @input = Json::Object();
             if (!RequestFits(input)) return RequestTooLarge(input);
-            const array<string> keys = {"scene", "objects", "replace", "ttlSec", "scope", "startPaused", "motion", "fade",
-                "visible", "schema"};
+            const array<string> keys = {"scene", "layer", "objects", "replace", "ttlSec", "scope", "startPaused", "motion",
+                "fade", "visible", "schema"};
             auto v = Begin(input, keys);
             auto s = Scene();
             s.name = SceneName(v, input);
             s.owner = owner;
+            // The layer has no default (spec 04 § Scenes): a missing one is layer_required, before anything
+            // else about the scene is decided.
+            if (v.ok() && !input.HasKey("layer"))
+                v.Fail("layer_required", "layer", "Missing required field.", kLayerHint);
+            s.layer = v.Enum(input, "layer", kLayers, "", "");
             bool replace = v.Bool(input, "replace", false, "");
             float ttl = Ttl(v, input, DefaultTtl(), "");
             s.scope = v.Enum(input, "scope", kScopes, "map", "");
@@ -464,6 +483,9 @@ namespace Draw3D {
                 if (fields.GetType() != Json::Type::Object)
                     return Err("bad_value", "Expected an object.", "set", "Use {ttlSec, visible, motion, fade, scope}.");
                 const array<string> setKeys = {"ttlSec", "visible", "motion", "fade", "scope"};
+                // R77: changing a layer is always a call whose name says so (spec 05 § ApplyScene).
+                if (v.ok() && fields.HasKey("layer"))
+                    v.Fail("bad_request", "set.layer", "Unknown key.", "use Draw3D.SetLayer");
                 v.NoUnknownKeys(fields, setKeys, "set");
                 ttlSet = v.ok() && fields.HasKey("ttlSec");
                 ttl = Ttl(v, fields, c.ttlSec, "set");
@@ -606,6 +628,31 @@ namespace Draw3D {
             return "";
         }
 
+        // ---- SetLayer (R77, spec 05) ----------------------------------------------------------
+
+        // Moves a scene to the world or overlay layer. It takes effect on the next publish tick, with no
+        // fade, and bumps the revision even when the layer is unchanged; the clock, TTL and objects are
+        // untouched.
+        Json::Value@ SetLayer(const string &in owner, Json::Value@ input) {
+            if (input is null) @input = Json::Object();
+            if (!RequestFits(input)) return RequestTooLarge(input);
+            const array<string> keys = {"scene", "layer", "expectRevision", "schema"};
+            auto v = Begin(input, keys);
+            auto current = Lookup(v, owner, SceneName(v, input));
+            auto conflict = CheckRevision(v, input, current);
+            if (!v.ok()) return Fail(v);
+            if (conflict !is null) return conflict;
+            if (!input.HasKey("layer"))
+                v.Fail("layer_required", "layer", "Missing required field.", kLayerHint);
+            string layer = v.Enum(input, "layer", kLayers, "", "");
+            if (!v.ok()) return Fail(v);
+            auto c = current.Copy();
+            c.layer = layer;
+            c.revision = current.revision + 1;
+            Commit(c);
+            return Ok(WriteOutput(c, false, TxPaths("")));
+        }
+
         // ---- SetPlayback ----------------------------------------------------------------------
 
         Json::Value@ SetPlayback(const string &in owner, Json::Value@ input) {
@@ -704,6 +751,7 @@ namespace Draw3D {
             o["scene"] = s.name;
             o["owner"] = s.owner;
             o["revision"] = int(s.revision);
+            o["layer"] = s.layer;
             o["scope"] = s.scope;
             o["ttlRemainingSec"] = TtlRemaining(s);
             auto playback = Json::Object();
@@ -741,6 +789,7 @@ namespace Draw3D {
                 auto e = Json::Object();
                 e["scene"] = s.name;
                 e["revision"] = int(s.revision);
+                e["layer"] = s.layer;
                 e["objectCount"] = int(s.objects.Length);
                 e["ttlRemainingSec"] = TtlRemaining(s);
                 e["scope"] = s.scope;

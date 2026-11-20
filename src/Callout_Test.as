@@ -8,7 +8,7 @@ namespace Tests {
         const string unicode = "éééééééééééééééééééééééééééééééé";
         ExpectLines(Draw3D::WrapText(unicode + "é"), unicode + "|é", "wrap counts code points, not bytes");
         auto store = Draw3D::SceneStore();
-        auto req = SceneReq("wrap", "'objects':[{'id':'label','kind':'callout','anchor':{'point':[0,0,0]},'text':'x'}]");
+        auto req = CreateReq("wrap", "'objects':[{'id':'label','kind':'callout','anchor':{'point':[0,0,0]},'text':'x'}]");
         auto objects = req["objects"];
         auto label = objects[0];
         label["text"] = "a\nb\nc\nd";
@@ -178,7 +178,7 @@ namespace Tests {
     [Test]
     void Callout_RevisionKeepsAnimation(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        auto req = SceneReq("fade", "'objects':[{'id':'note','kind':'callout','text':'a','offscreen':'pin','anchor':{'point':[0,0,0]}}]");
+        auto req = CreateReq("fade", "'objects':[{'id':'note','kind':'callout','text':'a','offscreen':'pin','anchor':{'point':[0,0,0]}}]");
         OkOut(store.Create("mcp", req), "create callout");
         auto pass = CountCalloutPass();
         RenderCalloutRevision(store.scenes[0], "onscreen", 0, pass);
@@ -225,7 +225,7 @@ namespace Tests {
     void Callout_AnimationReleasedWithObject(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
         store.SetNow(0);
-        auto req = SceneReq("fade", "'ttlSec':1,'objects':[{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}]");
+        auto req = CreateReq("fade", "'ttlSec':1,'objects':[{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}]");
         auto patch = SceneReq("fade", "'ops':[{'op':'patch','id':'note','set':{'color':'bad'}}]");
         auto close = SceneReq("fade");
         for (uint i = 0; i < 100; i++) {

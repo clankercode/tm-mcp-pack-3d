@@ -1,3 +1,5 @@
 owner_unavailable: export-only, while Gate G4 has not passed (Task 13)
 renderer_unavailable: only from Demo with no camera, a game state, not an input; covered by Demo_ReplaceOnlyOwnAndNoCamera
 internal: a caught exception, not an input; covered by Api_InternalAndSizeCheck
+bad_state: DEV DebugTextures only (T18, 09-debug-textures.md): a state mismatch of the held texture
+limit_requests: DEV DebugTextures only (T18, 09-debug-textures.md): more than 4 pending requests

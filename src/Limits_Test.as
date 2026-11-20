@@ -27,32 +27,32 @@ namespace Tests {
     [Test]
     void Limits_ExactBoundaries(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        auto req = SceneReq("big");
+        auto req = CreateReq("big");
         req["objects"] = RingObjects(512);
         auto res = OkOut(store.Create("mcp", req), "512 objects");
         if (int(res["objectCount"]) != 512) throw("Expected 512 objects");
         auto apply = SceneReq("big", "'ops':[{'op':'put','object':{'id':'one-more','kind':'ring','center':[0,0,0]}}]");
         ExpectErr(store.Apply("mcp", apply), "limit_objects", "ops", "513th object through ApplyScene");
-        @req = SceneReq("bigger");
+        @req = CreateReq("bigger");
         req["objects"] = RingObjects(513);
         ExpectErr(store.Create("mcp", req), "limit_objects", "objects", "513 objects through CreateScene");
         if (Revision(store, "mcp", "big") != 1) throw("Expected the full scene unchanged");
 
-        for (uint i = 1; i < 64; i++) OkOut(store.Create("mcp", SceneReq("s" + i)), "scene " + (i + 1));
+        for (uint i = 1; i < 64; i++) OkOut(store.Create("mcp", CreateReq("s" + i)), "scene " + (i + 1));
         auto counts = store.Counts();
         if (int(counts["mcp"]) != 64) throw("Expected 64 mcp scenes, got " + Json::Write(counts));
-        ExpectErr(store.Create("mcp", SceneReq("s64")), "limit_scenes", "scene", "65th scene for one owner");
-        OkOut(store.Create("mcp", SceneReq("s1", "'replace':true")), "a replace at the limit");
-        OkOut(store.Create("plugin:other", SceneReq("s64")), "another owner has its own budget");
+        ExpectErr(store.Create("mcp", CreateReq("s64")), "limit_scenes", "scene", "65th scene for one owner");
+        OkOut(store.Create("mcp", CreateReq("s1", "'replace':true")), "a replace at the limit");
+        OkOut(store.Create("plugin:other", CreateReq("s64")), "another owner has its own budget");
 
         auto objects = Json::Array();
         objects.Add(PathWithPoints(2048));
-        @req = SceneReq("points");
+        @req = CreateReq("points");
         req["objects"] = objects;
         OkOut(store.Create("plugin:other", req), "2048 points");
         @objects = Json::Array();
         objects.Add(PathWithPoints(2049));
-        @req = SceneReq("points2");
+        @req = CreateReq("points2");
         req["objects"] = objects;
         ExpectErr(store.Create("plugin:other", req), "limit_points", "objects[0].points", "2049 points");
     }
@@ -61,23 +61,23 @@ namespace Tests {
     void Limits_TotalBudgets(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
         for (uint i = 0; i < 8; i++) {
-            auto req = SceneReq("full" + i);
+            auto req = CreateReq("full" + i);
             req["objects"] = RingObjects(512);
             OkOut(store.Create("plugin:o" + i, req), "scene of 512 for owner " + i);
         }
         if (store.TotalObjects() != 4096) throw("Expected 4096 objects in total, got " + store.TotalObjects());
-        auto req = SceneReq("extra", "'objects':[{'id':'x','kind':'ring','center':[0,0,0]}]");
+        auto req = CreateReq("extra", "'objects':[{'id':'x','kind':'ring','center':[0,0,0]}]");
         ExpectErr(store.Create("mcp", req), "limit_objects", "objects", "object 4097 in total");
-        OkOut(store.Create("mcp", SceneReq("empty")), "an empty scene still fits");
-        @req = SceneReq("full0", "'replace':true");
+        OkOut(store.Create("mcp", CreateReq("empty")), "an empty scene still fits");
+        @req = CreateReq("full0", "'replace':true");
         req["objects"] = RingObjects(512);
         OkOut(store.Create("plugin:o0", req), "a replace does not count the old objects twice");
 
         store.ClearAll();
         for (uint owner = 0; owner < 4; owner++) {
-            for (uint i = 0; i < 64; i++) OkOut(store.Create("plugin:o" + owner, SceneReq("s" + i)), "scene " + i + " for owner " + owner);
+            for (uint i = 0; i < 64; i++) OkOut(store.Create("plugin:o" + owner, CreateReq("s" + i)), "scene " + i + " for owner " + owner);
         }
-        ExpectErr(store.Create("mcp", SceneReq("s257")), "limit_scenes", "scene", "scene 257 in total");
+        ExpectErr(store.Create("mcp", CreateReq("s257")), "limit_scenes", "scene", "scene 257 in total");
     }
 
     // {"p":"xxx..."} serialised to exactly `bytes` bytes (the 8 bytes of {"p":""} plus the filler).

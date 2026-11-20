@@ -17,7 +17,7 @@ namespace Tests {
 
     void FrameCreate(const string &in name, const string &in objects, const string &in extra = "") {
         Draw3D::g_store.Close("mcp", SceneReq(name));
-        OkOut(Draw3D::g_store.Create("mcp", SceneReq(name, "'scope':'session','ttlSec':60,'startPaused':true" + extra
+        OkOut(Draw3D::g_store.Create("mcp", CreateReq(name, "'scope':'session','ttlSec':60,'startPaused':true" + extra
             + ",'objects':[" + objects + "]")), "create " + name);
     }
 
@@ -783,13 +783,13 @@ namespace Tests {
             if (Draw3D::WorldLayerReason("", true).Length != 0) throw("Bound native with a depth: the world layer is available");
             if (Draw3D::WorldLayerReason("", false) != "not_native") throw("Unbound native is still not drawing world marks");
             auto store = Draw3D::SceneStore();
-            auto res = OkOut(store.Create("mcp", SceneReq("w", "'layer':'world'")), "world create");
+            auto res = OkOut(store.Create("mcp", CreateReq("w", "'layer':'world'")), "world create");
             if (!res["render"].HasKey("world") || !res["render"]["world"].HasKey("available")
                 || bool(res["render"]["world"]["available"]))
                 throw("render.world.available must be false in the DEV suite (vector): " + Json::Write(res["render"]));
             if (!HasWarning(res, "world layer unavailable"))
                 throw("Expected the skip warning: " + Json::Write(res["warnings"]));
-            @res = OkOut(store.Create("mcp", SceneReq("o")), "overlay create");
+            @res = OkOut(store.Create("mcp", CreateReq("o")), "overlay create");
             if (HasWarning(res, "world layer unavailable"))
                 throw("Overlay create must not warn about the world layer: " + Json::Write(res["warnings"]));
         } catch {

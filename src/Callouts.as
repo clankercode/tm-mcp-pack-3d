@@ -285,6 +285,25 @@ namespace Draw3D {
 
     void RenderCallouts(FrameSnapshot@ s) { RenderCalloutsWith(s, g_calloutDraw); }
 
+    // Test seam: how many callouts of this snapshot would draw (the skip and display gates, not the font
+    // or the draw itself).
+    uint CalloutAdmissions(FrameSnapshot@ s) {
+        uint n = 0;
+        if (s is null || s.cam is null || !s.cam.ok || s.objs.IsEmpty()) return 0;
+        for (uint i = 0; i < s.objs.Length; i++) {
+            auto e = s.objs[i];
+            if (e is null || e.o is null) continue;
+            if (SceneSkipped(e.scene)) continue;
+            auto o = cast<CalloutObj>(e.o);
+            if (o is null || o.lines.IsEmpty()) continue;
+            string state = CalloutDisplayState(e);
+            bool label = state == "shown" || state == "leaderHidden", chip = state == "chip";
+            if (e.color.w * e.alpha <= 0 || (!label && !chip)) continue;
+            n++;
+        }
+        return n;
+    }
+
     void RenderCalloutsWith(FrameSnapshot@ s, CalloutPass@ pass) {
         ++g_calloutPass;
         if (s is null || s.cam is null || !s.cam.ok || s.objs.IsEmpty()) return;
@@ -293,6 +312,8 @@ namespace Draw3D {
             for (uint i = 0; i < s.objs.Length; i++) {
                 auto e = s.objs[i];
                 if (e is null || e.o is null) continue;
+                // A skipped world scene's callouts are skipped with it (R77: the scene never x-rays).
+                if (SceneSkipped(e.scene)) continue;
                 auto o = cast<CalloutObj>(e.o);
                 // The normalized object owns the immutable wrapped lines and its render cache.
                 if (o is null || o.lines.IsEmpty()) continue;

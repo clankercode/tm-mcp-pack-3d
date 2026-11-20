@@ -1,11 +1,14 @@
 {
- "tool": "CloseScene",
+ "tool": "SetPlayback",
  "input": {
-  "scene": "{scene}"
+  "scene": "{scene}",
+  "action": "seek",
+  "timeSec": 1.5
  },
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [
     {
      "id": "route",

@@ -12,6 +12,7 @@ namespace Draw3D {
     const string kStAnchorUnavailable = "anchorUnavailable";
     const string kStNoCamera = "noCamera";
     const string kStBeyondMaxDistance = "beyondMaxDistance";
+    const string kStLayerUnavailable = "layerUnavailable"; // a world scene that is being skipped (R77)
 
     const float kSecondaryAlpha = 0.6f; // spec 04 § Objects: emphasis secondary
 

@@ -16,6 +16,7 @@
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [],
    "scope": "session",
    "ttlSec": 60

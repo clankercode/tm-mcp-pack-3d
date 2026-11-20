@@ -149,7 +149,7 @@ namespace Tests {
                 "'smooth':'catmull','stroke':{'style':'screen','widthPx':5},'endCap':'arrow'},"
                 "{'id':'ball','kind':'sphere','radiusM':0.8,'follow':{'path':'route','durationSec':4,'loop':'loop'}},"
                 "{'id':'note','kind':'callout','anchor':{'object':'ball'},'text':'Shortcut: 1.2 s faster','target':{'screen':[0.72,0.18]}}", cam);
-            const string expected = "T17-STEP5-REGENERATED-1.1-GOLDEN-00000000000000000000000000000000000000000000000000";
+            const string expected = "a8a193097b8362ce73311024f87d2ec3bf37e6dcd29b2f4b304dae6bd73e6b9a";
             for (uint pass = 0; pass < 2; pass++) {
                 uint skipped;
                 uint bytes = w.Write(s, 42, skipped);
@@ -181,7 +181,7 @@ namespace Tests {
         CachePair p;
         try {
             Draw3D::SceneStore store;
-            OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world','scope':'session','startPaused':true,'fade':0,"
+            OkOut(store.Create("mcp", CreateReq("tour", "'layer':'world','scope':'session','startPaused':true,'fade':0,"
                 "'objects':[" + kCacheVariety + "]")), "world scene");
             auto snap = Draw3D::FrameSnapshot();
             @snap.cam = PacketCam();

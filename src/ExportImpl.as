@@ -2,14 +2,14 @@ namespace Draw3D {
     // The functions behind Exports/Draw3D.as (spec 06). Each reaches the same Api::Call as the MCP tool of the
     // same name; only the owner differs: plugin:<caller id>. Exports never yield and never throw.
 
-    const int kApiVersion = 1;    // export contract version
-    const int kSchemaVersion = 1; // request "schema" this pack accepts
+    const int kApiVersion = 2;    // export contract version (2 since R77: layer required, SetLayer, no visibility)
+    const int kSchemaVersion = 2; // request "schema" this pack accepts
 
     // Operations that resolve a scene in the caller's namespace (spec 04 § Scenes, the authoritative G4 list).
     // SamplePath counts only in its scene form; Status, Project and inline SamplePath need no owner.
     bool ResolvesScene(const string &in tool, Json::Value@ input) {
-        if (tool == "CreateScene" || tool == "ApplyScene" || tool == "SetPlayback" || tool == "GetScene"
-            || tool == "ListScenes" || tool == "CloseScene" || tool == "Inspect") return true;
+        if (tool == "CreateScene" || tool == "ApplyScene" || tool == "SetLayer" || tool == "SetPlayback"
+            || tool == "GetScene" || tool == "ListScenes" || tool == "CloseScene" || tool == "Inspect") return true;
         if (tool == "SamplePath")
             return input !is null && input.GetType() == Json::Type::Object && (input.HasKey("scene") || input.HasKey("id"));
         return false;
@@ -73,6 +73,7 @@ namespace Draw3D {
     Json::Value@ Status(Json::Value@ input) { return ExportCall("Status", input); }
     Json::Value@ CreateScene(Json::Value@ input) { return ExportCall("CreateScene", input); }
     Json::Value@ ApplyScene(Json::Value@ input) { return ExportCall("ApplyScene", input); }
+    Json::Value@ SetLayer(Json::Value@ input) { return ExportCall("SetLayer", input); }
     Json::Value@ SetPlayback(Json::Value@ input) { return ExportCall("SetPlayback", input); }
     Json::Value@ GetScene(Json::Value@ input) { return ExportCall("GetScene", input); }
     Json::Value@ ListScenes(Json::Value@ input) { return ExportCall("ListScenes", input); }

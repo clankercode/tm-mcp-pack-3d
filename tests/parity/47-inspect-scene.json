@@ -1,0 +1,63 @@
+{
+ "tool": "Inspect",
+ "input": {
+  "scene": "{scene}"
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "layer": "overlay",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       10,
+       0
+      ],
+      [
+       20,
+       12,
+       10
+      ],
+      [
+       40,
+       10,
+       0
+      ]
+     ],
+     "smooth": "catmull"
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "radiusM": 0.8,
+     "follow": {
+      "path": "route",
+      "durationSec": 4,
+      "loop": "loop"
+     }
+    },
+    {
+     "id": "zone",
+     "kind": "box",
+     "min": [
+      0,
+      0,
+      0
+     ],
+     "max": [
+      10,
+      5,
+      10
+     ],
+     "color": "info"
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 120
+  }
+ ]
+}

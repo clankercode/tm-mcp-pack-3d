@@ -6,7 +6,7 @@ namespace Tests {
 
     Draw3D::FrameSnapshot@ PacketScene(const string &in objects, Draw3D::CamSnap@ cam = null, const string &in layer = "overlay") {
         Draw3D::SceneStore store;
-        OkOut(store.Create("mcp", SceneReq("shortcut", "'layer':'" + layer + "','scope':'session','startPaused':true,'fade':0,'motion':'normal','objects':[" + objects + "]")), "packet fixture");
+        OkOut(store.Create("mcp", CreateReq("shortcut", "'layer':'" + layer + "','scope':'session','startPaused':true,'fade':0,'motion':'normal','objects':[" + objects + "]")), "packet fixture");
         auto s = Draw3D::FrameSnapshot();
         @s.cam = cam is null ? PacketCam() : cam;
         Draw3D::EvalScene(s, store.scenes[0], Draw3D::SceneCache(), 1000, null);
@@ -458,9 +458,9 @@ namespace Tests {
         PacketProbe p;
         try {
             Draw3D::SceneStore store;
-            OkOut(store.Create("mcp", SceneReq("wld", "'layer':'world','scope':'session','startPaused':true,'fade':0,"
+            OkOut(store.Create("mcp", CreateReq("wld", "'layer':'world','scope':'session','startPaused':true,'fade':0,"
                 "'objects':[{'id':'a','kind':'box','center':[0,0,20],'size':[2,2,2],'outline':false,'color':'#FF0000'}]")), "world");
-            OkOut(store.Create("mcp", SceneReq("ovr", "'layer':'overlay','scope':'session','startPaused':true,'fade':0,"
+            OkOut(store.Create("mcp", CreateReq("ovr", "'layer':'overlay','scope':'session','startPaused':true,'fade':0,"
                 "'objects':[{'id':'b','kind':'box','center':[0,0,20],'size':[2,2,2],'outline':false,'color':'#00FF00'}]")), "overlay");
             auto s = Draw3D::FrameSnapshot();
             @s.cam = PacketCam();

@@ -119,6 +119,7 @@ namespace Draw3D {
         auto store = SceneStore();
         auto req = Json::Object();
         req["scene"] = "demo-bounds";
+        req["layer"] = "overlay"; // bounds evaluation is layer-independent
         req["objects"] = objects;
         req["scope"] = "session";
         req["startPaused"] = true;
@@ -293,6 +294,7 @@ namespace Draw3D {
         for (uint i = 0; i < objects.Length; i++) list.Add(DemoObject(objects[int(i)], f, center, distanceM, warnings, i));
         auto input = Json::Object();
         input["scene"] = scene;
+        input["layer"] = "overlay"; // a demo must be visible in every renderer mode (R77)
         input["objects"] = list;
         input["replace"] = true;
         input["ttlSec"] = kDemoTtlSec;

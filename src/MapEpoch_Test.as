@@ -37,7 +37,7 @@ namespace Tests {
         auto store = Draw3D::SceneStore();
         if (Draw3D::ReconcileWith(t, store, EpId("Menu")) != 1) throw("Expected the first epoch to be 1");
         if (Draw3D::ReconcileWith(t, store, EpId("Editor", kEp_Editor1, kEp_Map1, "uidA")) != 2) throw("Expected opening the editor to start epoch 2");
-        OkOut(store.Create("mcp", SceneReq("m")), "map scene in the editor");
+        OkOut(store.Create("mcp", CreateReq("m")), "map scene in the editor");
         // Press test and drive; the test-drive frames expose the playground copy, then return to editing.
         EpFeed(t, EpId("Editor", kEp_Editor1, kEp_Map1, "uidA", true), false, 2, "test-drive starts");
         EpFeed(t, EpId("Editor", kEp_Editor1, kEp_Pg, "uidA", true), false, 2, "test-drive on the playground copy");
@@ -56,8 +56,8 @@ namespace Tests {
         auto t = Draw3D::EpochTracker();
         auto store = Draw3D::SceneStore();
         Draw3D::ReconcileWith(t, store, EpId("Play", kEp_Map1, 0, "uidA"));
-        OkOut(store.Create("mcp", SceneReq("m")), "map scene while playing");
-        OkOut(store.Create("mcp", SceneReq("s", "'scope':'session'")), "session scene while playing");
+        OkOut(store.Create("mcp", CreateReq("m")), "map scene while playing");
+        OkOut(store.Create("mcp", CreateReq("s", "'scope':'session'")), "session scene while playing");
         if (Draw3D::ReconcileWith(t, store, EpId("Menu")) != 2) throw("Expected leaving to the menu to start epoch 2");
         ExpectNoScene(store, "mcp", "m", "map scene after the menu");
         GetQ(store, "mcp", "s");
@@ -115,7 +115,7 @@ namespace Tests {
         auto t = Draw3D::EpochTracker();
         auto store = Draw3D::SceneStore();
         Draw3D::ReconcileWith(t, store, EpId("Editor", kEp_Editor1, kEp_Map1, ""));
-        OkOut(store.Create("mcp", SceneReq("m")), "map scene on an unsaved map");
+        OkOut(store.Create("mcp", CreateReq("m")), "map scene on an unsaved map");
         if (Draw3D::ReconcileWith(t, store, EpId("Editor", kEp_Editor1, kEp_Map1, "uidA")) != 1) throw("Expected the first save to keep epoch 1");
         GetQ(store, "mcp", "m");
         EpFeed(t, EpId("Editor", kEp_Editor1, kEp_Map1, "uidA"), false, 1, "after the save");
@@ -140,7 +140,7 @@ namespace Tests {
         auto t = Draw3D::EpochTracker();
         auto store = Draw3D::SceneStore();
         Draw3D::ReconcileWith(t, store, EpId("Editor", kEp_Editor1, kEp_Map1, "uidA"));
-        OkOut(store.Create("mcp", SceneReq("m")), "map scene");
+        OkOut(store.Create("mcp", CreateReq("m")), "map scene");
         // R33: the same map reopened in the same editor, with the freed challenge's address reused.
         EpFeed(t, EpReload(kEp_Editor1), false, 1, "reload frame");
         EpFeed(t, EpReload(kEp_Editor1), false, 1, "second reload frame");
@@ -246,7 +246,7 @@ namespace Tests {
         // The suite runs without yielding, so no frame interleaves.
         const string name = "selfcheck-update-ticks";
         Draw3D::g_store.Close("mcp", SceneReq(name));
-        OkOut(Draw3D::g_store.Create("mcp", SceneReq(name, "'scope':'session','ttlSec':60")), "create in g_store");
+        OkOut(Draw3D::g_store.Create("mcp", CreateReq(name, "'scope':'session','ttlSec':60")), "create in g_store");
         string err = "";
         try {
             double t0 = double(GetQ(Draw3D::g_store, "mcp", name)["playback"]["timeSec"]);

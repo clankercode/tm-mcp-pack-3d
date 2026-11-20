@@ -69,11 +69,12 @@ namespace Draw3D {
         return true;
     }
 
-    Json::Value@ InspectObject(EvalObj@ e, CamSnap@ cam, bool sceneVisible) {
+    Json::Value@ InspectObject(EvalObj@ e, CamSnap@ cam, bool sceneVisible, const string &in forcedState = "") {
         auto o = Json::Object();
         o["id"] = e.o.id;
         o["kind"] = e.o.kind;
-        string state = sceneVisible ? e.state : kStHidden;
+        // A skipped world scene's objects report layerUnavailable (R77); the spatial state stays behind it.
+        string state = forcedState.Length > 0 ? forcedState : sceneVisible ? e.state : kStHidden;
         o["state"] = state;
         bool camOk = cam !is null && cam.ok;
         if (camOk && e.resolved && state != kStHidden) o["distanceM"] = e.distanceM;
@@ -132,10 +133,12 @@ namespace Draw3D {
         auto objects = Json::Array();
         array<EvalObj@> framed;
         array<EvalObj@> callouts;
+        // R77: a world scene that is being skipped reports layerUnavailable per object.
+        string skipState = SceneSkipped(s) ? kStLayerUnavailable : "";
         for (uint i = 0; i < evals.Length; i++) {
             auto e = evals[i];
             if (ids !is null && ids.Find(e.o.id) < 0) continue;
-            objects.Add(InspectObject(e, cam, s.visible));
+            objects.Add(InspectObject(e, cam, s.visible, skipState));
             if (!e.resolved || !e.o.visible) continue;
             framed.InsertLast(e);
             if (e.o.kind == "callout") callouts.InsertLast(e);

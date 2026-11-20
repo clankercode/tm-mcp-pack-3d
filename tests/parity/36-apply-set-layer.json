@@ -1,13 +1,15 @@
 {
- "tool": "SetPlayback",
+ "tool": "ApplyScene",
  "input": {
   "scene": "{scene}",
-  "action": "seek",
-  "t": 0.5
+  "set": {
+   "layer": "overlay"
+  }
  },
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [
     {
      "id": "route",

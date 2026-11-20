@@ -1,0 +1,17 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": "invalid_input",
+  "pack": {
+   "code": "layer_required",
+   "path": "layer",
+   "hint": "layer is required: \"world\" (hidden behind the game's world; native only) or \"overlay\" (always on top; every mode)"
+  }
+ }
+}

@@ -683,14 +683,15 @@ namespace Draw3D {
         return e.o.kind == "ring" ? 48 : e.o.kind == "box" ? 24 : 1;
     }
 
-    void RenderVector(FrameSnapshot@ s) {
-        g_vectorBudgetSkipped = 0;
-        if (s is null || s.cam is null || !s.cam.ok || s.empty) return;
+    // The vector renderer has no depth, so a world scene is skipped, never x-ray (R77): nothing from a
+    // skipped scene is admitted (marks; callouts are skipped in the callout pass).
+    uint VectorAdmit(FrameSnapshot@ s) {
         uint count = 0;
         double work = 0;
         for (uint i = 0; i < s.objs.Length; i++) {
             auto e = s.objs[i];
             if (e is null || e.o is null) continue;
+            if (SceneSkipped(e.scene)) continue;
             if (e.state != kStOnscreen && e.state != kStPartial && e.state != kStTooSmall) continue;
             if (!(e.alpha * e.color.w > 0) || e.o.kind == "callout") continue;
             auto path = cast<PathObj>(e.o);
@@ -701,6 +702,20 @@ namespace Draw3D {
             if (count == g_vectorItems.Length) g_vectorItems.InsertLast(VectorItem());
             g_vectorItems[count++].Set(i, e, s.cam);
         }
+        return count;
+    }
+
+    // Test seam: how many objects the vector renderer would admit for this snapshot.
+    uint VectorAdmissions(FrameSnapshot@ s) {
+        if (s is null || s.cam is null || !s.cam.ok || s.empty) return 0;
+        g_vectorBudgetSkipped = 0;
+        return VectorAdmit(s);
+    }
+
+    void RenderVector(FrameSnapshot@ s) {
+        g_vectorBudgetSkipped = 0;
+        if (s is null || s.cam is null || !s.cam.ok || s.empty) return;
+        uint count = VectorAdmit(s);
         if (count == 0) return;
         g_vectorItems.SortAsc(0, count);
         VectorBegin(s.cam);

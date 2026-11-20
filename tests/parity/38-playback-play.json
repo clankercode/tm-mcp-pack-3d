@@ -1,14 +1,13 @@
 {
- "tool": "Inspect",
+ "tool": "SetPlayback",
  "input": {
   "scene": "{scene}",
-  "ids": [
-   "zone"
-  ]
+  "action": "play"
  },
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [
     {
      "id": "route",

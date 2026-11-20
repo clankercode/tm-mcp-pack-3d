@@ -117,7 +117,7 @@ namespace Draw3D {
     }
 
     const array<string> kObjectKinds = {"box", "path", "sphere", "ring", "callout"};
-    const array<string> kCommonKeys = {"id", "kind", "color", "opacity", "visible", "emphasis", "visibility"};
+    const array<string> kCommonKeys = {"id", "kind", "color", "opacity", "visible", "emphasis"};
 
     // A detached deep copy. Scalars are rebuilt directly rather than parsed as a document.
     Json::Value@ CloneJson(Json::Value@ value) {
@@ -213,6 +213,11 @@ namespace Draw3D {
     }
 
     void NormalizeCommon(Obj@ o, Json::Value@ s, V@ v, const string &in path, Canon@ c) {
+        // R77: `visibility` is removed; occlusion is the scene's layer (spec 04 § Objects). The unknown-key
+        // rejection names it, with a hint that says where the choice lives now.
+        if (v.ok() && s.HasKey("visibility"))
+            v.Fail("bad_request", JoinPath(path, "visibility"), "Unknown key.",
+                "visibility is removed; occlusion is the scene's layer (\"world\" or \"overlay\", Draw3D.CreateScene / Draw3D.SetLayer).");
         string color = "accent";
         if (v.ok() && s.HasKey("color")) {
             if (s["color"].GetType() == Json::Type::String) color = string(s["color"]);
@@ -228,17 +233,11 @@ namespace Draw3D {
         o.visible = v.Bool(s, "visible", true, path);
         const array<string> emphasis = {"primary", "secondary"};
         o.secondary = v.Enum(s, "emphasis", emphasis, "primary", path) == "secondary";
-        const array<string> visibility = {"always", "terrain"};
-        string vis = v.Enum(s, "visibility", visibility, "always", path);
-        if (v.ok() && vis == "terrain")
-            v.Fail("unsupported_visibility", JoinPath(path, "visibility"), "visibility \"terrain\" is not supported in v1.",
-                "Use \"always\"; marks draw over terrain in v1.");
 
         c.Fill(c.root, s, "color", Json::Value("accent"), "");
         c.Fill(c.root, s, "opacity", Json::Value(1), "");
         c.Fill(c.root, s, "visible", Json::Value(true), "");
         c.Fill(c.root, s, "emphasis", Json::Value("primary"), "");
-        c.Fill(c.root, s, "visibility", Json::Value("always"), "");
     }
 
     // Colour-paired default width for path stroke, box outline and ring widths. Integer percentages

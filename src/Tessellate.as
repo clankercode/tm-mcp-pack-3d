@@ -99,6 +99,7 @@ namespace Draw3D {
         private vec3 light;
         private vec4 color, dark;
         private uint8 layer;
+        private uint8 worldLayer; // 1 while the object being emitted is on a "world" scene (R77)
         // A cache fragment is built alone: its first stroke layer and dash index continue the frame's prefix.
         uint8 layerBase;
         uint dashBase;
@@ -141,8 +142,15 @@ namespace Draw3D {
             @cam = null;
         }
 
-        // One object's geometry, appended to the arrays; returns its translucent range flags.
+        // One object's geometry, appended to the arrays; returns its translucent range flags, with the
+        // scene's layer bit (R77) applied to the range and to everything emitted below.
         private uint Emit(EvalObj@ e, PathObj@ path, TessRoute@ route) {
+            worldLayer = e.scene !is null && e.scene.layer == "world" ? uint8(1) : uint8(0);
+            uint flags = EmitKind(e, path, route);
+            return worldLayer != 0 ? flags | kRangeWorld : flags;
+        }
+
+        private uint EmitKind(EvalObj@ e, PathObj@ path, TessRoute@ route) {
             color = SrgbToLinear(e.color);
             color.w *= e.alpha;
             if (e.o.kind == "box") return Box(e, cast<BoxObj>(e.o));
@@ -200,6 +208,7 @@ namespace Draw3D {
             trans.Resize(0); transColors.Resize(0);
             strokes.Resize(0); ranges.Resize(0); dashes.Resize(0);
             layer = 0;
+            worldLayer = 0;
             layerBase = 0;
             dashBase = 0;
             degenerate = 0;
@@ -292,7 +301,9 @@ namespace Draw3D {
             int x = PacketSnorm(n.x), y = PacketSnorm(n.y), z = PacketSnorm(n.z);
             if (color.w >= 1) {
                 solid.InsertLast(p);
-                normals.InsertLast((uint(x) & 255) | ((uint(y) & 255) << 8) | ((uint(z) & 255) << 16));
+                // The packed normal's fourth byte is the world layer (ABI 1.1: solid byte 15).
+                normals.InsertLast((uint(x) & 255) | ((uint(y) & 255) << 8) | ((uint(z) & 255) << 16)
+                    | (uint(worldLayer) << 24));
                 solidColors.InsertLast(PacketRGBA(color));
             } else {
                 trans.InsertLast(p);
@@ -333,7 +344,7 @@ namespace Draw3D {
             stroke.rgba = rgba;
             stroke.dash = dash;
             stroke.layer = layer;
-            stroke.flags = uint8(flags);
+            stroke.flags = uint8(worldLayer != 0 ? flags | kStrokeWorld : flags);
             stroke.caps = uint16(caps);
             strokes.InsertLast(stroke);
         }

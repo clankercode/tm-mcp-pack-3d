@@ -2,17 +2,17 @@
  "tool": "CreateScene",
  "input": {
   "scene": "{scene}",
+  "layer": "terrain",
   "objects": [],
   "scope": "session",
-  "ttlSec": 60,
-  "schema": 2
+  "ttlSec": 60
  },
  "expect": {
   "adapter": null,
   "pack": {
-   "code": "bad_request",
-   "path": "schema",
-   "hint": "This pack supports schema 1."
+   "code": "bad_value",
+   "path": "layer",
+   "hint": "Use one of: world, overlay."
   }
  }
 }

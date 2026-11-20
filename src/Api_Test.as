@@ -201,7 +201,7 @@ namespace Tests {
     [Test]
     void WriteOutputs_RenderWorld(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        ExpectRenderWorld(OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world','objects':[" + kBall + "]")), "create"),
+        ExpectRenderWorld(OkOut(store.Create("mcp", CreateReq("tour", "'layer':'world','objects':[" + kBall + "]")), "create"),
             "CreateScene");
         ExpectRenderWorld(OkOut(store.Apply("mcp", SceneReq("tour", "'ops':[]")), "apply"), "ApplyScene");
         ExpectRenderWorld(OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'pause'")), "pause"), "SetPlayback");
@@ -212,7 +212,7 @@ namespace Tests {
         auto cam = DemoCam();
         ExpectRenderWorld(DemoOk(store, "{'name':'route','scene':'demo-t17'}", cam), "Demo");
         // The read tools carry none.
-        OkOut(store.Create("mcp", SceneReq("read", "'objects':[" + kBall + "]")), "create for reads");
+        OkOut(store.Create("mcp", CreateReq("read", "'objects':[" + kBall + "]")), "create for reads");
         if (GetQ(store, "mcp", "read").HasKey("render")) throw("GetScene carries no render object");
         if (OkOut(store.List("mcp", Json::Object()), "list").HasKey("render")) throw("ListScenes carries no render object");
     }
@@ -373,10 +373,10 @@ namespace Tests {
         DemoOk(store, "{'name':'region'}", cam);
         auto again = DemoOk(store, "{'name':'region'}", cam);
         if (int(again["revision"]) != 2) throw("A demo replaces its own scene: revision " + int(again["revision"]));
-        OkOut(store.Create("mcp", SceneReq("mine")), "plain scene");
+        OkOut(store.Create("mcp", CreateReq("mine")), "plain scene");
         ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'tour','scene':'mine'}"), cam), "scene_exists", "scene", "not a demo scene");
         // A CreateScene replace clears the marker.
-        OkOut(store.Create("mcp", SceneReq("demo-region", "'replace':true")), "replace the demo");
+        OkOut(store.Create("mcp", CreateReq("demo-region", "'replace':true")), "replace the demo");
         ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'region'}"), cam), "scene_exists", "scene", "replaced demo scene");
         ExpectErr(Draw3D::DemoWith(Draw3D::SceneStore(), Jq("{'name':'tour'}"), Draw3D::CamSnap()), "renderer_unavailable", "", "no camera");
         ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'tour','distanceM':5}"), cam), "bad_value", "distanceM", "below 10 m");
@@ -395,7 +395,7 @@ namespace Tests {
         for (uint k = 0; k < viewports.Length; k++) {
             auto cam = DemoCam(0, 0, 60, viewports[k]);
             auto store = Draw3D::SceneStore();
-            OkOut(store.Create("mcp", SceneReq("box", "'objects':[{'id':'b','kind':'box','min':[0,0,0],'max':[20,10,40]}]")), "create");
+            OkOut(store.Create("mcp", CreateReq("box", "'objects':[{'id':'b','kind':'box','min':[0,0,0],'max':[20,10,40]}]")), "create");
             auto res = Draw3D::InspectWith(store.scenes[0], null, null, cam, null, 0);
             auto view = res["suggestedView"];
             if (!view.HasKey("target") || !view["target"].HasKey("x") || !view.HasKey("targetDistance"))
@@ -418,7 +418,7 @@ namespace Tests {
         auto cam = DemoCam();
         auto store = Draw3D::SceneStore();
         string front = Jv(cam.pos + cam.dir * 60), back = Jv(cam.pos - cam.dir * 60);
-        OkOut(store.Create("mcp", SceneReq("s", "'objects':[{'id':'front','kind':'sphere','center':" + front + "},"
+        OkOut(store.Create("mcp", CreateReq("s", "'objects':[{'id':'front','kind':'sphere','center':" + front + "},"
             "{'id':'back','kind':'sphere','center':" + back + "},"
             "{'id':'note','kind':'callout','anchor':{'object':'front'},'text':'hi','maxDistanceM':10},"
             "{'id':'off','kind':'ring','center':" + front + ",'visible':false}]")), "create");

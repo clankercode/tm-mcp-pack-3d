@@ -18,6 +18,7 @@ namespace Draw3D {
         float alpha, reveal, dashPhase, pulse, pulseAlpha, depth;
         uint8 layerBase;
         uint dashBase;
+        uint8 world;       // the scene's layer bit (R77): SetLayer changes it, so the fragment rebuilds
         TessCount counts;
         uint rangeFlags;
         uint order;        // index in this tick's snapshot (the range sort's last tie-break), set at admission
@@ -30,7 +31,8 @@ namespace Draw3D {
         bool Matches(EvalObj@ e, uint8 layer, uint dash) const {
             return o is e.o && alpha == e.alpha && center == e.center && dashPhase == e.dashPhase && reveal == e.reveal
                 && pulse == e.pulse && pulseAlpha == e.pulseAlpha && depth == e.depth && color == e.color
-                && layerBase == layer && dashBase == dash && sceneSeq == e.sceneSeq;
+                && layerBase == layer && dashBase == dash && sceneSeq == e.sceneSeq
+                && world == (e.scene !is null && e.scene.layer == "world" ? 1 : 0);
         }
 
         void Key(EvalObj@ e, uint8 layer, uint dash) {
@@ -46,6 +48,7 @@ namespace Draw3D {
             depth = e.depth;
             layerBase = layer;
             dashBase = dash;
+            world = e.scene !is null && e.scene.layer == "world" ? uint8(1) : uint8(0);
         }
     }
 

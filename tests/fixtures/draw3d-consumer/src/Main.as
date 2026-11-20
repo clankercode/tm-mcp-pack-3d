@@ -20,6 +20,7 @@ Json::Value@ Typed(const string &in tool, Json::Value@ input) {
     if (tool == "Status") return Draw3D::Status(input);
     if (tool == "CreateScene") return Draw3D::CreateScene(input);
     if (tool == "ApplyScene") return Draw3D::ApplyScene(input);
+    if (tool == "SetLayer") return Draw3D::SetLayer(input);
     if (tool == "SetPlayback") return Draw3D::SetPlayback(input);
     if (tool == "GetScene") return Draw3D::GetScene(input);
     if (tool == "ListScenes") return Draw3D::ListScenes(input);
@@ -45,7 +46,8 @@ Json::Value@ Builders() {
     o["CalloutOn"] = Draw3D::CalloutOn("co", "s", "On the sphere");
     auto objs = Json::Array();
     objs.Add(o["PathPoints"]);
-    o["Scene"] = Draw3D::Scene("fixture", objs);
+    o["Scene"] = Draw3D::Scene("fixture", "overlay", objs);
+    o["Layer"] = Draw3D::Layer("fixture", "world");
     o["OpPut"] = Draw3D::OpPut(o["SphereAt"]);
     auto fields = Json::Object();
     fields["color"] = "focus";

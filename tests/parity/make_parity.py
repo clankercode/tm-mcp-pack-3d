@@ -16,11 +16,11 @@ BALL = {"id": "ball", "kind": "sphere", "radiusM": 0.8, "follow": {"path": "rout
 ZONE = {"id": "zone", "kind": "box", "min": [0, 0, 0], "max": [10, 5, 10], "color": "info"}
 RING = {"id": "ring", "kind": "ring", "center": [5, 10, 5], "radiusM": 3}
 NOTE = {"id": "note", "kind": "callout", "anchor": {"object": "ball"}, "text": "Shortcut", "target": {"screen": [0.7, 0.2]}}
-BASE = {"scene": "{scene}", "objects": [ROUTE, BALL, ZONE], "scope": "session", "ttlSec": 120}
+BASE = {"scene": "{scene}", "layer": "overlay", "objects": [ROUTE, BALL, ZONE], "scope": "session", "ttlSec": 120}
 
 
 def with_objects(*objs, **extra):
-    s = {"scene": "{scene}", "objects": list(objs), "scope": "session", "ttlSec": 120}
+    s = {"scene": "{scene}", "layer": "overlay", "objects": list(objs), "scope": "session", "ttlSec": 120}
     s.update(extra)
     return s
 
@@ -60,6 +60,12 @@ CASES = [
     ("apply-revision-conflict", "ApplyScene", {"scene": "{scene}", "expectRevision": 5, "ops": [{"op": "remove", "id": "zone"}]}, [BASE]),
     ("apply-no-such-object", "ApplyScene", {"scene": "{scene}", "ops": [{"op": "remove", "id": "nope"}]}, [BASE]),
     ("apply-no-such-scene", "ApplyScene", {"scene": "{scene}", "ops": [{"op": "remove", "id": "zone"}]}, []),
+    # SetLayer (R77): the layer is a revisioned write on both paths.
+    ("setlayer-overlay", "SetLayer", {"scene": "{scene}", "layer": "overlay"}, [BASE]),
+    ("setlayer-world", "SetLayer", {"scene": "{scene}", "layer": "world"}, [BASE]),
+    ("setlayer-no-such-scene", "SetLayer", {"scene": "{scene}", "layer": "world"}, []),
+    ("setlayer-bad-layer", "SetLayer", {"scene": "{scene}", "layer": "terrain"}, [BASE]),
+    ("apply-set-layer", "ApplyScene", {"scene": "{scene}", "set": {"layer": "overlay"}}, [BASE]),
     # SetPlayback: every action.
     ("playback-pause", "SetPlayback", {"scene": "{scene}", "action": "pause"}, [BASE]),
     ("playback-play", "SetPlayback", {"scene": "{scene}", "action": "play"}, [BASE]),

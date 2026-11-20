@@ -65,11 +65,12 @@ namespace Draw3D {
             request["finishedAtMs"] = nowMs;
         }
 
-        // Write outputs: {mode, reason?}.
+        // Write outputs: {mode, reason?, world} (spec 05: the six write tools carry the layer state).
         Json::Value@ RenderJson() {
             auto r = Json::Object();
             r["mode"] = mode;
             if (reason.Length > 0) r["reason"] = reason;
+            r["world"] = WorldJson();
             return r;
         }
 
@@ -94,4 +95,76 @@ namespace Draw3D {
     string RenderMode() { return g_renderer.mode; }
 
     Json::Value@ RenderState() { return g_renderer.RenderJson(); }
+
+    // ---- The world layer's draw state (R77, spec 02 § World layer, spec 05 § Status) ------------------
+
+    // Pure: the world-layer reason from the renderer's own reason and whether a scene-depth view is in
+    // use (D3Stats sceneDepthState 1). "" when world marks can draw now. The renderer's own
+    // disabled_by_setting means the vector renderer was chosen, which is the world layer's not_native;
+    // the world layer's own setting turns it off with disabled_by_setting (spec 02 § World layer).
+    string WorldLayerReason(const string &in nativeReason, bool sceneDepthOk) {
+        if (WorldLayer == WorldChoice::Off) return "disabled_by_setting";
+        if (nativeReason.Length == 0) return sceneDepthOk ? "" : "not_native";
+        if (nativeReason.StartsWith("unsupported_build:") || nativeReason.StartsWith("gate_failed:")) return nativeReason;
+        if (nativeReason == "device_lost") return "device_lost";
+        return "not_native";
+    }
+
+    // The scene depth in use (from the cached D3Stats), zeroed before the DLL loads.
+    Json::Value@ DepthJson() {
+        auto d = Json::Object();
+        d["w"] = g_native.SceneDepthW();
+        d["h"] = g_native.SceneDepthH();
+        d["format"] = g_native.SceneDepthFormat();
+        d["samples"] = g_native.SceneDepthSamples();
+        return d;
+    }
+
+    // {available, reason?, overUi: true, depth} — overUi states the v1 limitation that world marks are
+    // hidden behind the game's world but still drawn over the game's UI.
+    Json::Value@ WorldJson() {
+        auto w = Json::Object();
+        w["overUi"] = true;
+        w["depth"] = DepthJson();
+        string reason = WorldLayerReason(NativeReason(), g_native.bound && g_native.SceneDepthState() == 1);
+        if (reason.Length > 0) {
+            w["available"] = false;
+            w["reason"] = reason;
+        } else {
+            w["available"] = true;
+        }
+        return w;
+    }
+
+    string WorldReasonText() {
+        return WorldLayerReason(NativeReason(), g_native.bound && g_native.SceneDepthState() == 1);
+    }
+
+    bool WorldDraws() { return WorldReasonText().Length == 0; }
+
+    // A world scene is skipped (never x-ray) whenever the world layer cannot draw; overlay never is.
+    bool SceneSkipped(Scene@ s) {
+        return s !is null && s.layer == "world" && !WorldDraws();
+    }
+
+    // Status: {overlay: {available: true}, world: <WorldJson>}.
+    Json::Value@ LayersJson() {
+        auto o = Json::Object();
+        auto overlay = Json::Object();
+        overlay["available"] = true;
+        o["overlay"] = overlay;
+        o["world"] = WorldJson();
+        return o;
+    }
+
+    // The caller's scenes per layer, for Status sceneLayers.
+    Json::Value@ SceneLayersJson(const string &in owner) {
+        auto o = Json::Object();
+        for (uint i = 0; i < g_store.scenes.Length; i++) {
+            if (g_store.scenes[i].owner != owner) continue;
+            string layer = g_store.scenes[i].layer;
+            o[layer] = (o.HasKey(layer) ? int(o[layer]) : 0) + 1;
+        }
+        return o;
+    }
 }

@@ -60,6 +60,10 @@ namespace Draw3D {
         // Samples the device, immediate context and swapchain through the profile's offsets. Every hop must be
         // non-null and 8-byte aligned; any failure returns false with err "read" (or "viewport").
         bool Sample(BuildProfile@ p, uint64 &out dev, uint64 &out ctx, uint64 &out sc, string &out err);
+        // R77/T17: the scene-depth ID3D11Texture2D through the profile's sceneDepth hops (the first is a
+        // field of the live viewport nod, the rest fault-safe pointer hops). Only called when the profile
+        // has hops; an empty chain reads nothing.
+        bool SampleDepth(BuildProfile@ p, uint64 &out tex, string &out err);
     }
 
     class LiveNativeEnv : NativeEnv {
@@ -93,14 +97,32 @@ namespace Draw3D {
             }
             return true;
         }
+
+        // The scene-depth texture (R77/T17): viewport nod + sceneDepth[0], then the pointer hops. The
+        // world layer re-resolves the chain every frame in Render (spec 02 § World layer); this never
+        // runs from the publish tick.
+        bool SampleDepth(BuildProfile@ p, uint64 &out tex, string &out err) {
+            tex = 0; err = "";
+            if (p.sceneDepth.Length == 0) { err = "chain"; return false; }
+            auto app = GetApp();
+            auto vp = app is null ? null : cast<CDx11Viewport>(app.Viewport);
+            if (vp is null) { err = "viewport"; return false; }
+            uint64 cur = Dev::GetOffsetUint64(vp, p.sceneDepth[0]);
+            for (uint i = 1; i < p.sceneDepth.Length; i++) {
+                if (cur == 0 || cur % 8 != 0 || !Hop(cur, p.sceneDepth[i], cur)) { err = "read"; return false; }
+            }
+            if (cur == 0 || cur % 8 != 0) { err = "read"; return false; }
+            tex = cur;
+            return true;
+        }
     }
 
     // D3_* results (spec 03 § Exports).
     const int kD3Ok = 0, kD3ErrArgs = 1, kD3ErrBind = 2, kD3ErrState = 3, kD3ErrDeviceLost = 4, kD3ErrPacket = 5,
         kD3ErrResource = 6, kD3ErrRegistry = 7;
-    const uint kAbiMajor = 0x01, kAbiMinMinor = 0x00;
-    const uint kScratchBytes = 4096; // D3Stats (100), D3BindingInfo (40), the token (8), D3_Images (64 × 32 = 2048)
-    const uint kStatsBytes = 100;      // with the trailing G0 fields; an older image writes 92 and says so in `size`
+    const uint kAbiMajor = 0x01, kAbiMinMinor = 0x01; // 1.1 since R77/T17 (D3_SetSceneDepth)
+    const uint kScratchBytes = 4096; // D3Stats (132), D3BindingInfo (40), the token (8), D3_Images (64 × 32 = 2048)
+    const uint kStatsBytes = 132;      // 1.1 with the trailing world-layer fields; older images write less and say so in `size`
     const uint kStatsBytesV10 = 92;
     const uint kD3DiagPresent = 3;     // D3_SetOptions key: the G0 nesting diagnostic (spec 03 § D3Stats)
     const uint kImageBytes = 32;
@@ -165,7 +187,8 @@ namespace Draw3D {
         Import::Library@ lib;
         Import::Function@ abiVersion, releaseAll, bind, bindingInfo, detach, submitFrame, drawNow, setOptions, stats,
             images, lastError;
-        Import::Function@ copyBytes; // additive (T14b, R76); a DLL without it keeps the uncached encoder
+        Import::Function@ copyBytes;    // additive (T14b, R76); a DLL without it keeps the uncached encoder
+        Import::Function@ setSceneDepth; // 1.1 (R77/T17); a DLL without it cannot draw world marks
         string path;
         uint abi;
 
@@ -186,11 +209,13 @@ namespace Draw3D {
             @images = lib.GetFunction("D3_Images");
             @lastError = lib.GetFunction("D3_LastError");
             @copyBytes = lib.GetFunction("D3_CopyBytes");
+            @setSceneDepth = lib.GetFunction("D3_SetSceneDepth");
             if (abiVersion is null || releaseAll is null || bind is null || bindingInfo is null || detach is null
                 || submitFrame is null || drawNow is null || setOptions is null || stats is null || images is null
                 || lastError is null) return "abi_mismatch";
             abi = abiVersion.CallUInt32();
             if (((abi >> 16) & 0xFF) != kAbiMajor || ((abi >> 8) & 0xFF) < kAbiMinMinor) return "abi_mismatch";
+            if (setSceneDepth is null) return "abi_mismatch"; // 1.1 without the world-layer export
             return "";
         }
 
@@ -227,6 +252,10 @@ namespace Draw3D {
         Json::Value@ statsJson = Json::Object();
         Json::Value@ imagesJson = Json::Array();
         bool requestRunning = false;
+        // R77/T17: the scene-depth pointer last handed to D3_SetSceneDepth, and why the world layer
+        // cannot draw now ("" when it can). Set only from Render(); never from the publish tick.
+        uint64 lastDepthPtr = 0;
+        string worldReason = "";
 
         NativeRenderer() {
             @env = LiveNativeEnv();
@@ -298,6 +327,7 @@ namespace Draw3D {
         void Detach(const string &in why) {
             bindDue = false;
             window.Reset();
+            lastDepthPtr = 0; // a new binding holds no scene-depth view
             if (bound && lib !is null) {
                 int rc = lib.detach.CallInt32(token);
                 if (rc != kD3Ok) warn("Draw3D: D3_Detach returned " + rc + " (" + lib.LastError() + ")");
@@ -483,6 +513,7 @@ namespace Draw3D {
         // From Render() in native mode.
         void DrawNow() {
             if (!bound) return;
+            UpdateSceneDepth(); // re-resolve the chain and hand it to the DLL, in the same call, no yield
             int rc = lib.drawNow.CallInt32(token);
             if (rc == kD3Ok) return;
             if (rc == kD3ErrDeviceLost) {
@@ -494,6 +525,50 @@ namespace Draw3D {
             // Other failures are per-frame (recorded in D3_LastError and Stats); the binding stays.
         }
 
+        // The cached D3Stats scene-depth fields (the world layer's Status depth block).
+        uint SceneDepthState() { return statsJson.HasKey("sceneDepthState") ? uint(double(statsJson["sceneDepthState"])) : 0; }
+        uint SceneDepthW() { return statsJson.HasKey("sceneDepthW") ? uint(double(statsJson["sceneDepthW"])) : 0; }
+        uint SceneDepthH() { return statsJson.HasKey("sceneDepthH") ? uint(double(statsJson["sceneDepthH"])) : 0; }
+        uint SceneDepthFormat() { return statsJson.HasKey("sceneDepthFormat") ? uint(double(statsJson["sceneDepthFormat"])) : 0; }
+        uint SceneDepthSamples() { return statsJson.HasKey("sceneDepthSamples") ? uint(double(statsJson["sceneDepthSamples"])) : 0; }
+        uint WorldSkipped() { return statsJson.HasKey("worldSkipped") ? uint(double(statsJson["worldSkipped"])) : 0; }
+
+        // Reads the profile's sceneDepth chain (spec 02 § World layer: re-resolved every frame, from
+        // Render only). An empty chain reads nothing and makes the world layer unsupported_build.
+        uint64 ReadSceneDepth() {
+            worldReason = "";
+            if (profile is null || profile.sceneDepth.Length == 0) {
+                worldReason = "unsupported_build";
+                return 0;
+            }
+            uint64 tex;
+            string err;
+            if (env.SampleDepth(profile, tex, err)) return tex;
+            worldReason = "not_found";
+            return 0;
+        }
+
+        // From DrawNow: re-resolve the depth and hand it to the DLL (or 0 to clear). The DLL keeps the
+        // view on an equal pointer, so only a change calls COM. Render() never yields between this and
+        // D3_DrawNow, so the view is this frame's (Gate G8/P3).
+        void UpdateSceneDepth() {
+            if (lib is null || lib.setSceneDepth is null) return;
+            uint64 ptr = 0;
+            if (WorldLayer == WorldChoice::Off) {
+                worldReason = "disabled_by_setting";
+            } else {
+                ptr = ReadSceneDepth();
+            }
+            if (ptr != lastDepthPtr) {
+                int rc = lib.setSceneDepth.CallInt32(ptr, token);
+                if (rc != kD3Ok) {
+                    warn("Draw3D: D3_SetSceneDepth returned " + rc + " (" + lib.LastError() + ")");
+                    return;
+                }
+                lastDepthPtr = ptr;
+            }
+        }
+
         void ReadStats() {
             if (lib is null || !Scratch()) return;
             int n = lib.stats.CallInt32(scratch, kStatsBytes);
@@ -501,7 +576,9 @@ namespace Draw3D {
             const array<string> names = {"size", "abiVersion", "state", "msaa", "overlayW", "overlayH", "backbufferFormat",
                 "drawOpportunities", "framesDrawn", "missedOpportunities", "packetsAccepted", "packetsRejected",
                 "lastPacketBytes", "solidVerts", "translucentVerts", "strokeSegs", "gpuMsLast", "cpuUsLast",
-                "resizes", "deviceLost", "binds", "wrongThreadCalls", "pinned", "presentNested", "drawThreadId"};
+                "resizes", "deviceLost", "binds", "wrongThreadCalls", "pinned", "presentNested", "drawThreadId",
+                "sceneDepthState", "sceneDepthW", "sceneDepthH", "sceneDepthFormat", "sceneDepthSamples",
+                "worldRecordsDrawn", "worldSkipped", "sceneDepthChanges"};
             uint fields = Math::Min(names.Length, uint(n) / 4);
             auto o = Json::Object();
             for (uint i = 0; i < fields; i++) {

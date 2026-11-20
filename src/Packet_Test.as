@@ -202,7 +202,7 @@ namespace Tests {
             IO::File file(IO::FromStorageFolder("canonical.packet"), IO::FileMode::Write);
             file.Write(raw);
             file.Close();
-            const string expected = "T17-STEP5-REGENERATED-1.1-GOLDEN-00000000000000000000000000000000000000000000000000";
+            const string expected = "a8a193097b8362ce73311024f87d2ec3bf37e6dcd29b2f4b304dae6bd73e6b9a";
             string hash = Crypto::Sha256(raw);
             if (hash != expected) throw("Canonical packet SHA-256 mismatch: " + hash + "; expected " + expected);
             print("canonical.packet sha256: " + hash);

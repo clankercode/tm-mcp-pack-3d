@@ -1,13 +1,13 @@
 {
- "tool": "SamplePath",
+ "tool": "SetPlayback",
  "input": {
   "scene": "{scene}",
-  "id": "route",
-  "count": 5
+  "action": "pause"
  },
  "setup": [
   {
    "scene": "{scene}",
+   "layer": "overlay",
    "objects": [
     {
      "id": "route",

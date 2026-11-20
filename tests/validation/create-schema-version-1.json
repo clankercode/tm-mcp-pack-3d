@@ -1,0 +1,19 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "layer": "overlay",
+  "objects": [],
+  "scope": "session",
+  "ttlSec": 60,
+  "schema": 1
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_request",
+   "path": "schema",
+   "hint": "schema 2: CreateScene needs layer; see consumer-migration-r77.md"
+  }
+ }
+}

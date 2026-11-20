@@ -1020,6 +1020,20 @@ isolated Wine), keeping the input-hash cache. The earlier cmake call had reconfi
   (`MemoryAlloc.as`: "I think this started crashing the game"). **Fix:** each writer allocates one block of
   `kPacketMaxBytes` (8 MiB, the packet limit) on first use and frees it only in `Release()`, so it never grows.
   Spec 03 § Frame packet amended. LSP DEV + release 0/0.
+- **Fix round 1 (team-lead R61 audit).** Audit of every size/count computation in `Packet.as`, `Tessellate.as` and
+  the TessCount seam found **no negative byte math**: `PacketSection`/`PacketLength` widen to `uint64` before
+  multiplying (`return (uint64(count) * stride + 15) & ~uint64(15);`); `Encode` rejects `size > kPacketMaxBytes`
+  before reserving; `RangesCover` rejects `range.first > nt || range.count > nt - range.first || range.count % 3`
+  and requires the sum to equal `nt` before any write; `Pad` subtracts in `uint64` from a value rounded *up*;
+  `SpanCount` returns 0 for `hi <= lo` and `SpanAt` is monotonic, so `last - SpanAt(lo)` cannot wrap. The fault's
+  `r12 = 0xFFFFFFF0` is the 32-bit form of the `~15` alignment mask, and a negative size would have faulted in
+  `Dev::Allocate` or `Pad`, not at offset 0; the evidence fits the grow-and-free step (fixed in `ab2b26d`).
+  Hardening anyway: `Reserve` returns true only when `buf != 0` and `kPacketHeader <= bytes <= cap`
+  (cap = `kPacketMaxBytes`); a zero allocation warns and returns 0 (DEV seam `testFailAllocate`). New test
+  `Packet_NegativeMismatchWritesNothing` (range count ±14/±16, first/count = 0xFFFFFFF2/0xFFFFFFF0, failed
+  allocation): each returns 0 with the poisoned header untouched, then recovers. DEV registry 195/195.
+  Static: LSP on exact staged bytes (scratch `OPENPLANET_DIR`, `build.sh release-check` + DEV manifest) 0/0
+  release and DEV; staging diff clean; host pytest 72 passed / 138 skipped.
 - Recovery: instance 5 was found cold and the lease gone (reclaimed), so there was no dialog left to close. The
   re-acquire was refused `primary-busy` (the user's main game is running; the pool refuses boots while it does).
 - Pending live (need a working instance): the remaining 53 DEV tests (including the 11 new `Native_*`,

@@ -138,6 +138,44 @@ namespace Tests {
         p.writer.Release();
     }
 
+    // Crash #3 seam (R61): range counts off by ±14/±16 and the fault's register values (0xFFFFFFF2, 0xFFFFFFF0)
+    // as first/count; a failed allocation. Each must return 0 with the poisoned block untouched.
+    [Test]
+    void Packet_NegativeMismatchWritesNothing(Tests::Context@ ctx) {
+        PacketProbe p;
+        try {
+            auto s = PacketScene("{'id':'a','kind':'box','center':[0,0,20],'size':[2,2,2],'outline':false},"
+                "{'id':'b','kind':'box','center':[0,0,30],'size':[2,2,2],'outline':false}");
+            p.Write(s);
+            auto r0 = p.writer.tess.ranges[0];
+            uint first0 = r0.first, count0 = r0.count;
+            const array<int> deltas = {-16, -14, 14, 16};
+            const array<uint> wild = {0xFFFFFFF2, 0xFFFFFFF0};
+            for (uint k = 0; k < deltas.Length + 2 * wild.Length; k++) {
+                r0.first = first0;
+                r0.count = count0;
+                if (k < deltas.Length) r0.count = uint(int(count0) + deltas[k]);
+                else if (k < deltas.Length + wild.Length) r0.count = wild[k - deltas.Length];
+                else r0.first = wild[k - deltas.Length - wild.Length];
+                for (uint i = 0; i < 160; i += 4) Dev::Write(p.writer.buf + i, uint(0xA5A5A5A5));
+                if (p.writer.Encode(s.cam, 10 + k) != 0) throw("Encode must refuse mismatch case " + k);
+                for (uint i = 0; i < 160; i += 4)
+                    if (p.U32(i) != 0xA5A5A5A5) throw("Mismatch case " + k + " wrote header byte " + i);
+            }
+            r0.first = first0;
+            r0.count = count0;
+            p.writer.Release();
+            p.writer.testFailAllocate = true;
+            if (p.writer.Encode(s.cam, 20) != 0 || p.writer.EncodeEmpty(21) != 0 || p.writer.buf != 0 || p.writer.cap != 0)
+                throw("A failed allocation must write nothing and leave no block");
+            p.writer.testFailAllocate = false;
+            if (p.writer.Encode(s.cam, 22) != p.bytes) throw("Encode must recover after the allocation fault clears");
+        } catch {
+            p.Fail(getExceptionInfo());
+        }
+        p.writer.Release();
+    }
+
     [Test]
     void Packet_GoldenBytes(Tests::Context@ ctx) {
         PacketProbe p;

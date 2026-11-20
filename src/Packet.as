@@ -85,13 +85,24 @@ namespace Draw3D {
         // One block per writer lifetime, sized at the packet limit, freed only by Release. Growing (Allocate the new
         // block, Free the old) left the new block unmapped in game: both live crashes (T11a 02:18, T13 12:46) wrote
         // the header into it right after the first growth, in TessCount_MatchesEncodedObjects.
+        // Returns true only when the block exists and kPacketHeader <= bytes <= cap; every write path checks it first.
         private bool Reserve(uint bytes) {
             if (buf == 0) {
+#if DEV
+                if (!testFailAllocate)
+#endif
                 buf = Dev::Allocate(kPacketMaxBytes);
                 cap = buf == 0 ? 0 : kPacketMaxBytes;
+                if (buf == 0) {
+                    warn("Draw3D: Dev::Allocate(" + kPacketMaxBytes + ") failed; packet not written");
+                    return false;
+                }
             }
-            return bytes <= cap;
+            return bytes >= kPacketHeader && bytes <= cap;
         }
+#if DEV
+        bool testFailAllocate; // test seam: Reserve behaves as if Dev::Allocate returned 0
+#endif
 
         // Encodes the current tessellation; returns 0 (nothing written) when it is inconsistent or too large.
         uint Encode(CamSnap@ cam, uint64 seq) {

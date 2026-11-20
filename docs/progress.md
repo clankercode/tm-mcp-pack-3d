@@ -1054,6 +1054,26 @@ isolated Wine), keeping the input-hash cache. The earlier cmake call had reconfi
     (rebind needed on the same swapchain); spec 02 says so. M1 parked (R62).
   - Static: LSP on the exact staged bytes 0/0 (DEV + release; src, DEV manifest and DLL byte-identical); host pytest
     72 passed / 138 skipped; DEV registry 197/197.
+- **Fix round 3 (crash #4, lease boot 13:41).** The live boot proved the 8 MiB single-block fix
+  (TessCount, Golden, Budget, Box tests passed), then `Sphere_TranslucentBakesLighting` logged
+  `Unable to free memory at 0x2EE320000 … not allocated by this plugin` and the next test read 0xFFFF…FFFF.
+  **Root cause of every Draw3D crash (#1–#4) is an Openplanet `Dev::Free` defect**, found by disassembling
+  Openplanet.dll (`~/src/openplanet/research/tm2020/2026-11-20-OpenplanetDevFreeWrongTracker.md`):
+  RemoveAllocation shifts the plugin's allocation list down over the found slot *before* deleting the tracker
+  at that slot, so freeing any block other than the plugin's newest destroys the NEXT block (VirtualFree) and
+  leaves a dangling tracker. Grow pair (Allocate new, Free old) → new block unmapped → header write faults at
+  its base (#1–#3). Two probes freed oldest-first → second free "not allocated", dangling tracker → garbage
+  read (#4). `Dev::Allocate` fails only as 0 (VirtualAlloc NULL, logged); the -1 was a dangling read, not a
+  sentinel. **Fix:** `src/DevMem.as` owns every Dev::Allocate/Free: frees only pointers it handed out
+  (0/foreign/double ignored and logged), and a real Dev::Free always targets the newest live block (older
+  frees are deferred and released top-down). Tests (`DevMem_Test.as`) model the defective list:
+  `DevMem_FreesOnlyNewestLive`, `DevMem_FailureAndForeignPointers`, `DevMem_TwoWritersReleasedOldestFirst`.
+  DEV registry 200/200. LSP on exact staged bytes 0/0 (DEV + release); host pytest (`TM_MCP_PORT=1`)
+  72 passed / 138 skipped.
+- Pipeline note: the build on the 13:40 instance-5 boot came from my accidental 13:38:44 stage into the
+  primary prefix (overlay lower layer), via `tools/run-plugin-tests.sh`'s default `OPENPLANET_DIR`.
+- Incident: at 13:52 a repo-root `pytest -q` collected `tests/live` (default port 30500) and ran against lease
+  l5-1795143044 (non-DEV build; instance alive afterwards). Host pytest now always runs with `TM_MCP_PORT=1`.
 - Recovery: instance 5 was found cold and the lease gone (reclaimed), so there was no dialog left to close. The
   re-acquire was refused `primary-busy` (the user's main game is running; the pool refuses boots while it does).
 - Pending live (need a working instance): the remaining 53 DEV tests (including the 11 new `Native_*`,

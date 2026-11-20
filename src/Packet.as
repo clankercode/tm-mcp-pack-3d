@@ -39,7 +39,7 @@ namespace Draw3D {
 
         // Call from the owning plugin context (not a GC destructor: Dev allocations have plugin ownership).
         void Release() {
-            if (buf != 0) Dev::Free(buf);
+            if (buf != 0) g_devMem.Free(buf); // newest-first discipline: DevMem.as
             buf = 0;
             cap = 0;
         }
@@ -91,7 +91,7 @@ namespace Draw3D {
 #if DEV
                 if (!testFailAllocate)
 #endif
-                buf = Dev::Allocate(kPacketMaxBytes);
+                buf = g_devMem.Allocate(kPacketMaxBytes);
                 cap = buf == 0 ? 0 : kPacketMaxBytes;
                 if (buf == 0) {
                     warn("Draw3D: Dev::Allocate(" + kPacketMaxBytes + ") failed; packet not written");

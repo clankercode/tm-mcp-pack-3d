@@ -249,7 +249,7 @@ namespace Draw3D {
 
         // Allocated from the owning plugin context; freed only by Release() (never from a destructor).
         bool Scratch() {
-            if (scratch == 0) scratch = Dev::Allocate(kScratchBytes);
+            if (scratch == 0) scratch = g_devMem.Allocate(kScratchBytes);
             return scratch != 0;
         }
 
@@ -260,7 +260,7 @@ namespace Draw3D {
             if (rs !is null) FinishRequest(rs, "detached", nowMs);
             requestRunning = false;
             writer.Release();
-            if (scratch != 0) Dev::Free(scratch);
+            if (scratch != 0) g_devMem.Free(scratch);
             scratch = 0;
         }
 

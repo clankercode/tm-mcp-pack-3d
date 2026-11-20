@@ -176,6 +176,9 @@ namespace Tests {
         Reg("Colour_ConvertedToLinear", Colour_ConvertedToLinear);
         Reg("Packet_RangeMismatchWritesNothing", Packet_RangeMismatchWritesNothing);
         Reg("Packet_NegativeMismatchWritesNothing", Packet_NegativeMismatchWritesNothing);
+        Reg("DevMem_FreesOnlyNewestLive", DevMem_FreesOnlyNewestLive);
+        Reg("DevMem_FailureAndForeignPointers", DevMem_FailureAndForeignPointers);
+        Reg("DevMem_TwoWritersReleasedOldestFirst", DevMem_TwoWritersReleasedOldestFirst);
         Reg("Light_UpperLeftThroughWireMatrix", Light_UpperLeftThroughWireMatrix);
         Reg("Ring_NormalNormalized", Ring_NormalNormalized);
         Reg("Chevron_HairpinIntervalKeepsMark", Chevron_HairpinIntervalKeepsMark);

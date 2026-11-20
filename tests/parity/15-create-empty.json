@@ -1,0 +1,10 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

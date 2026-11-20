@@ -1,0 +1,7 @@
+{
+ "tool": "GetScene",
+ "input": {
+  "scene": "{scene}"
+ },
+ "setup": []
+}

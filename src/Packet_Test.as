@@ -31,6 +31,33 @@ namespace Tests {
         vec3 P(uint at) { return Dev::ReadVec3(writer.buf + at); }
     }
 
+    // Spec 02 § Frame freshness: the one empty packet is a valid 160-byte header with zero counts, a newer seq,
+    // finite floats and near < far, written into the same reused block.
+    [Test]
+    void EmptyPacket_HeaderOnly(Tests::Context@ ctx) {
+        PacketProbe p;
+        try {
+            for (uint i = 0; i < 160; i += 4) {
+                if (p.writer.EncodeEmpty(7) != 160) throw("EncodeEmpty must write 160 bytes");
+                Dev::Write(p.writer.buf + i, uint(0xFFFFFFFF)); // poison one word, then rewrite
+            }
+            if (p.writer.EncodeEmpty(9) != 160) throw("EncodeEmpty must write 160 bytes");
+            if (p.U32(0) != 0x4B503344 || p.U32(4) != 0x00010000 || Dev::ReadUInt64(p.writer.buf + 8) != 9)
+                throw("Wrong identity or seq");
+            for (uint at = 128; at < 160; at += 4) if (p.U32(at) != 0) throw("Count or reserved word at " + at + " not zero");
+            if (p.U32(92) != 0 || p.U32(124) != 0) throw("Reserved header words must be zero");
+            for (uint at = 16; at < 124; at += 4) {
+                if (at == 92) continue;
+                float f = p.F(at);
+                if (Math::IsNaN(f) || Math::IsInf(f)) throw("Non-finite float at " + at);
+            }
+            if (!(p.F(112) > 0) || !(p.F(116) > p.F(112))) throw("Expected 0 < near < far");
+        } catch {
+            p.Fail(getExceptionInfo());
+        }
+        p.writer.Release();
+    }
+
     [Test]
     void Layout_MatchesSpec(Tests::Context@ ctx) {
         PacketProbe p;

@@ -1,0 +1,10 @@
+[meta]
+name = "Draw3D consumer fixture"
+author = "XertroV"
+category = "Development"
+version = "0.1.0"
+
+[script]
+# A dependent plugin for the parity and lifecycle tests (spec 06, spec 07). Staged by
+# tests/live/fixture.py, which also writes a second copy with another id for the G4 checks.
+dependencies = ["tm-control-mcp", "tm-mcp-pack-3d"]

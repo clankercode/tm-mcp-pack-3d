@@ -12,7 +12,8 @@ namespace Draw3D {
         Json::Value@ request;   // the latest request: {kind, state, queuedAtMs, reason?, finishedAtMs?, waiting?}
 
         // One publish tick. camera: a camera exists. nativeReason: "" when the native renderer is bound and
-        // drawing, else why it is not (until Task 13 there is no native renderer: "dll_missing").
+        // drawing, else why it is not. A queued request the native renderer has taken is "running" and is
+        // finished by Native.as after its bind; one it could not take is finished here with the reason.
         void Tick(RendererChoice setting, bool camera, const string &in nativeReason, double nowMs) {
             if (setting == RendererChoice::Vector) {
                 mode = "vector";
@@ -49,8 +50,7 @@ namespace Draw3D {
             return request;
         }
 
-        // Task 13 runs the detach and bind before this; without a native renderer the request fails with
-        // the reason native is unavailable.
+        // Ends the request: done, or failed with the reason.
         void Finish(const string &in failure, double nowMs) {
             request["state"] = failure.Length == 0 ? "done" : "failed";
             if (failure.Length > 0) request["reason"] = failure;
@@ -76,8 +76,8 @@ namespace Draw3D {
 
     RendererState g_renderer;
 
-    // The native renderer's state for Tick. Task 13 replaces this with the DLL, ABI, profile and gate checks.
-    string NativeReason() { return "dll_missing"; }
+    // The native renderer's state for Tick: "" when bound and drawing, else why not (Native.as).
+    string NativeReason() { return g_native.reason; }
 
     // Feeds g_renderer from the live setting and camera, once per publish tick.
     void TickRenderer() {

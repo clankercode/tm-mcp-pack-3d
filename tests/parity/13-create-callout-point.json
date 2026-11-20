@@ -1,0 +1,23 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "c",
+    "kind": "callout",
+    "anchor": {
+     "point": [
+      0,
+      1,
+      0
+     ]
+    },
+    "text": "Here"
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

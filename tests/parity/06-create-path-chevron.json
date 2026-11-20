@@ -1,0 +1,31 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "c",
+    "kind": "path",
+    "points": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      10,
+      0,
+      0
+     ]
+    ],
+    "dash": {
+     "kind": "chevron"
+    },
+    "endCap": "arrow"
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

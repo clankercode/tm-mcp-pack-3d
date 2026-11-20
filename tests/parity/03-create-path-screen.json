@@ -1,0 +1,33 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "route",
+    "kind": "path",
+    "points": [
+     [
+      0,
+      10,
+      0
+     ],
+     [
+      20,
+      12,
+      10
+     ],
+     [
+      40,
+      10,
+      0
+     ]
+    ],
+    "smooth": "catmull"
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

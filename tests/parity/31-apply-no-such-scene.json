@@ -1,0 +1,13 @@
+{
+ "tool": "ApplyScene",
+ "input": {
+  "scene": "{scene}",
+  "ops": [
+   {
+    "op": "remove",
+    "id": "zone"
+   }
+  ]
+ },
+ "setup": []
+}

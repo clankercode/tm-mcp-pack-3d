@@ -1,0 +1,22 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "ring",
+    "kind": "ring",
+    "center": [
+     5,
+     10,
+     5
+    ],
+    "radiusM": 3,
+    "pulse": true
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

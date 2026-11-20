@@ -1,0 +1,26 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "zone",
+    "kind": "box",
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     10,
+     5,
+     10
+    ],
+    "color": "info"
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

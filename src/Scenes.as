@@ -824,6 +824,19 @@ namespace Draw3D {
             for (uint i = 0; i < scenes.Length; i++) scenes[i].clock.Advance(deltaSec);
         }
 
+        // Owner loss (spec 04 § Lifetimes): every plugin:<id> scene whose plugin is no longer loaded and enabled
+        // ends at once. `alive` answers for a plugin id; Draw3D uses Meta (OwnerPluginAlive).
+        void DropLostOwners(OwnerAlive@ alive) {
+            array<string> checked, lost;
+            for (uint i = 0; i < scenes.Length; i++) {
+                string owner = scenes[i].owner;
+                if (!owner.StartsWith("plugin:") || checked.Find(owner) >= 0) continue;
+                checked.InsertLast(owner);
+                if (!alive(owner.SubStr(7))) lost.InsertLast(owner);
+            }
+            for (uint i = 0; i < lost.Length; i++) DropOwner(lost[i]);
+        }
+
         void DropOwner(const string &in owner) {
             for (int i = int(scenes.Length) - 1; i >= 0; i--) {
                 if (scenes[i].owner == owner) scenes.RemoveAt(uint(i));
@@ -871,4 +884,24 @@ namespace Draw3D {
     }
 
     SceneStore g_store;
+
+    funcdef bool OwnerAlive(const string &in pluginId);
+
+    bool OwnerPluginAlive(const string &in pluginId) {
+        auto p = Meta::GetPluginFromID(pluginId);
+        return p !is null && p.Enabled;
+    }
+
+    // At every call and once per second (spec 04 § Lifetimes: owner plugin disabled or unloaded).
+    void ReconcileOwners() {
+        g_store.DropLostOwners(OwnerPluginAlive);
+    }
+
+    uint64 g_lastOwnerCheckMs = 0;
+
+    void ReconcileOwnersEverySecond(uint64 nowMs) {
+        if (nowMs - g_lastOwnerCheckMs < 1000) return;
+        g_lastOwnerCheckMs = nowMs;
+        ReconcileOwners();
+    }
 }

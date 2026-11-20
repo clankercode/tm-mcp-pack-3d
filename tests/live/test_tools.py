@@ -17,11 +17,17 @@ CANONICAL = {
 }
 
 
-def test_status_reports_vector_and_capture_note(bridge):
+def test_status_reports_renderer_and_capture_note(bridge):
     status = bridge.ok("Draw3D.Status")
-    assert status["renderer"]["mode"] == "vector"
-    # Until Task 13 there is no DLL; the Vector setting reports disabled_by_setting instead.
-    assert status["renderer"]["reason"] in ("dll_missing", "disabled_by_setting")
+    renderer = status["renderer"]
+    assert renderer["mode"] in ("vector", "native")
+    if renderer["mode"] == "native":
+        assert "reason" not in renderer
+    else:
+        reason = renderer["reason"]
+        assert reason in ("binding", "dll_missing", "abi_mismatch", "disabled_by_setting", "signature_mode", "device_lost") \
+            or reason.split(":")[0] in ("unsupported_build", "bind_failed", "bad_format", "gate_failed"), reason
+    assert status["build"]["exe"]
     assert status["capture"]["nativeScreenshot"] is False
     assert status["capture"]["recommended"] == "window grab"
     for key in ("build", "native", "images", "camera", "mapEpoch", "scenes", "warnings"):
@@ -41,10 +47,8 @@ def test_canonical_example_creates(bridge, scene_name):
     assert result["output"]["render"]["mode"] in ("vector", "native")
 
 
-@pytest.mark.xfail(reason="deferred until Task 13 provides the draw3d-consumer fixture", strict=False, run=False)
-def test_namespace_isolation_mcp_vs_fixture(bridge, scene_name):
-    # Task 13: the fixture creates `scene_name` through the export; MCP must not see it, and vice versa.
-    raise NotImplementedError
+# Namespace isolation between MCP and a consumer plugin: tests/live/test_parity.py test_owner_is_the_consumer
+# and test_g4_two_consumers_same_name_stay_separate (Task 13 fixture).
 
 
 @pytest.mark.parametrize("distance", [10, 60, 1000])

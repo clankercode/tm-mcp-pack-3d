@@ -1,0 +1,19 @@
+{
+ "tool": "SamplePath",
+ "input": {
+  "points": [
+   [
+    0,
+    0,
+    0
+   ],
+   [
+    10,
+    0,
+    0
+   ]
+  ],
+  "spacingM": 2.5
+ },
+ "setup": []
+}

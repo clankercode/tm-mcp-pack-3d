@@ -1,0 +1,7 @@
+{
+ "tool": "CloseScene",
+ "input": {
+  "scene": "{scene}"
+ },
+ "setup": []
+}

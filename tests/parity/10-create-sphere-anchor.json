@@ -1,0 +1,22 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "s",
+    "kind": "sphere",
+    "anchor": {
+     "point": [
+      0,
+      1,
+      0
+     ]
+    }
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

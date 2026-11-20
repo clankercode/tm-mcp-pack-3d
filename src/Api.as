@@ -21,6 +21,7 @@ namespace Draw3D {
                 uint bytes = RequestBytes(input);
                 if (bytes > kMaxRequestBytes) return RequestTooLarge(bytes);
                 ReconcileEpoch();
+                ReconcileOwners();
                 @g_sizeChecked = input;
                 auto r = handler(owner, tool, input);
                 @g_sizeChecked = outerChecked;
@@ -85,6 +86,7 @@ namespace Draw3D {
     // The parts of Status that are not free to read, refreshed once per second (spec 05: Status {} is a
     // cached snapshot, cheap from any callback).
     void RefreshStatusCache() {
+        g_native.RefreshStatus();
         auto app = GetApp();
         g_statusExe = app is null || app.SystemPlatform is null ? "" : app.SystemPlatform.ExeVersion;
         g_statusEpp.Resize(0);
@@ -111,11 +113,12 @@ namespace Draw3D {
         o["renderer"] = g_renderer.StatusJson();
         auto build = Json::Object();
         build["exe"] = g_statusExe;
-        build["profile"] = Json::Value(); // verified build profiles arrive with the native renderer (Task 13)
+        build["profile"] = g_native.profile is null ? Json::Value() : Json::Value(g_native.profile.exe);
+        if (g_native.profileUnverified) build["profileUnverified"] = true;
         build["openplanet"] = Meta::OpenplanetVersion();
         o["build"] = build;
-        o["native"] = Json::Object();     // D3Stats fields, once the DLL exists
-        o["images"] = Json::Array();      // D3_Images entries, once the DLL exists
+        o["native"] = CloneJson(g_native.statsJson);   // D3Stats fields (camelCase), cached; {} before the DLL loads
+        o["images"] = CloneJson(g_native.imagesJson);  // D3_Images entries, cached once per second
         auto camera = Json::Object();
         camera["available"] = CurrentCamera() !is null;
         camera["context"] = CameraContext();

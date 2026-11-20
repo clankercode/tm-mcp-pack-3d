@@ -81,7 +81,7 @@ namespace Draw3D {
     // Request helpers
     Json::Value@ Scene(const string &in name, Json::Value@ objects);          // {scene, objects}
     Json::Value@ OpPut(Json::Value@ object);
-    Json::Value@ OpPatch(const string &in id, Json::Value@ set);
+    Json::Value@ OpPatch(const string &in id, Json::Value@ fields); // the op's "set"; `set` is a keyword
     Json::Value@ OpRemove(const string &in id);
 
     // Result helpers

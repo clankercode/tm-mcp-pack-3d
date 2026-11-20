@@ -23,28 +23,36 @@ namespace Draw3D {
         if (!g_started) return;
         g_started = false;
         g_store.ClearAll();
+        Native::Detach();
         StopPack();
     }
 }
 
 void Main() {
-    Draw3D::Log("Draw3D " + Meta::ExecutingPlugin().Version + " ready (renderer: vector)");
+    // Before anything else native: release a binding an earlier script generation left behind (spec 07).
+    Draw3D::Native::StartupReleaseAll();
+    Draw3D::Log("Draw3D " + Meta::ExecutingPlugin().Version + " ready");
 #if DEV
     Tests::RunAll();
 #endif
     Draw3D::Start();
 }
 
-void OnEnabled() { Draw3D::Start(); }
+void OnEnabled() {
+    Draw3D::Native::StartupReleaseAll();
+    Draw3D::Start();
+}
 
 // dt is milliseconds. The publish loop also reconciles the epoch at each tick.
 void Update(float dt) {
     Draw3D::ReconcileEpoch();
+    Draw3D::ReconcileOwnersEverySecond(Time::Now);
     Draw3D::g_store.Tick(Time::Now, Draw3D::MsToSec(dt));
     Draw3D::ReconcilePack(Time::Now);
 }
 
 void Render() {
+    Draw3D::Native::RenderTick(); // D3_Bind when the window completed, D3_DrawNow in native mode
     if (Draw3D::RenderMode() == "vector") Draw3D::RenderVector(Draw3D::g_snap);
     Draw3D::RenderCallouts(Draw3D::g_snap);
     @Draw3D::g_lastDrawnSnap = Draw3D::g_snap;

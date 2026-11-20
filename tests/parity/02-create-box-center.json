@@ -1,0 +1,26 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "b",
+    "kind": "box",
+    "center": [
+     1,
+     2,
+     3
+    ],
+    "size": [
+     2,
+     2,
+     2
+    ],
+    "yawDeg": 30
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

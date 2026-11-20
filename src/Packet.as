@@ -63,6 +63,38 @@ namespace Draw3D {
             return total == nt;
         }
 
+        // The one empty packet submitted when visible content becomes empty (spec 02 § Frame freshness). It draws
+        // nothing, so its camera is a fixed valid one: an identity matrix, near 0.1, far 1000 (the DLL validates
+        // finiteness and near/far order). Returns the 160 bytes written, or 0 when the block cannot be allocated.
+        uint EncodeEmpty(uint64 seq) {
+            if (!Reserve(kPacketHeader)) return 0;
+            Dev::Write(buf, kPacketMagic);
+            Dev::Write(buf + 4, kPacketAbi);
+            Dev::Write(buf + 8, seq);
+            Dev::Write(buf + 16, vec4(1, 0, 0, 0));
+            Dev::Write(buf + 32, vec4(0, 1, 0, 0));
+            Dev::Write(buf + 48, vec4(0, 0, 1, 0));
+            Dev::Write(buf + 64, vec4(0, 0, 0, 1));
+            Dev::Write(buf + 80, vec4(0, 0, 0, 0)); // cameraPos and its zero pad
+            Dev::Write(buf + 96, vec4(0, 0, 1, 1));
+            Dev::Write(buf + 112, vec4(0.1f, 1000, 1, 0));
+            for (uint i = 128; i < kPacketHeader; i += 4) Dev::Write(buf + i, uint(0)); // counts and reserved
+            return kPacketHeader;
+        }
+
+        // Grows the block to at least `bytes`; never frees the old block before the replacement exists.
+        private bool Reserve(uint bytes) {
+            if (bytes <= cap) return true;
+            uint next = Math::Max(4096, cap);
+            while (next < bytes) next *= 2;
+            uint64 alloc = Dev::Allocate(next);
+            if (alloc == 0) return false;
+            if (buf != 0) Dev::Free(buf);
+            buf = alloc;
+            cap = next;
+            return true;
+        }
+
         // Encodes the current tessellation; returns 0 (nothing written) when it is inconsistent or too large.
         uint Encode(CamSnap@ cam, uint64 seq) {
             uint ns = tess.solid.Length, nt = tess.trans.Length, nr = tess.ranges.Length;
@@ -71,16 +103,7 @@ namespace Draw3D {
             uint64 size = PacketLength(ns, nt, nr, nl, nd);
             if (size > kPacketMaxBytes) return 0;
             uint bytes = uint(size);
-            if (bytes > cap) {
-                uint next = Math::Max(4096, cap);
-                while (next < bytes) next *= 2;
-                // Do not free the previous block unless the replacement exists.
-                uint64 alloc = Dev::Allocate(next);
-                if (alloc == 0) return 0;
-                if (buf != 0) Dev::Free(buf);
-                buf = alloc;
-                cap = next;
-            }
+            if (!Reserve(bytes)) return 0;
 
             Dev::Write(buf, kPacketMagic);
             Dev::Write(buf + 4, kPacketAbi);

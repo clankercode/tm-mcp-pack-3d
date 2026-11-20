@@ -730,16 +730,28 @@ namespace Draw3D {
         return FinishSnapshot(snap, nowMs, g_liveCar);
     }
 
-    // Task 11 submits the packet here.
-    void Publish() {}
+    // Writes this tick's packet with the next seq and submits it (one empty packet when visible content
+    // becomes empty), after the native checks and any queued Status {rebind:true} (Native.as).
+    void Publish() {
+        Native::PublishTick(g_snap);
+    }
+
+    string g_lastPublishError;
 
     // Runs in the UpdateSceneEngine context, started from Main().
     void PublishLoop() {
         while (true) {
             ReconcileEpoch();
-            TickRenderer();
             @g_snap = BuildSnapshot();
-            Publish();
+            try {
+                Publish();
+            } catch {
+                // The next tick tries again; a repeated failure is logged once.
+                string error = getExceptionInfo();
+                if (error != g_lastPublishError) warn("Draw3D: publish failed: " + error);
+                g_lastPublishError = error;
+            }
+            TickRenderer();
             yield();
         }
     }

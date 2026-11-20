@@ -1,0 +1,79 @@
+namespace Draw3D {
+    // The functions behind Exports/Draw3D.as (spec 06). Each reaches the same Api::Call as the MCP tool of the
+    // same name; only the owner differs: plugin:<caller id>. Exports never yield and never throw.
+
+    const int kApiVersion = 1;    // export contract version
+    const int kSchemaVersion = 1; // request "schema" this pack accepts
+
+    // Operations that resolve a scene in the caller's namespace (spec 04 § Scenes, the authoritative G4 list).
+    // SamplePath counts only in its scene form; Status, Project and inline SamplePath need no owner.
+    bool ResolvesScene(const string &in tool, Json::Value@ input) {
+        if (tool == "CreateScene" || tool == "ApplyScene" || tool == "SetPlayback" || tool == "GetScene"
+            || tool == "ListScenes" || tool == "CloseScene" || tool == "Inspect") return true;
+        if (tool == "SamplePath")
+            return input !is null && input.GetType() == Json::Type::Object && (input.HasKey("scene") || input.HasKey("id"));
+        return false;
+    }
+
+    // Gate G4 (spec 06 § Owner): release builds attribute plugin scenes only once G4 has passed; DEV builds
+    // always attribute, and log every attribution.
+    bool OwnerGatePassed(bool dev) {
+        return dev || kGatesPassed.Find("G4") >= 0;
+    }
+
+    // The owner for a call from callerId, or "" with code owner_unavailable. Pure, for tests.
+    string ExportOwner(const string &in callerId, const string &in selfId, const string &in tool, Json::Value@ input,
+                       bool dev, string &out code) {
+        code = "";
+        bool resolves = ResolvesScene(tool, input);
+        if (callerId.Length == 0 || callerId == selfId) {
+            if (resolves) code = "owner_unavailable";
+            return resolves ? "" : "plugin:";
+        }
+        if (resolves && !OwnerGatePassed(dev)) {
+            code = "owner_unavailable";
+            return "";
+        }
+        return "plugin:" + callerId;
+    }
+
+    Json::Value@ OwnerUnavailable(const string &in tool, const string &in callerId) {
+        return Err("owner_unavailable", callerId.Length == 0
+                ? "The calling plugin could not be identified."
+                : "Plugin-owned scenes are not available yet (Gate G4).",
+            "", "Status, Project and inline SamplePath work without an owner. Scene operations from plugins need a build where G4 has passed.");
+    }
+
+    Json::Value@ ExportCall(const string &in tool, Json::Value@ input) {
+        try {
+            auto caller = Meta::ExecutingPlugin();
+            string callerId = caller is null ? "" : caller.ID;
+            string code;
+            string owner = ExportOwner(callerId, SelfId(), tool, input, IsDevBuild(), code);
+            if (code.Length > 0) return OwnerUnavailable(tool, callerId);
+#if DEV
+            if (ResolvesScene(tool, input)) trace("Draw3D: export " + tool + " attributed to " + owner);
+#endif
+            return Api::Call(owner, tool, input);
+        } catch {
+            return Api::Internal(tool, getExceptionInfo(), true);
+        }
+    }
+
+    Json::Value@ Status(Json::Value@ input) { return ExportCall("Status", input); }
+    Json::Value@ CreateScene(Json::Value@ input) { return ExportCall("CreateScene", input); }
+    Json::Value@ ApplyScene(Json::Value@ input) { return ExportCall("ApplyScene", input); }
+    Json::Value@ SetPlayback(Json::Value@ input) { return ExportCall("SetPlayback", input); }
+    Json::Value@ GetScene(Json::Value@ input) { return ExportCall("GetScene", input); }
+    Json::Value@ ListScenes(Json::Value@ input) { return ExportCall("ListScenes", input); }
+    Json::Value@ CloseScene(Json::Value@ input) { return ExportCall("CloseScene", input); }
+    Json::Value@ Inspect(Json::Value@ input) { return ExportCall("Inspect", input); }
+    Json::Value@ SamplePath(Json::Value@ input) { return ExportCall("SamplePath", input); }
+    Json::Value@ Project(Json::Value@ input) { return ExportCall("Project", input); }
+
+    // The generic entry point: tool is the MCP tool name without the "Draw3D." prefix.
+    Json::Value@ Call(const string &in tool, Json::Value@ input) { return ExportCall(tool, input); }
+
+    int ApiVersion() { return kApiVersion; }
+    int SchemaVersion() { return kSchemaVersion; }
+}

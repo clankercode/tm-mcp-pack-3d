@@ -1,0 +1,18 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "s",
+    "kind": "sphere",
+    "follow": {
+     "path": "nope"
+    }
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 120
+ },
+ "setup": []
+}

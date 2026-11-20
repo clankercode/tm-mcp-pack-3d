@@ -160,6 +160,7 @@ namespace Tests {
         Reg("SegmentCrossingNear_Clipped", SegmentCrossingNear_Clipped);
         Reg("PolygonBehind_Empty", PolygonBehind_Empty);
         Reg("SphereCenterBehind_Culled", SphereCenterBehind_Culled);
+        Reg("EmptyPacket_HeaderOnly", EmptyPacket_HeaderOnly);
         Reg("Layout_MatchesSpec", Layout_MatchesSpec);
         Reg("Packet_GoldenBytes", Packet_GoldenBytes);
         Reg("TessCount_MatchesEncodedObjects", TessCount_MatchesEncodedObjects);
@@ -205,6 +206,16 @@ namespace Tests {
         Reg("Project_ScreenAndBehind", Project_ScreenAndBehind);
         Reg("SamplePath_FormsAndSelectors", SamplePath_FormsAndSelectors);
         Reg("Pack_RegistrationFlow", Pack_RegistrationFlow);
+        Reg("Stability_30Ticks", Stability_30Ticks);
+        Reg("Stability_WaitDialogResets", Stability_WaitDialogResets);
+        Reg("Stability_ChangeResets", Stability_ChangeResets);
+        Reg("UnknownBuild_NoRead", UnknownBuild_NoRead);
+        Reg("Native_GatesInOrder", Native_GatesInOrder);
+        Reg("Native_FormatTableAndDllName", Native_FormatTableAndDllName);
+        Reg("Native_BadFormatSwitchesToVector", Native_BadFormatSwitchesToVector);
+        Reg("Native_RebindRequestRuns", Native_RebindRequestRuns);
+        Reg("ExportOwner_Rules", ExportOwner_Rules);
+        Reg("OwnerLoss_DropsOnlyThatOwner", OwnerLoss_DropsOnlyThatOwner);
     }
 
     Json::Value@ RunAll() {

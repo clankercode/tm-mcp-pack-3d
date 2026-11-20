@@ -176,7 +176,9 @@ a function of scene time, so play, pause, seek and manual mode all show the same
   (`linear`: `E(x) = x`; `inOut`: `E(x) = x²(3 − 2x)`) and its inverse `E⁻¹`:
   1. Phase `p = E⁻¹(startT) + a / D`. (`startT` is a position on the path, so the sphere starts exactly
      there.)
-  2. `once`: `q = min(p, 1)`. `loop`: `q = p − floor(p)`. `pingpong`: `r = p − 2·floor(p/2)`, then
+  2. `once`: `q = min(p, 1)`. `loop`: `q = p − floor(p)`, except that when `p ≥ 1` is a whole number
+     (within 1e-6) the lap has just completed and `q = 1`: the sphere shows at the path end, as `once`
+     does at its arrival, not at the start (0c7e45c). `pingpong`: `r = p − 2·floor(p/2)`, then
      `q = r` if `r ≤ 1`, else `2 − r`.
   3. Position fraction `f = E(q)`; the sphere is at `sample(f × length)`, with the path tangent (reversed
      on a pingpong return leg).

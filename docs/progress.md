@@ -1106,3 +1106,31 @@ isolated Wine), keeping the input-hash cache. The earlier cmake call had reconfi
   `DashPhase_VectorMatchesProducer`), `pytest tests/live -q` (test_parity.py, test_lifecycle.py, T9 suite),
   Status `mode: native`, the canonical-example capture (native marks + NanoVG callouts), and the Present-session
   note (send only after the exports have run in game).
+
+## 2026-11-20 — Task 14: gates, acceptance, performance
+
+Leases: l5-1795143044 (instance 5, port 30500) until the fleet-wide Steam exit at 17:32:51 (all instances
+cold, Steam cm=NO; l5 log ends cleanly, no LogCrash; evidence `docs/evidence/raw/l5-down/`), then
+l5-1795162411 (same instance/port, booted by team-lead after Steam returned). The second lease (for G6) was
+cancelled before boot. After the outage every `tmc` call needs `TM_LEASE_SOCKET=/run/user/1000/tm-ci-lease.sock`.
+Running report: `.superpowers/sdd/2026-11-19-draw3d-pack/task-14-report.md`.
+
+- **Gates** (`docs/evidence/gates.md`): G0–G5 and G7 PASS; G6 NOT TESTED (final: needs a clean data folder,
+  i.e. a second instance). G0's first live diagnostic read `presentNested: no` — a detector false negative
+  (RtlCaptureStackBackTrace stops at Openplanet's script-call stub). The detector now scans the live stack with
+  team-lead's guards (UNKNOWN when unscannable, YES only on the draw thread); probe evidence
+  `docs/evidence/gates/G0/probe/`; rerun yes on DLL draw3d_0100_902d42f5 (1150/1150). This change is in the T14
+  review scope.
+- **Eligibility** (R74): `kGatesPassed = {G0, G1, G2, G3, G4}`; budgets are a separate quality bar (T14b).
+  The user's main game is unaffected either way: non-dev mode has no `Dev::` and renders vector.
+- **Performance:** all four spec 08 budgets missed (`docs/evidence/perf.md`) → T14b.
+- **Acceptance** (`tests/live/test_acceptance.py`, `docs/evidence/A<n>/result.json`): A1–A6, A8–A11, A13
+  (a, b; c idle-only: no live stall seam), A14 PASS; A12 PASS (team-lead taste review); A7 SKIP (owner's lease
+  configuration); A16 SKIP (covered by AS `UnknownBuild_NoRead`); A15 PASS 12/12 (extent 0.50–0.67); A17 PASS 6/6.
+  Harness fixes (not product): A3 pure-magenta mask; A4 tint over the 3D view only; A15 extent from projected
+  drawn geometry (Inspect screenBox is a bounding sphere), replay waits for marks gone/back and compares on the
+  mark pixels; A17 evaluator mirrors the whole-lap end pose. The new lease runs on a nested KWin/Xwayland
+  (DISPLAY=:105, 1920×1058): window lookup and capture use the game process's DISPLAY, and A17 reads the
+  viewport from `Draw3D.Project`.
+- **Spec 04** (R75): follow evaluator step 2 now states that a `loop` exactly on a completed lap shows the path
+  end (0c7e45c), matching Clock.as.

@@ -624,9 +624,10 @@ def test_a17_follow_matches_evaluator(editor, run_token, loop, kind, start_t, de
             b.ok("Draw3D.SetPlayback", {"scene": scene, "action": "manual", "timeSec": T})
             f = follow_fraction(T, D, loop, kind, start_t, delay)
             want = b.ok("Draw3D.SamplePath", {"scene": scene, "id": "r", "at": [f]})["samples"][0]["pos"]
-            px = b.ok("Draw3D.Project", {"points": [want]})["points"][0]["px"]
+            proj = b.ok("Draw3D.Project", {"points": [want]})
+            px = proj["points"][0]["px"]
             o = objs_by_id(inspect(b, scene))["s"]
-            vp = 1920, 1080
+            vp = proj["viewport"]["w"], proj["viewport"]["h"]  # the lease's game viewport (1920x1058 on a nested KWin)
             bb = o["screenBox"]
             cx, cy = (bb[0] + bb[2]) / 2 * vp[0], (bb[1] + bb[3]) / 2 * vp[1]
             err = math.hypot(cx - px[0], cy - px[1])

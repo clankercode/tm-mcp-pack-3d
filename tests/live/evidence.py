@@ -25,8 +25,21 @@ def lease_instance():
     return int(m.group(1))
 
 
+def x_env(env_bytes):
+    """X environment for the game's own display: a lease may run on a nested KWin/Xwayland (:100+N), so the
+    inherited desktop DISPLAY/XAUTHORITY would find no window (tmc instance_x_env does the same)."""
+    env = dict(os.environ)
+    for kv in env_bytes:
+        if kv.startswith(b"DISPLAY="):
+            d = kv.split(b"=", 1)[1].decode()
+            if d and d != env.get("DISPLAY"):
+                env["DISPLAY"] = d
+                env.pop("XAUTHORITY", None)
+    return env
+
+
 def lease_window():
-    """(pid, xid) of the leased game's main window, by TM_INSTANCE (game processes inherit it)."""
+    """(pid, xid, xenv) of the leased game's main window, by TM_INSTANCE (game processes inherit it)."""
     n = lease_instance()
     for proc in Path("/proc").iterdir():
         if not proc.name.isdigit():
@@ -41,11 +54,12 @@ def lease_window():
         if f"TM_INSTANCE={n}".encode() not in env:
             continue
         pid = int(proc.name)
-        out = subprocess.run(["xdotool", "search", "--pid", str(pid)], capture_output=True, text=True).stdout.split()
+        xenv = x_env(env)
+        out = subprocess.run(["xdotool", "search", "--pid", str(pid)], capture_output=True, text=True, env=xenv).stdout.split()
         for wid in out:
-            geo = subprocess.run(["xdotool", "getwindowgeometry", wid], capture_output=True, text=True).stdout
+            geo = subprocess.run(["xdotool", "getwindowgeometry", wid], capture_output=True, text=True, env=xenv).stdout
             if "Geometry: 1x1" not in geo:
-                return pid, int(wid)
+                return pid, int(wid), xenv
     raise RuntimeError(f"no Trackmania window for TM_INSTANCE={n}")
 
 
@@ -72,7 +86,7 @@ def capture(bridge, out, frames=1, interval_ms=500, hide_overlay=True):
     """Window-grab the lease into `out` (a .png path, or a prefix for frames > 1). Returns the written paths."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    pid, xid = lease_window()
+    pid, xid, xenv = lease_window()
     record = {"t0": time.time(), "before": describe(bridge), "scenesBefore": bridge.call("Draw3D.ListScenes", {}).get("output")}
     before = None
     if hide_overlay:
@@ -84,7 +98,7 @@ def capture(bridge, out, frames=1, interval_ms=500, hide_overlay=True):
         args = [sys.executable, "-B", str(CAPTURE), "--pid", str(pid), "--xid", str(xid), "-o", str(out)]
         if frames > 1:
             args += ["--frames", str(frames), "--interval-ms", str(interval_ms)]
-        subprocess.run(args, check=True, capture_output=True, text=True)
+        subprocess.run(args, check=True, capture_output=True, text=True, env=xenv)
     finally:
         if hide_overlay and before:
             bridge.ok("ControlOverlay", {"action": "show"})

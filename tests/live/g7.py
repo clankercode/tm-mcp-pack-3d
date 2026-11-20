@@ -65,7 +65,7 @@ def load(b, pid):
 
 def game_alive():
     try:
-        pid, _ = ev.lease_window()
+        pid = ev.lease_window()[0]
         return Path(f"/proc/{pid}").exists()
     except RuntimeError:
         return False

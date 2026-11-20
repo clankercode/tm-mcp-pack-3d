@@ -925,3 +925,94 @@ Final static results (worktree source): `-D DEV` `0 errors/warnings (4 info hidd
 Live run pending (next available game, with the T8 144th-test and reversal runs): RED/GREEN of all 177 registered tests, especially the 5 new ones and the rewritten `Sphere_TranslucentBakesLighting`, `Budget_WholeObjectsOnly`, and `TessCount_MatchesEncodedObjects`; `Packet_GoldenBytes` re-confirming sha `4821e40a…`; a clean game compile with no Signed/Unsigned warnings; and a visual check that a lit translucent sphere is brightest on its upper left, matching the opaque one.
 
 Status: DONE_WITH_CONCERNS (static only; game unavailable).
+
+## 2026-11-20 — Task 13: native binding, exports, builders, fixture consumer
+
+Base `385bbd0` (T1–T9 + T11a + native lane). Commits: `bcefdf0` (native fix batch), `90f63a9` (AS fix batch),
+`18da3b9` (Task 13 proper), plus this checkpoint.
+
+### Build profile evidence
+
+`BuildProfiles.as` has one verified profile, `2026-02-02_17_51`, with `viewport + 0x6E0 → +0xF0` device,
+`+0xF8` immediate context, `+0x110` swapchain. Evidence:
+- offsets and technique: `../tm-epp-lines/src/Helpers.as:21-26` (`SampleDx`: `Dev::GetOffsetUint64(vp, 0x6E0)`,
+  then `+ 0xF0`, `+ 0xF8`, `+ 0x110`);
+- the running build's `ExeVersion` string: `XppSession/src/NativeBuilds.as:65`
+  (`app.SystemPlatform.ExeVersion == "2026-02-02_17_51"`) and
+  `research/2026-09-10-Custom3DSkins-EvidenceIndex.md:13` (BuildInfo `date=2026-02-02_17_51 git=128149-c7d05ad2551
+  GameVersion=3.3.0`, Openplanet 1.29.14, the build every pool instance runs).
+The first hop reads a field of the live `CDx11Viewport` nod (`Dev::GetOffsetUint64`, as in the reference); every
+hop through a raw pointer after it is `Dev::SafeReadUInt64` and must be non-null and 8-byte aligned. An unknown
+build makes no read (`UnknownBuild_NoRead` counts the sampler calls). Gate table: no gate has passed, so a
+release build stays `vector` with `gate_failed:G0`; DEV is eligible so G0–G3 can be run.
+
+### Fix batch disposition
+
+| Item | Disposition |
+|---|---|
+| AS 1 zero radius/diameter → `degenerate_geometry` | implemented by me (`90f63a9`, `ZeroSize_IsDegenerate`) |
+| AS 2 TTL sweep in `Expire()`, called by `SetNow` | implemented by me (`90f63a9`, `Ttl_SetNowExpires_CopyKeepsClock`) |
+| AS 3 `Scene.Copy` assigns the clock | implemented by me (`90f63a9`, same test) |
+| AS 4 1 MiB boundary at 1048576 / 1048577 | implemented by me (`90f63a9`, `RequestLimit_ExactBoundary`) |
+| AS 5 anchor-chain comment | implemented by me (`90f63a9`, `Scenes.as` `CheckReferences`) |
+| AS 6 / R36 `bad_format` from `D3Stats.backbufferFormat` | implemented by me (`18da3b9`, `Native_BadFormatSwitchesToVector`, `Native_FormatTableAndDllName`) |
+| AS 7a vector dash sign | implemented by me (`90f63a9`, `DashPhase_VectorMatchesProducer`) |
+| Native 7 non-zero inter-section padding → `D3_ERR_PACKET` | implemented by me (`bcefdf0`, `section_padding_must_be_zero`; RED with the check removed: 10 failures) |
+| Native 8 golden digest without packet FAILs | implemented by me (`bcefdf0`; verified FAIL with a lone `.sha256`, SKIP with neither) |
+| Native 9 zero-length ranges; reserved capFlags/flags bits; RESOURCE path; device loss resets pending | implemented by me (`bcefdf0`: `zero_length_translucent_ranges`, `reserved_bits_each_rejected`, `copy_growth_failure_is_resource` via host-only `DRAW3D_PACKET_SEAMS`, device-loss assertion in `bind_detach_and_device_loss_reset_sequence`) |
+| Native 10 `real_device` SKIP not green | already fixed (`dc95c39`: exit 77 and `SKIPPED (real-device bind not exercised)` in `just native-lifecheck`) |
+| Native 11 stale entry in an actually freed region | implemented by me (`bcefdf0`, `releaseall_skips_freed_regions`: a VirtualFree'd executable page and an unloaded DLL image) |
+| Native 12 compile-fault loop: context/swapchain refs and fresh image | implemented by me (`bcefdf0`; `cf000c9` had only idle + device refs) |
+
+### Static verification
+
+- LSP (source snapshot `info.toml + src/`, typedb `~/tm-instances/main/openplanet`): DEV and release
+  `0 errors/warnings` after every batch; fixture consumer (with the pack's exports compiled in) DEV and release
+  `0 diagnostics`. Note: `~/OpenplanetNext` was replaced by a symlink stub at 11:55, and running `openplanet-lsp
+  check .` on the repo root now walks `native/build/wine-prefix/dosdevices/z:` → `/` and never finishes; check
+  the staged tree (as build.sh does) or a snapshot without `native/`.
+- Host `python3 -m pytest -q`: `72 passed, 138 skipped` (was 67/82/1 xfailed: the T9 xfail placeholder is now the
+  real parity tests; new host `test_parity_corpus.py` 4 tests).
+- Native under the project's Wine isolation: unit 35/0, packet 1128/0 (golden 22160 bytes decodes), lifecheck
+  517/0, real device 16/0, render 493/0 (24 scenarios), loadcheck 35/0, export oracle 11 names, imports
+  KERNEL32 + msvcrt. Artifact `draw3d_0100_be551342.dll`.
+- DEV registry: 194 `[Test]` functions, all registered exactly once (179 + 15).
+- Spec correction: spec 06 `OpPatch(id, Json::Value@ set)` cannot compile (`set` is an AngelScript keyword); the
+  parameter is `fields`.
+
+### build.sh native step
+
+`./build.sh dev` failed at its native step (`ctest --no-tests=error`: "No tests were found"; CMake defines no
+ctest tests, the gates live in `native/justfile`). It now runs `just --justfile native/justfile native-all`
+(build into `native/dist` with `current.txt`, then unit, lifecheck, loadcheck, oracle and render under the
+isolated Wine), keeping the input-hash cache. The earlier cmake call had reconfigured `native/build` with
+`CMAKE_BUILD_TYPE=Release`, so the staged artifact is `draw3d_0100_0eb1091a.dll` (same sources as
+`be551342`, different build type in the cache); all gates passed on it inside build.sh: unit 35/0, packet
+1128/0, lifecheck 517/0, real device 16/0, loadcheck 35/0, oracle 11, render 493/0.
+
+### Live (lease l5-1795136321, instance 5, port 30500)
+
+- Staging: `OPENPLANET_DIR=…/compatdata-5/…/OpenplanetNext TM_MCP_PORT=30500 ./build.sh dev`. Staging diff clean;
+  staged-tree LSP `0 errors/warnings`; DLL and `bin/current.txt` staged.
+- Game compile at 12:46:38: no compile error or warning for the pack. `Draw3D: loaded …/bin/draw3d_0100_0eb1091a.dll
+  (ABI 0x00010000)` and `Draw3D: released any leftover Draw3D binding` (start-up `D3_ReleaseAll`).
+- DEV suite: `SELFCHECK BEGIN … 194 registered`; 141 PASS, 0 FAIL, then **the game crashed** in the 142nd test,
+  `TessCount_MatchesEncodedObjects` (T11a), right after `Packet_GoldenBytes` PASS (golden sha
+  `4821e40a…` re-confirmed live). New tests that passed live: `ZeroSize_IsDegenerate`,
+  `Ttl_SetNowExpires_CopyKeepsClock`, `RequestLimit_ExactBoundary`, `EmptyPacket_HeaderOnly`.
+- **INCIDENT 12:46:42:** `Crash in "Openplanet.dll"` dialog (window `0x7800006`), game pid 527645 alive, frozen
+  (main thread in a futex wait), bridge unreachable. `LogCrash_EA18000000124300.txt`: access violation writing
+  `0x7FDA0000` with `rdx = 0x4B503344` ("D3PK"), `rcx = 0x7FDA0000` — the same signature as the 02:18 T11a
+  incident: a PacketWriter writing its header into an invalid `Dev::Allocate` block. **The staged build has no
+  destructor** (`grep ~PacketWriter` on the staged tree: none; frees only in `PacketWriter.Release()` and
+  `NativeRenderer.Release()`), so the GC-destructor explanation of the first incident does not cover this one;
+  the root cause is still open. The native renderer was not involved: the suite runs in `Main()` before the
+  publish loop starts, so nothing was bound or submitted. Evidence:
+  `.superpowers/sdd/2026-11-19-draw3d-pack/evidence/t13/` (`LogCrash_EA18000000124300.txt`, `Openplanet.log`,
+  `hang-1250.png`, `crash-dialog.png` attempt). The dialog was not dismissed and the lease was not released (hard
+  rule: never stop or restart a game); recycling it is the controller's decision.
+- Pending live (need a working instance): the remaining 53 DEV tests (including the 11 new `Native_*`,
+  `Stability_*`, `UnknownBuild_NoRead`, `ExportOwner_Rules`, `OwnerLoss_DropsOnlyThatOwner`,
+  `DashPhase_VectorMatchesProducer`), `pytest tests/live -q` (test_parity.py, test_lifecycle.py, T9 suite),
+  Status `mode: native`, the canonical-example capture (native marks + NanoVG callouts), and the Present-session
+  note (send only after the exports have run in game).

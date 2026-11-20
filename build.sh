@@ -20,11 +20,9 @@ build_native() {
     if [[ -f "$state" && $(<"$state") == "$hash" ]] && compgen -G "$root/native/dist/draw3d_*.dll" >/dev/null; then
         return
     fi
-    cmake -S "$root/native" -B "$root/native/build" -G Ninja \
-        -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ \
-        -DCMAKE_BUILD_TYPE=Release -DCMAKE_CROSSCOMPILING_EMULATOR=wine
-    cmake --build "$root/native/build" -j 2
-    ctest --test-dir "$root/native/build" --output-on-failure --no-tests=error -j 2
+    # The native justfile builds the DLL into native/dist (content-addressed name + current.txt) and runs every
+    # gate (unit, lifecheck, loadcheck, oracle, render) under the isolated Wine; CMake defines no ctest tests.
+    just --justfile "$root/native/justfile" native-all
     compgen -G "$root/native/dist/draw3d_*.dll" >/dev/null || {
         printf 'Native build did not produce a Draw3D DLL in native/dist/\n' >&2; return 1;
     }

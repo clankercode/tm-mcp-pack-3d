@@ -220,6 +220,21 @@ namespace Tests {
     void CalloutAnimProbe() {
         uint baseline = Draw3D::g_liveCalloutAnimations;
         print("CALLOUT-ANIM-PROBE: baseline (leaked by earlier tests) " + baseline);
+        {
+            uint b0 = Draw3D::g_liveCalloutAnimations;
+            { auto bare = Draw3D::CalloutObj(); }
+            print("CALLOUT-ANIM-PROBE: bare CalloutObj() dropped: " + b0 + " -> " + Draw3D::g_liveCalloutAnimations);
+            b0 = Draw3D::g_liveCalloutAnimations;
+            { auto anim = Draw3D::CalloutAnim(); }
+            print("CALLOUT-ANIM-PROBE: bare CalloutAnim() dropped: " + b0 + " -> " + Draw3D::g_liveCalloutAnimations);
+            b0 = Draw3D::g_liveCalloutAnimations;
+            {
+                Draw3D::V v;
+                auto o = Draw3D::NormalizeObject(Jq("{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}"), v, "objects[0]");
+                if (o is null) print("CALLOUT-ANIM-PROBE: NormalizeObject returned null");
+            }
+            print("CALLOUT-ANIM-PROBE: NormalizeObject callout dropped: " + b0 + " -> " + Draw3D::g_liveCalloutAnimations);
+        }
         ProbeVariant("close-only");
         ProbeVariant("byId");
         ProbeVariant("objects");

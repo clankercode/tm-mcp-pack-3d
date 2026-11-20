@@ -35,7 +35,6 @@ void Main() {
     Draw3D::Log("Draw3D " + Meta::ExecutingPlugin().Version + " ready");
 #if DEV
     Tests::RunAll();
-    startnew(Tests::CalloutAnimProbe); // fix round 4 #4: decisive GC-vs-holder probe, logs CALLOUT-ANIM-PROBE
 #endif
     Draw3D::Start();
 }

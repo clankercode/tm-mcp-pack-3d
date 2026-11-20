@@ -197,63 +197,32 @@ namespace Tests {
         AssertNear(pass.weightsSeen.x, 0.5f, 1e-6f, "old label fades out");
         AssertNear(pass.weightsSeen.z, 0.5f, 1e-6f, "new chip fades in");
     }
-    // Fix round 4 #4 decisive probe (not a [Test]): started after the suite. Closes a callout scene with no other
-    // reference, then logs the live CalloutAnim count right after Close and after each of 10 yields (frames, where
-    // AngelScript's GC runs). Back to baseline after a yield => GC-deferred destruction of the GC-tracked
-    // CalloutObj (the destructor-counter test assumption is wrong). Never back => something holds the object (leak).
-    uint ProbeVariant(const string &in variant) {
-        uint before = Draw3D::g_liveCalloutAnimations;
-        auto store = Draw3D::SceneStore();
-        store.SetNow(0);
-        OkOut(store.Create("mcp", SceneReq("probe", "'objects':[{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}]")), "probe create");
-        auto sc = store.scenes[0];
-        if (variant == "objects+byId" || variant == "objects") sc.objects.Resize(0);
-        if (variant == "objects+byId" || variant == "byId") sc.byId.DeleteAll();
-        @sc = null;
-        OkOut(store.Close("mcp", SceneReq("probe")), "probe close");
-        uint after = Draw3D::g_liveCalloutAnimations;
-        print("CALLOUT-ANIM-PROBE: variant " + variant + ": before " + before + ", right after Close " + after
-            + (after == before ? " (released)" : " (HELD)"));
-        return after - before;
+    // True when any scene in the store holds a callout sharing this animation (the owners the product controls).
+    // Destruction itself is the runtime's: CalloutObj is GC-tracked (it holds handles), so AngelScript destroys
+    // it on a later incremental GC step. Live probe (T13 fix round 4): a bare `CalloutObj()` dropped at once
+    // stayed alive, while a bare CalloutAnim (PODs only) was destroyed immediately, and the count fell ~7 frames
+    // later. A destructor counter therefore measures GC timing, not ownership; this checks reachability.
+    bool AnimReachable(Draw3D::SceneStore@ store, Draw3D::CalloutAnim@ anim) {
+        for (uint i = 0; i < store.scenes.Length; i++) {
+            auto objs = store.scenes[i].objects;
+            for (uint j = 0; j < objs.Length; j++) {
+                auto c = cast<Draw3D::CalloutObj>(objs[j]);
+                if (c !is null && c.animation is anim) return true;
+            }
+        }
+        return false;
     }
 
-    void CalloutAnimProbe() {
-        uint baseline = Draw3D::g_liveCalloutAnimations;
-        print("CALLOUT-ANIM-PROBE: baseline (leaked by earlier tests) " + baseline);
-        {
-            uint b0 = Draw3D::g_liveCalloutAnimations;
-            { auto bare = Draw3D::CalloutObj(); }
-            print("CALLOUT-ANIM-PROBE: bare CalloutObj() dropped: " + b0 + " -> " + Draw3D::g_liveCalloutAnimations);
-            b0 = Draw3D::g_liveCalloutAnimations;
-            { auto anim = Draw3D::CalloutAnim(); }
-            print("CALLOUT-ANIM-PROBE: bare CalloutAnim() dropped: " + b0 + " -> " + Draw3D::g_liveCalloutAnimations);
-            b0 = Draw3D::g_liveCalloutAnimations;
-            {
-                auto sparse = Jq("{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}");
-                auto v = Draw3D::V(sparse);
-                auto o = Draw3D::NormalizeObject(sparse, v, "objects[0]");
-                if (o is null) print("CALLOUT-ANIM-PROBE: NormalizeObject returned null");
-            }
-            print("CALLOUT-ANIM-PROBE: NormalizeObject callout dropped: " + b0 + " -> " + Draw3D::g_liveCalloutAnimations);
+    Draw3D::CalloutAnim@ NoteAnim(Draw3D::SceneStore@ store) {
+        for (uint i = 0; i < store.scenes.Length; i++) {
+            auto c = cast<Draw3D::CalloutObj>(store.scenes[i].Find("note"));
+            if (c !is null) return c.animation;
         }
-        ProbeVariant("close-only");
-        ProbeVariant("byId");
-        ProbeVariant("objects");
-        ProbeVariant("objects+byId");
-        uint held = Draw3D::g_liveCalloutAnimations;
-        for (uint i = 1; i <= 10; i++) {
-            yield();
-            if (Draw3D::g_liveCalloutAnimations != held) {
-                print("CALLOUT-ANIM-PROBE: changed after yield " + i + ": " + Draw3D::g_liveCalloutAnimations);
-                return;
-            }
-        }
-        print("CALLOUT-ANIM-PROBE: unchanged after 10 frames: " + held);
+        return null;
     }
 
     [Test]
     void Callout_AnimationReleasedWithObject(Tests::Context@ ctx) {
-        uint baseline = Draw3D::g_liveCalloutAnimations;
         auto store = Draw3D::SceneStore();
         store.SetNow(0);
         auto req = SceneReq("fade", "'ttlSec':1,'objects':[{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}]");
@@ -261,21 +230,25 @@ namespace Tests {
         auto close = SceneReq("fade");
         for (uint i = 0; i < 100; i++) {
             OkOut(store.Create("mcp", req), "create");
+            auto anim = NoteAnim(store);
             OkOut(store.Apply("mcp", patch), "patch");
-            if (Draw3D::g_liveCalloutAnimations != baseline + 1) throw("patch must retain exactly one animation");
+            if (NoteAnim(store) !is anim) throw("patch must keep the same animation");
             OkOut(store.Close("mcp", close), "close");
-            if (Draw3D::g_liveCalloutAnimations != baseline) throw("closed callout retained its animation at iteration " + i);
+            if (AnimReachable(store, anim)) throw("closed callout's animation still reachable at iteration " + i);
         }
         OkOut(store.Create("mcp", req), "create before removal");
+        auto anim = NoteAnim(store);
         OkOut(store.Apply("mcp", SceneReq("fade", "'ops':[{'op':'remove','id':'note'}]")), "remove");
-        if (Draw3D::g_liveCalloutAnimations != baseline) throw("removed callout retained its animation");
+        if (AnimReachable(store, anim)) throw("removed callout's animation still reachable");
         OkOut(store.Close("mcp", close), "close empty scene");
         OkOut(store.Create("mcp", req), "create before TTL expiry");
+        @anim = NoteAnim(store);
         store.Tick(1000, 0);
-        if (Draw3D::g_liveCalloutAnimations != baseline) throw("expired callout retained its animation");
+        if (AnimReachable(store, anim)) throw("expired callout's animation still reachable");
         OkOut(store.Create("mcp", req), "create before map change");
+        @anim = NoteAnim(store);
         store.OnEpoch(1);
-        if (Draw3D::g_liveCalloutAnimations != baseline) throw("epoch-cleared callout retained its animation");
+        if (AnimReachable(store, anim)) throw("epoch-cleared callout's animation still reachable");
     }
 }
 #endif

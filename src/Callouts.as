@@ -78,15 +78,7 @@ namespace Draw3D {
         return ClampLabel(vec2(safe.x, safe.y) + halfRange + dir * Math::Min(tx, ty), size, safe);
     }
 
-#if DEV
-    uint g_liveCalloutAnimations;
-#endif
-
     class CalloutAnim {
-#if DEV
-        CalloutAnim() { ++g_liveCalloutAnimations; }
-        ~CalloutAnim() { --g_liveCalloutAnimations; }
-#endif
 
         int quadrant = -1;
         double sinceMs;

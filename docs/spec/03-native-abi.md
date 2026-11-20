@@ -107,8 +107,8 @@ game's Present (`02-renderer.md` § Draw path), no `ResizeBuffers` can run at th
 ## Frame packet
 
 Little-endian and tightly packed; every section starts on a 16-byte boundary. AngelScript writes the packet
-into one `Dev::Allocate` block that is reused every frame, grows as needed, and never shrinks below its
-high-water mark.
+into one `Dev::Allocate` block of the 8 MiB packet limit, allocated once and reused every frame; it is freed
+only when the writer is released. (An Allocate-new/Free-old growth step left the new block unmapped in game.)
 
 ```
 offset  size  field

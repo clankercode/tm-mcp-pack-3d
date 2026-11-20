@@ -1006,11 +1006,22 @@ isolated Wine), keeping the input-hash cache. The earlier cmake call had reconfi
   incident: a PacketWriter writing its header into an invalid `Dev::Allocate` block. **The staged build has no
   destructor** (`grep ~PacketWriter` on the staged tree: none; frees only in `PacketWriter.Release()` and
   `NativeRenderer.Release()`), so the GC-destructor explanation of the first incident does not cover this one;
-  the root cause is still open. The native renderer was not involved: the suite runs in `Main()` before the
+  root cause (later, below) is the writer's grow step. The native renderer was not involved: the suite runs in `Main()` before the
   publish loop starts, so nothing was bound or submitted. Evidence:
   `.superpowers/sdd/2026-11-19-draw3d-pack/evidence/t13/` (`LogCrash_EA18000000124300.txt`, `Openplanet.log`,
   `hang-1250.png`, `crash-dialog.png` attempt). The dialog was not dismissed and the lease was not released (hard
   rule: never stop or restart a game); recycling it is the controller's decision.
+- **Root cause (both incidents):** `PacketWriter.Reserve` grew by `Dev::Allocate(new)` then `Dev::Free(old)`, and
+  the header write into the *new* block faulted. Evidence: (a) both crashes are in the same test,
+  `TessCount_MatchesEncodedObjects`, the first test whose writer grows past its first block (every earlier packet
+  test allocates exactly once); (b) both faulting addresses (`0x11A20000`, `0x7FDA0000`) are 64 KiB-aligned
+  allocation bases written at offset 0 with "D3PK"; (c) the 02:18 build had a destructor and this one does not,
+  so the destructor was not the cause; (d) Editor++ abandoned `Dev::Allocate` for the same reason in 2025
+  (`MemoryAlloc.as`: "I think this started crashing the game"). **Fix:** each writer allocates one block of
+  `kPacketMaxBytes` (8 MiB, the packet limit) on first use and frees it only in `Release()`, so it never grows.
+  Spec 03 § Frame packet amended. LSP DEV + release 0/0.
+- Recovery: instance 5 was found cold and the lease gone (reclaimed), so there was no dialog left to close. The
+  re-acquire was refused `primary-busy` (the user's main game is running; the pool refuses boots while it does).
 - Pending live (need a working instance): the remaining 53 DEV tests (including the 11 new `Native_*`,
   `Stability_*`, `UnknownBuild_NoRead`, `ExportOwner_Rules`, `OwnerLoss_DropsOnlyThatOwner`,
   `DashPhase_VectorMatchesProducer`), `pytest tests/live -q` (test_parity.py, test_lifecycle.py, T9 suite),

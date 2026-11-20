@@ -180,7 +180,7 @@ namespace Tests {
                 vec3 placed = Draw3D::DemoPoint(f, c, c);
                 vec3 expected = cam.pos + cam.dir * 60;
                 if ((placed - expected).Length() > 1e-3f) throw(name + " yaw " + yaws[y] + ": centre " + placed.ToString() + ", expected " + expected.ToString());
-                AssertNear(f.scale, scale, 1e-6f, name + ": the reported scale");
+                AssertNearRel(f.scale, scale, 1e-5f, name + ": the reported scale");
                 // Every evaluated extent fits 70% of both axes.
                 vec3 ext = DemoExtent(store, "demo-" + name, cam, f);
                 if (ext.x > 0.7f + 1e-3f || ext.y > 0.7f + 1e-3f) throw(name + " yaw " + yaws[y] + ": extent " + ext.ToString() + " exceeds 70%");
@@ -377,7 +377,7 @@ namespace Tests {
         auto one = Draw3D::InspectWith(store.scenes[0], ids, null, cam, null, 0);
         if (one["objects"].Length != 1 || string(one["objects"][0]["id"]) != "back") throw("ids filter: " + Json::Write(one["objects"]));
         auto none = Draw3D::InspectWith(store.scenes[0], null, null, Draw3D::CamSnap(), null, 0);
-        if (string(none["objects"][0]["state"]) != "noCamera" || none["suggestedView"].GetType() != Json::Type::Null)
+        if (string(none["objects"][0]["state"]) != "noCamera" || !JIsNull(none["suggestedView"]))
             throw("no camera: " + Json::Write(none));
     }
 
@@ -390,7 +390,7 @@ namespace Tests {
         AssertNear(float(p[0]["screen"][0]), 0.5f, 1e-4f, "centre u");
         AssertNear(float(p[0]["screen"][1]), 0.5f, 1e-4f, "centre v");
         if (!bool(p[0]["onScreen"]) || bool(p[0]["behind"])) throw("centre: " + Json::Write(p[0]));
-        if (!bool(p[1]["behind"]) || bool(p[1]["onScreen"]) || p[1]["screen"].GetType() != Json::Type::Null) throw("behind: " + Json::Write(p[1]));
+        if (!bool(p[1]["behind"]) || bool(p[1]["onScreen"]) || !JIsNull(p[1]["screen"])) throw("behind: " + Json::Write(p[1]));
         if (bool(p[2]["onScreen"]) || bool(p[2]["behind"])) throw("off to the side: " + Json::Write(p[2]));
         if (float(res["viewport"]["w"]) != 1920) throw("viewport: " + Json::Write(res["viewport"]));
         ExpectErr(Draw3D::ProjectTool(Jq("{'points':[]}")), "bad_value", "points", "no points");

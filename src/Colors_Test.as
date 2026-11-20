@@ -5,6 +5,17 @@ namespace Tests {
         throw(what + ": expected " + expected + ", got " + actual);
     }
 
+    // Relative tolerance for float32 results computed along two paths (|a - e| <= rel * max(1, |e|)).
+    void AssertNearRel(float actual, float expected, float rel, const string &in what) {
+        AssertNear(actual, expected, rel * Math::Max(1.0f, Math::Abs(expected)), what);
+    }
+
+    // Live, a key assigned Json::Value() serialises as null but GetType() may not report Json::Type::Null
+    // (Inspect_StatesAndCallouts / Project_ScreenAndBehind, T13 live round 1). Test nulls by their JSON.
+    bool JIsNull(Json::Value@ v) {
+        return v is null || v.GetType() == Json::Type::Null || Json::Write(v) == "null";
+    }
+
     [Test]
     void ParseColor_Named(Tests::Context@ ctx) {
         bool ok;

@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define D3_ABI_VERSION 0x00010100u /* 1.1: D3Stats gains presentNested, drawThreadId */
+#define D3_ABI_VERSION 0x00010000u
 #define D3_REGISTRY_VERSION 1u
 
 #ifdef DRAW3D_EXPORTS
@@ -51,7 +51,7 @@ typedef struct D3Stats {
     uint32_t lastPacketBytes, solidVerts, translucentVerts, strokeSegs;
     float gpuMsLast, cpuUsLast;
     uint32_t resizes, deviceLost, binds, wrongThreadCalls, pinned;
-    /* ABI 1.1. A reader that passes the 1.0 size (92) gets the 1.0 fields; `size` says what was written. */
+    /* Trailing, size-prefixed (Gate G0 diagnostic): a reader passing 92 bytes gets the original fields and size 92. */
     uint32_t presentNested, drawThreadId;
 } D3Stats;
 #define D3_STATS_SIZE_V1_0 92u

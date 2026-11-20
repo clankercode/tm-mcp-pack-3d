@@ -100,7 +100,7 @@ namespace Draw3D {
         kD3ErrResource = 6, kD3ErrRegistry = 7;
     const uint kAbiMajor = 0x01, kAbiMinMinor = 0x00;
     const uint kScratchBytes = 4096; // D3Stats (100), D3BindingInfo (40), the token (8), D3_Images (64 × 32 = 2048)
-    const uint kStatsBytes = 100;      // ABI 1.1; a 1.0 image writes 92 and says so in `size`
+    const uint kStatsBytes = 100;      // with the trailing G0 fields; an older image writes 92 and says so in `size`
     const uint kStatsBytesV10 = 92;
     const uint kD3DiagPresent = 3;     // D3_SetOptions key: the G0 nesting diagnostic (spec 03 § D3Stats)
     const uint kImageBytes = 32;
@@ -415,7 +415,7 @@ namespace Draw3D {
             if (!Scratch()) { Fail("bind_failed:alloc", d, c, s); FinishRequest(rs, reason, nowMs); return; }
             Dev::Write(scratch, uint64(0));
             // Gate G0: DEV builds ask the DLL to record, once per binding, whether D3_DrawNow runs nested inside
-            // the swapchain's Present (D3Stats.presentNested). A 1.0 image rejects the key; that is harmless.
+            // the swapchain's Present (D3Stats.presentNested). An older image rejects the key; that is harmless.
             if (IsDevBuild()) lib.setOptions.CallInt32(kD3DiagPresent, 1.0f);
             int rc = lib.bind.CallInt32(d, c, s, uint(0), scratch);
             if (rc != kD3Ok) {

@@ -1100,7 +1100,8 @@ isolated Wine), keeping the input-hash cache. The earlier cmake call had reconfi
     value declaration of a class without a default constructor; the Json null-type runtime quirk.
 - Recovery: instance 5 was found cold and the lease gone (reclaimed), so there was no dialog left to close. The
   re-acquire was refused `primary-busy` (the user's main game is running; the pool refuses boots while it does).
-- Pending live (need a working instance): the remaining 53 DEV tests (including the 11 new `Native_*`,
+- Done live later on 2026-11-20 (see the T13 final live round below: DEV 200/200, live pytest 139/0, native
+  mode, window-grab canonical capture, Present note sent). Was pending live: the remaining 53 DEV tests (including the 11 new `Native_*`,
   `Stability_*`, `UnknownBuild_NoRead`, `ExportOwner_Rules`, `OwnerLoss_DropsOnlyThatOwner`,
   `DashPhase_VectorMatchesProducer`), `pytest tests/live -q` (test_parity.py, test_lifecycle.py, T9 suite),
   Status `mode: native`, the canonical-example capture (native marks + NanoVG callouts), and the Present-session

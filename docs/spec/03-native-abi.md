@@ -91,7 +91,7 @@ There is no file on disk and nothing to recover after a crash: the table disappe
 | `D3_Detach` | `int32_t (uint64_t token)` | Releases this image's binding (synchronously). Idempotent; safe from `OnDisabled`/`OnDestroyed`. Tokens are never 0. While bound, only the current token detaches. While the image holds no binding, `0` or the last issued token returns `D3_OK` and changes nothing. Any other token returns `D3_ERR_ARGS` and changes nothing. |
 | `D3_SubmitFrame` | `int32_t (const void* packet, uint32_t bytes, uint64_t token)` | Only when bound, with the current token. Validates and copies into the pending slot (§ Frame packet). |
 | `D3_DrawNow` | `int32_t (uint64_t token)` | One draw opportunity (`02-renderer.md` § Pass order). `D3_ERR_STATE` when not bound; `D3_ERR_ARGS` for a stale token. |
-| `D3_SetOptions` | `int32_t (uint32_t key, float value)` | `MSAA` (1 or 4, takes effect at the next target recreation), `STATS_ENABLED`, `DIAG_PRESENT` (3; 0 or 1, ABI 1.1: the Gate G0 nesting diagnostic, below). An unknown key returns `D3_ERR_ARGS`. |
+| `D3_SetOptions` | `int32_t (uint32_t key, float value)` | `MSAA` (1 or 4, takes effect at the next target recreation), `STATS_ENABLED`, `DIAG_PRESENT` (3; 0 or 1: the Gate G0 nesting diagnostic, below). An unknown key returns `D3_ERR_ARGS`. |
 | `D3_Stats` | `int32_t (void* out, uint32_t capacity)` | Writes a `D3Stats` record (below). Returns bytes written. |
 | `D3_Images` | `int32_t (void* out, uint32_t capacity)` | Copies the process registry's entries, for `Status`. Returns bytes written. |
 | `D3_LastError` | `const char* (void)` | Static NUL-terminated string, valid until the next call. Read with `Dev::ReadCString`. |
@@ -212,13 +212,14 @@ uint32 drawOpportunities, framesDrawn, missedOpportunities, packetsAccepted, pac
 uint32 lastPacketBytes, solidVerts, translucentVerts, strokeSegs
 float  gpuMsLast (always 0 in v1: timestamp queries are not implemented), cpuUsLast
 uint32 resizes, deviceLost, binds, wrongThreadCalls, pinned
-uint32 presentNested (ABI 1.1: 0 unknown, 1 yes, 2 no), drawThreadId (ABI 1.1)
+uint32 presentNested (0 unknown, 1 yes, 2 no), drawThreadId   (trailing; added for Gate G0)
 ```
 
-`Draw3D.Status` returns these fields with camelCase names. The record is size-prefixed: a caller that passes the
-1.0 size (92 bytes) gets the 1.0 fields with `size` 92; with 100 bytes or more it gets the 1.1 record.
+`Draw3D.Status` returns these fields with camelCase names. The record is size-prefixed, which makes appended fields additive
+with no ABI version change (ruling R68): a caller that passes 92 bytes gets the original fields with `size` 92;
+with 100 bytes or more it gets the trailing fields too, and readers use them only when `size` ≥ 100.
 
-**Gate G0 diagnostic (ABI 1.1).** With `DIAG_PRESENT` on (DEV builds set it before `D3_Bind`), the first
+**Gate G0 diagnostic.** With `DIAG_PRESENT` on (DEV builds set it before `D3_Bind`), the first
 `D3_DrawNow` of each binding records `drawThreadId` and walks its own call stack (`RtlCaptureStackBackTrace`).
 `presentNested` is 1 when a return address lies inside the routine the swapchain's Present slot (vtable slot 8)
 points at, i.e. inside Openplanet's Present hook that runs plugin `Render()` and then the original Present; 2

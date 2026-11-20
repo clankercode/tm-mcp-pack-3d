@@ -231,6 +231,7 @@ namespace Tests {
         for (uint i = 0; i < 100; i++) {
             OkOut(store.Create("mcp", req), "create");
             auto anim = NoteAnim(store);
+            if (anim is null || !AnimReachable(store, anim)) throw("setup: note not reachable");
             OkOut(store.Apply("mcp", patch), "patch");
             if (NoteAnim(store) !is anim) throw("patch must keep the same animation");
             OkOut(store.Close("mcp", close), "close");
@@ -238,15 +239,18 @@ namespace Tests {
         }
         OkOut(store.Create("mcp", req), "create before removal");
         auto anim = NoteAnim(store);
+        if (anim is null || !AnimReachable(store, anim)) throw("setup: note not reachable");
         OkOut(store.Apply("mcp", SceneReq("fade", "'ops':[{'op':'remove','id':'note'}]")), "remove");
         if (AnimReachable(store, anim)) throw("removed callout's animation still reachable");
         OkOut(store.Close("mcp", close), "close empty scene");
         OkOut(store.Create("mcp", req), "create before TTL expiry");
         @anim = NoteAnim(store);
+        if (anim is null || !AnimReachable(store, anim)) throw("setup: note not reachable");
         store.Tick(1000, 0);
         if (AnimReachable(store, anim)) throw("expired callout's animation still reachable");
         OkOut(store.Create("mcp", req), "create before map change");
         @anim = NoteAnim(store);
+        if (anim is null || !AnimReachable(store, anim)) throw("setup: note not reachable");
         store.OnEpoch(1);
         if (AnimReachable(store, anim)) throw("epoch-cleared callout's animation still reachable");
     }

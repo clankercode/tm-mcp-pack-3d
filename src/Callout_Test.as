@@ -197,7 +197,6 @@ namespace Tests {
         AssertNear(pass.weightsSeen.x, 0.5f, 1e-6f, "old label fades out");
         AssertNear(pass.weightsSeen.z, 0.5f, 1e-6f, "new chip fades in");
     }
-    [Test]
     // Fix round 4 #4 decisive probe (not a [Test]): started after the suite. Closes a callout scene with no other
     // reference, then logs the live CalloutAnim count right after Close and after each of 10 yields (frames, where
     // AngelScript's GC runs). Back to baseline after a yield => GC-deferred destruction of the GC-tracked
@@ -221,6 +220,7 @@ namespace Tests {
         print("CALLOUT-ANIM-PROBE: still above baseline after 10 frames: a holder keeps the CalloutObj alive");
     }
 
+    [Test]
     void Callout_AnimationReleasedWithObject(Tests::Context@ ctx) {
         uint baseline = Draw3D::g_liveCalloutAnimations;
         auto store = Draw3D::SceneStore();

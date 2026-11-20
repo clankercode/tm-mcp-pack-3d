@@ -1074,6 +1074,30 @@ isolated Wine), keeping the input-hash cache. The earlier cmake call had reconfi
   primary prefix (overlay lower layer), via `tools/run-plugin-tests.sh`'s default `OPENPLANET_DIR`.
 - Incident: at 13:52 a repo-root `pytest -q` collected `tests/live` (default port 30500) and ran against lease
   l5-1795143044 (non-DEV build; instance alive afterwards). Host pytest now always runs with `TM_MCP_PORT=1`.
+- **Live round (lease l5-1795143044, instance 5, port 30500), final.** DEV suite `200 passed, 0 failed`
+  (14:17:28, HEAD b7cd859); `pytest tests/live` **139 passed, 1 skipped** (the deliberate callback-skipped
+  unload "not tested"), 0 failed; Status `renderer.mode == native`, rebind `done`, image `bound`,
+  backbufferFormat 91, framesDrawn rising; canonical window grab `docs/evidence/t13-canonical-native-final.png`
+  (native translucent box + outlines with depth, route + arrowhead, NanoVG callout + leader). Engine
+  `TakeScreenshot` does not include the Draw3D composite (`docs/evidence/t13-canonical-engine-shot.jpg`): the
+  runbook capture is a window grab (also for T16 clips). Present-session note sent.
+- **Fix round 4.**
+  - Json null quirk: `JIsNull` (`Json::Write(v) == "null"`) in two tests; one similar `GetType()` check passes live,
+    so construction-dependent. Demo scale: relative tolerance 1e-5.
+  - Callout animation: decisive live probe. A bare `CalloutObj()` dropped immediately stays alive while a bare
+    `CalloutAnim` (PODs) dies at once, and the count falls ~7 frames later: `CalloutObj` holds handles, so it
+    is GC-tracked and AngelScript destroys it on a later incremental GC step. Clearing the scene's `objects` and
+    `byId` before Close changed nothing. Not a leak; the destructor counter measured GC timing. The DEV counter
+    is removed and the test checks reachability from the store after Close, remove, TTL expiry and map change.
+  - R66 (owner): attribution follows the executing plugin. A consumer's tool-pack handler runs inside
+    tm-control-mcp's dispatcher (live round 1: owner `plugin:tm-control-mcp`). The fixture queues the request and
+    a worker started in its Main runs the export; `Result` polls. Live: worker executing `draw3d-consumer`,
+    owner and G4 tests pass. Spec 06 § Attribution and dispatch nesting added.
+  - Harness: parity `render` and animated Inspect fields volatile; the lifecycle test waits for the
+    once-per-second images snapshot; suggested-view test enters the editor from the Menu; radius 0 corpus case
+    `degenerate_geometry` (+ out-of-range case 101 for `bad_value`); runbook window grab (pipefail-safe lookup).
+  - LSP misses (logged in evidence/t13-live/lsp-misses.md; the lsp todo file path is absent on this host):
+    value declaration of a class without a default constructor; the Json null-type runtime quirk.
 - Recovery: instance 5 was found cold and the lease gone (reclaimed), so there was no dialog left to close. The
   re-acquire was refused `primary-busy` (the user's main game is running; the pool refuses boots while it does).
 - Pending live (need a working instance): the remaining 53 DEV tests (including the 11 new `Native_*`,

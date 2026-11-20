@@ -67,9 +67,9 @@ capture() {
     local gp wid n
     n=$(sed -n 's#.*/compatdata-\([0-9]*\)/.*#\1#p' <<< "$OPENPLANET_DIR")
     gp=$(pgrep -f 'Z:.*Trackmania.exe' | while read -r p; do tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null \
-        | grep -qx "TM_INSTANCE=$n" && echo "$p"; done | head -1)
+        | grep -qx "TM_INSTANCE=$n" && echo "$p" || true; done | head -1)
     wid=$(for w in $(xdotool search --pid "$gp" 2>/dev/null); do
-        xdotool getwindowgeometry "$w" | grep -q 'Geometry: 1x1' || { echo "$w"; break; }; done)
+        xdotool getwindowgeometry "$w" | grep -q 'Geometry: 1x1' || { echo "$w"; break; }; done || true)
     [[ -n "$wid" ]] || { echo "no Trackmania window for the lease" >&2; exit 1; }
     import -window "$wid" "$out/canonical-native.png"
     echo "window grab: $out/canonical-native.png (pid $gp, wid $wid)" | tee -a "$out/run.txt"

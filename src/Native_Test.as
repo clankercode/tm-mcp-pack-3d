@@ -232,8 +232,12 @@ namespace Tests {
         string code;
         string o = Draw3D::ExportOwner("consumer", "tm-mcp-pack-3d", "CreateScene", Jq("{'scene':'a'}"), true, code);
         if (o != "plugin:consumer" || code != "") throw("DEV attributes: " + o + " " + code);
-        o = Draw3D::ExportOwner("consumer", "tm-mcp-pack-3d", "CreateScene", Jq("{'scene':'a'}"), false, code);
+        const array<string> noGates = {};
+        o = Draw3D::ExportOwner("consumer", "tm-mcp-pack-3d", "CreateScene", Jq("{'scene':'a'}"), false, noGates, code);
         if (o != "" || code != "owner_unavailable") throw("Release before G4: " + o + " " + code);
+        const array<string> g4 = {"G4"};
+        o = Draw3D::ExportOwner("consumer", "tm-mcp-pack-3d", "CreateScene", Jq("{'scene':'a'}"), false, g4, code);
+        if (o != "plugin:consumer" || code != "") throw("Release after G4: " + o + " " + code);
         o = Draw3D::ExportOwner("", "tm-mcp-pack-3d", "GetScene", Jq("{'scene':'a'}"), true, code);
         if (code != "owner_unavailable") throw("No caller id: " + code);
         o = Draw3D::ExportOwner("tm-mcp-pack-3d", "tm-mcp-pack-3d", "ListScenes", Json::Object(), true, code);
@@ -248,7 +252,7 @@ namespace Tests {
         }
         Draw3D::ExportOwner("consumer", "tm-mcp-pack-3d", "SamplePath", Jq("{'points':[[0,0,0],[1,0,0]],'count':2}"), false, code);
         if (code != "") throw("Inline SamplePath must not need an owner");
-        Draw3D::ExportOwner("consumer", "tm-mcp-pack-3d", "SamplePath", Jq("{'scene':'a','id':'p','count':2}"), false, code);
+        Draw3D::ExportOwner("consumer", "tm-mcp-pack-3d", "SamplePath", Jq("{'scene':'a','id':'p','count':2}"), false, noGates, code);
         if (code != "owner_unavailable") throw("Scene-form SamplePath is a scene operation");
         const array<string> sceneOps = {"CreateScene", "ApplyScene", "SetPlayback", "GetScene", "ListScenes", "CloseScene", "Inspect"};
         for (uint i = 0; i < sceneOps.Length; i++) {

@@ -17,20 +17,26 @@ namespace Draw3D {
 
     // Gate G4 (spec 06 § Owner): release builds attribute plugin scenes only once G4 has passed; DEV builds
     // always attribute, and log every attribution.
-    bool OwnerGatePassed(bool dev) {
-        return dev || kGatesPassed.Find("G4") >= 0;
+    bool OwnerGatePassed(bool dev, const array<string> &in gates) {
+        return dev || gates.Find("G4") >= 0;
     }
 
     // The owner for a call from callerId, or "" with code owner_unavailable. Pure, for tests.
     string ExportOwner(const string &in callerId, const string &in selfId, const string &in tool, Json::Value@ input,
                        bool dev, string &out code) {
+        return ExportOwner(callerId, selfId, tool, input, dev, kGatesPassed, code);
+    }
+
+    // As above, against a given gate table (tests pass one; the pack uses the compiled kGatesPassed).
+    string ExportOwner(const string &in callerId, const string &in selfId, const string &in tool, Json::Value@ input,
+                       bool dev, const array<string> &in gates, string &out code) {
         code = "";
         bool resolves = ResolvesScene(tool, input);
         if (callerId.Length == 0 || callerId == selfId) {
             if (resolves) code = "owner_unavailable";
             return resolves ? "" : "plugin:";
         }
-        if (resolves && !OwnerGatePassed(dev)) {
+        if (resolves && !OwnerGatePassed(dev, gates)) {
             code = "owner_unavailable";
             return "";
         }

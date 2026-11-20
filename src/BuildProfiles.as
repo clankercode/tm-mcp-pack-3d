@@ -34,10 +34,11 @@ namespace Draw3D {
         return g_buildProfiles[g_buildProfiles.Length - 1];
     }
 
-    // Gate results (spec 02 § Draw path, spec 08): the gates G0–G3 observed on the owner's machine, compiled in
-    // as data. None has been recorded yet, so release builds stay on vector with gate_failed:G0; DEV builds may
-    // go native so the gates can be run.
-    const array<string> kGatesPassed = {};
+    // Gate results (spec 02 § Draw path, spec 08): the gates observed PASS on the owner's machine, compiled in as
+    // data (evidence: docs/evidence/gates.md, Task 14, 2026-11-20, Openplanet 1.29.14, DLL draw3d_0100_42a170b8).
+    // G0 is PARTIAL (pixels, alignment, one thread and steadiness observed; nesting inside Present not yet
+    // observed), so release builds stay on vector with gate_failed:G0 until it passes. DEV builds may go native.
+    const array<string> kGatesPassed = {"G1", "G2", "G3", "G4"};
     const array<string> kNativeGates = {"G0", "G1", "G2", "G3"};
 
     // "" when the native path is eligible, else the first failing gate.

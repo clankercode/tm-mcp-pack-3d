@@ -1,0 +1,24 @@
+oading imported library: "C:/users/steamuser/OpenplanetNext/Plugins/t14b-bench/bin/t14bbench.dll"
+14bbench: Dev::Write(uint): 10196 us / 20000 = 0.5098 us each
+14bbench: Dev::Write(vec3): 10271 us / 20000 = 0.5135 us each
+14bbench: Dev::Write(vec4): 10663 us / 20000 = 0.5332 us each
+14bbench: empty loop (acc 199990000): 10413 us / 20000 = 0.5206 us each
+14bbench: 8-statement loop body (acc 944887808): 28568 us / 20000 = 1.4284 us each
+14bbench: unrolled x8 (per element): 3175 us / 20000 = 0.1588 us each
+14bbench: MemoryBuffer.Write(uint): 10676 us / 20000 = 0.5338 us each
+14bbench: MemoryBuffer.Write(float): 10186 us / 20000 = 0.5093 us each
+14bbench: array<float>[i] =: 9667 us / 20000 = 0.4834 us each
+14bbench: array<float>.InsertLast: 10655 us / 20000 = 0.5327 us each
+14bbench: array<vec3>.InsertLast (reserved): 13873 us / 20000 = 0.6936 us each
+14bbench: array<float>.InsertLast unreserved n=2000: 1555 us / 2000 = 0.7775 us each
+14bbench: array<float>.InsertLast after Resize(0) reuse x2 n=2000: 2757 us / 4000 = 0.6893 us each
+14bbench: Math::Sin (s 591.462): 10234 us / 20000 = 0.5117 us each
+14bbench: ReadString(1 MiB): 1353 us, length 1048576
+14bbench: copyin(string, 1 MiB): 192 us, rc 0
+14bbench: NUL check: first 64 bytes via Dev 120, via native string 120
+14bbench: Dev::ReadUInt32 at 4: 1 (expect 1); at 4*1000: 1000 (expect 1000)
+14bbench: string address: 0x0000000313DF0044 / 0x0000000313DF0044
+14bbench: copyin(1 MiB) x10: 350 us / 10 = 35.0000 us each
+14bbench: ReadString(1 MiB) x10: 8455 us / 10 = 845.5000 us each
+14bbench: hex route 64 KiB: ReadToHex 79 us, Dev::Write(pattern) 5642 us
+14bbench: done

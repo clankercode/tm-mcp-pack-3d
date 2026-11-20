@@ -16,6 +16,8 @@ namespace Draw3D {
 
     // The latest frame's camera when the frame read one; otherwise (nothing was visible, so the publish
     // tick did not read the camera) the live camera, so a freshly created scene can still be inspected.
+    // While idle (no scenes; Frame.as IdleTick) g_snap is rebuilt only by the 1 s full tick, but it then holds
+    // g_noCam, so this reads the live camera.
     CamSnap@ InspectCamera(string &out source) {
         if (g_snap !is null && g_snap.cam !is null && g_snap.cam.ok) {
             source = "frame";

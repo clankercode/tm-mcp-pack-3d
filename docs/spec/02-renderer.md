@@ -308,10 +308,17 @@ fragment and the order are as last tick, only the header is rewritten. Admission
 - `budgetSkipped` is unchanged.
 
 The bytes equal a fresh encode for the same state (DEV tests `Cache_MatchesFreshEncode`, `Cache_BudgetMatchesBuild`,
-and `Cache_GoldenBytes` against `tests/golden/canonical.packet`). Animated objects (follow, pulse, reveal, fades)
+and `Cache_GoldenBytes` against `tests/golden/canonical.packet` and its `canonical.packet.sha256`). Animated objects (follow, pulse, reveal, fades)
 and any camera move rebuild every tick; that cost is accepted in v1. The idle tick (no scenes, the empty packet
 sent) skips the snapshot and the native checks, with a full tick at least once a second
 (`01-architecture.md`; spec 08 no-scenes budget).
+
+Notes:
+- **Idle snapshot:** while idle, the frame snapshot is refreshed only by that once-a-second full tick. It holds no
+  camera then, so `Inspect`/`Project` read the live camera.
+- **Memory:** the cache holds up to three strings per admitted object (about 2.5 MB at the 512-object mixed scene).
+  Entries live only while their object is in this tick's admitted sequence (plus the over-budget entry), so the
+  cache is bounded by the 4096-object limit.
 
 v2 (recorded, not built): tessellation in the DLL from object descriptors, with a per-object transform for
 animated objects, so that the AngelScript side does about 5 µs of work per object.

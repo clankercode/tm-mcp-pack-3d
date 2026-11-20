@@ -187,9 +187,8 @@ namespace Draw3D {
             scratch.SetCamera(null);
         }
 
-        // Admits and builds this tick's fragments. Returns false when the frame cannot be cached (the caller then
-        // encodes fresh); sets budgetSkipped and the section counts as Tessellator.Build does.
-        bool Gather(FrameSnapshot@ s, uint &out budgetSkipped, uint &out ns, uint &out nt, uint &out nl, uint &out nd,
+        // Admits and builds this tick's fragments; sets budgetSkipped and the section counts as Tessellator.Build does.
+        void Gather(FrameSnapshot@ s, uint &out budgetSkipped, uint &out ns, uint &out nt, uint &out nl, uint &out nd,
                     uint &out degenerate) {
             budgetSkipped = 0;
             ns = 0; nt = 0; nl = 0; nd = 0;
@@ -241,7 +240,6 @@ namespace Draw3D {
                 next.InsertLast(f);
             }
             frags = next;
-            return true;
         }
 
         void Commit(CamSnap@ cam) {

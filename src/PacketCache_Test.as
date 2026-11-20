@@ -3,19 +3,23 @@ namespace Tests {
     // T14b (R76): the cached encoder must write exactly the bytes of a fresh Build + Encode for the same state,
     // keep the admission rule (whole objects, budgetSkipped), and rebuild a fragment whenever an input changes.
 
-    Import::Function@ g_testCopyBytes;
+    // The plugin's own handle when native is loaded; otherwise a test-held handle, dropped by ReleaseTestCopyBytes
+    // after each test (R76 review m5: no second long-lived handle on the image).
+    Import::Library@ g_testLib;
 
     Import::Function@ TestCopyBytes() {
-        if (g_testCopyBytes !is null) return g_testCopyBytes;
+        if (Draw3D::g_native.lib !is null && Draw3D::g_native.lib.copyBytes !is null) return Draw3D::g_native.lib.copyBytes;
         string why;
         string path = Draw3D::DllPath(why);
         if (path.Length == 0) throw("setup: no staged Draw3D DLL (" + why + ")");
-        auto lib = Import::GetLibrary(path);
-        if (lib is null) throw("setup: cannot load " + path);
-        @g_testCopyBytes = lib.GetFunction("D3_CopyBytes");
-        if (g_testCopyBytes is null) throw("setup: the staged DLL has no D3_CopyBytes");
-        return g_testCopyBytes;
+        if (g_testLib is null) @g_testLib = Import::GetLibrary(path);
+        if (g_testLib is null) throw("setup: cannot load " + path);
+        auto f = g_testLib.GetFunction("D3_CopyBytes");
+        if (f is null) throw("setup: the staged DLL has no D3_CopyBytes");
+        return f;
     }
+
+    void ReleaseTestCopyBytes() { @g_testLib = null; }
 
     class CachePair {
         Draw3D::PacketWriter fresh, cached;
@@ -29,6 +33,8 @@ namespace Tests {
         void Release() {
             cached.Release();
             fresh.Release();
+            @cached.cache.copyBytes = null;
+            ReleaseTestCopyBytes();
         }
 
         // Both encoders on the same snapshot; throws on the first differing byte.
@@ -158,9 +164,13 @@ namespace Tests {
         } catch {
             string e = getExceptionInfo();
             w.Release();
+            @w.cache.copyBytes = null;
+            ReleaseTestCopyBytes();
             throw(e);
         }
         w.Release();
+        @w.cache.copyBytes = null;
+        ReleaseTestCopyBytes();
     }
 }
 #endif

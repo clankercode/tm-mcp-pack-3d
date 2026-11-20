@@ -37,6 +37,10 @@ were measured under host load (see below). The canonical margin is thin, so a re
 
 ## After T14b (R76): what changed, what remains
 
+How idle is counted: an idle tick records its own cost as eval and 0 as publish. The full tick that still runs once
+a second (~170 µs) falls outside the per-sample medians; amortised, it adds ~3 µs per frame at 60 fps. The `none`
+figure is therefore the median per-frame idle cost, with the 1 Hz full tick amortised.
+
 The T14 run (before) and this run (after) were on the same lease setup but **different host load**. This run
 had a load average of ~16 on 32 cores, with the other lease instances busy. AS eval is unchanged code, yet it reads
 1.3–1.5× higher here (canonical 222 → 333 µs, vector 250 → 332 µs). So compare changes **within one session**;

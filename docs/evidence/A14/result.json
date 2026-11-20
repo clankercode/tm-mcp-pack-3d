@@ -1,0 +1,9 @@
+{
+ "result": "PASS",
+ "budgetSkipped": 56,
+ "solidVerts": 299712,
+ "packetsRejected": 0,
+ "capture": "docs/evidence/raw/A14/over-budget.png",
+ "row": "A14",
+ "at": "2026-11-20 17:16:49"
+}

@@ -1,0 +1,20 @@
+{
+ "result": "CAPTURED (review pending)",
+ "rows": [
+  {
+   "vista": "stadium155-day",
+   "capture": "docs/evidence/raw/A12/stadium155-day.png"
+  },
+  {
+   "vista": "stadium155-night",
+   "capture": "docs/evidence/raw/A12/stadium155-night.png"
+  },
+  {
+   "vista": "nostadium-day",
+   "capture": "docs/evidence/raw/A12/nostadium-day.png"
+  }
+ ],
+ "note": "snow is not an editor vista in TM2020; 'nostadium-day' stands in for the third lighting",
+ "row": "A12",
+ "at": "2026-11-20 17:14:25"
+}

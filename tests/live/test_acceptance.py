@@ -462,6 +462,51 @@ def test_a14_over_budget_scene(editor, run_token):
 
 # ---- A15 --------------------------------------------------------------------------------------------------------
 
+BAND = np.s_[60:600, 300:1700]  # 1920x1080: the 3D view between the top HUD and the editor's block palettes
+
+
+def until_band_changes(b, out, previous, tries=6):
+    """A settled grab whose band differs from `previous` (a scene appeared or went away)."""
+    ref = G.rgb(previous)[BAND]
+    for _ in range(tries):
+        p = G.settled(b, out)
+        if int((np.abs(G.rgb(p)[BAND] - ref).max(axis=2) > 40).sum()) > 200:
+            return p
+        time.sleep(2.0)
+    raise AssertionError(f"{out.name}: the band never changed from {Path(previous).name}")
+
+
+def demo_points(objects):
+    """World points that bound what a Demo input draws: box corners (yaw included), path points, sphere centre
+    +- radius on each axis (a following sphere at every point of its path), ring circles (horizontal)."""
+    pts = []
+    by_id = {o["id"]: o for o in objects}
+    for o in objects:
+        k = o["kind"]
+        if k == "box":
+            if "min" in o:
+                lo, hi = o["min"], o["max"]
+                pts += [[(hi if i & 1 else lo)[0], (hi if i & 2 else lo)[1], (hi if i & 4 else lo)[2]] for i in range(8)]
+            else:
+                c, h, yaw = o["center"], [v / 2 for v in o["size"]], math.radians(o.get("yawDeg", 0))
+                cy, sy = math.cos(yaw), math.sin(yaw)
+                for i in range(8):
+                    x, y, z = (h[0] if i & 1 else -h[0]), (h[1] if i & 2 else -h[1]), (h[2] if i & 4 else -h[2])
+                    pts.append([c[0] + x * cy + z * sy, c[1] + y, c[2] - x * sy + z * cy])
+        elif k == "path":
+            pts += o["points"]
+        elif k == "sphere":
+            r = o.get("radiusM", 1.0)
+            centres = by_id[o["follow"]["path"]]["points"] if "follow" in o else [o["center"]]
+            for c in centres:
+                pts += [[c[0] + dx * r, c[1] + dy * r, c[2] + dz * r]
+                        for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+        elif k == "ring":
+            c, r = o["center"], o.get("radiusM", 1.0) * (1.5 if o.get("pulse") else 1.0)  # pulseScale.y default
+            pts += [[c[0] + r * math.cos(a * math.pi / 8), c[1], c[2] + r * math.sin(a * math.pi / 8)] for a in range(16)]
+    return pts
+
+
 @pytest.mark.parametrize("distance", [10, 60, 1000])
 @pytest.mark.parametrize("name", ["tour", "region", "route", "callout"])
 def test_a15_demo_replay(editor, run_token, name, distance):
@@ -473,13 +518,11 @@ def test_a15_demo_replay(editor, run_token, name, distance):
         ins = inspect(b, scene)
         objs = ins["objects"]
         on = [o for o in objs if o.get("state") in ("onscreen", "partial") or o.get("callout") == "shown"]
-        boxes = [o["screenBox"] for o in objs if "screenBox" in o]
-        if boxes:
-            x0 = min(bb[0] for bb in boxes); y0 = min(bb[1] for bb in boxes)
-            x1 = max(bb[2] for bb in boxes); y1 = max(bb[3] for bb in boxes)
-            extent = max(x1 - x0, y1 - y0)
-        else:
-            extent = 0
+        # "Within 70% of the view" is measured on the drawn geometry, projected (demo_points). Inspect's screenBox
+        # is a projected bounding sphere, which for a long flat path reaches far past the drawn geometry
+        # vertically; a world-axis box of the bounds overstates a yawed demo (Demo fits a yaw-aligned box).
+        scr = [p["screen"] for p in G.project(b, demo_points(out["input"]["objects"]))]
+        extent = max(max(p[0] for p in scr) - min(p[0] for p in scr), max(p[1] for p in scr) - min(p[1] for p in scr))
         callouts = [o for o in objs if o["kind"] == "callout"]
         assert on, objs
         assert all(c.get("callout") == "shown" for c in callouts), callouts
@@ -491,18 +534,22 @@ def test_a15_demo_replay(editor, run_token, name, distance):
         time.sleep(1.0)  # fade-ins settle
         first = grab(b, row, "demo", preview=(distance == 60))
         b.ok("Draw3D.CloseScene", {"scene": scene})
-        G.settled(b, RAW / row / "gone.png", expect_mark=None)
+        # Window grabs lag scene changes (gates.settled); demo marks use palette colours, so the magenta check
+        # cannot tell whether they are up. Wait instead until the band (the 3D view between the top HUD and the
+        # block palettes, which pop up on their own) differs from the previous state: marks gone, then back.
+        gone = until_band_changes(b, RAW / row / "gone.png", first)
         create(b, scene, out["input"]["objects"], fade=0)
         b.ok("Draw3D.SetPlayback", {"scene": scene, "action": "manual", "timeSec": T})
-        time.sleep(1.0)
-        second = grab(b, row, "replay", preview=False)
-        A, B = G.rgb(first), G.rgb(second)
-        # The two captures match where the marks are (the game's 3D view drifts; compare the overlay-dominated
-        # difference: pixels changed by > 40 between the two).
-        changed = float((np.abs(A - B).max(axis=2) > 40).mean())
-        record(row, result="PASS" if changed < 0.01 else "FAIL", extent=extent, changedFraction=changed,
-               warnings=out["warnings"])
-        assert changed < 0.01, changed
+        second = until_band_changes(b, RAW / row / "replay.png", gone)
+        A, B, Z = (G.rgb(p)[BAND] for p in (first, second, gone))
+        marks = np.abs(A - Z).max(axis=2) > 40
+        # The two captures match where the marks are: of the band pixels the demo's marks changed, the share that
+        # differ between demo and replay (the game's own 3D view drifts slowly; > 40 is overlay-sized).
+        changed = float((np.abs(A - B).max(axis=2) > 40)[marks].mean()) if marks.any() else 1.0
+        record(row, result="PASS" if marks.sum() > 200 and changed < 0.05 else "FAIL", extent=extent,
+               markPx=int(marks.sum()), changedInMarks=changed, warnings=out["warnings"])
+        assert marks.sum() > 200, int(marks.sum())
+        assert changed < 0.05, changed
     finally:
         b.call("Draw3D.CloseScene", {"scene": scene})
 
@@ -541,7 +588,9 @@ def follow_fraction(scene_time, D, loop, kind, start_t, delay):
     if loop == "once":
         q = min(p, 1.0)
     elif loop == "loop":
-        q = p - math.floor(p)
+        # A lap that has just completed shows the end, as once does at its arrival (Clock.as, reviewed in Task 6
+        # round 1, 0c7e45c; spec 04 step 2 still reads p - floor(p), which would show the start).
+        q = 1.0 if p >= 1 and abs(p - round(p)) <= 1e-6 else p - math.floor(p)
     else:
         r = p - 2 * math.floor(p / 2)
         q = r if r <= 1 else 2 - r

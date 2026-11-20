@@ -1,0 +1,20 @@
+{
+ "result": "PASS (a, b); c: idle check only",
+ "a": {
+  "lastPacketBytes": 160,
+  "framesDrawnDelta": 7,
+  "magentaAfter": 0
+ },
+ "b": {
+  "reuseSuccess": true,
+  "lastPacketBytes": 160,
+  "magentaAfter": 0
+ },
+ "c": {
+  "note": "no live stall seam; idle 2 s with nothing published",
+  "framesDrawnDelta": 0,
+  "missedDelta": 86
+ },
+ "row": "A13",
+ "at": "2026-11-20 17:15:21"
+}

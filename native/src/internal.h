@@ -39,6 +39,8 @@ bool writable(void *ptr, size_t bytes);
 uint32_t present_nesting(IDXGISwapChain *swapchain, uint32_t drawThreadId);
 bool readable(const void *ptr, size_t bytes);
 int32_t fail(int32_t code, const char *detail);
+// A borrowed game ID3D11Texture2D, validated structurally before any COM call (T17, shared with the probe).
+int32_t validate_scene_texture(ID3D11Device *device, void *texture, ID3D11Texture2D *&out);
 int32_t resource_failure(const char *step, HRESULT hr);
 decltype(&D3DCompile) load_compiler(HMODULE &compiler);
 

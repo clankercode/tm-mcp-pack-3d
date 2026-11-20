@@ -33,7 +33,7 @@ native-lifecheck: native-build
 
 native-loadcheck: native-build
     bash tools/check-pe.sh "{{dist}}/current.dll" exports.oracle
-    bash tools/wine-test.sh build/draw3d_loadcheck.exe dist/current.dll exports.oracle
+    bash tools/wine-test.sh build/draw3d_loadcheck.exe "dist/$(cat {{dist}}/current.txt)" exports.oracle
 
 native-oracle: native-build
     bash tools/check-pe.sh "{{dist}}/current.dll" exports.oracle

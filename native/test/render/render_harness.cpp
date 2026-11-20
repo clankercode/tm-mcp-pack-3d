@@ -1,7 +1,12 @@
 #include "render_harness.h"
+#include <d3dcompiler.h>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+
+namespace draw3d {
+decltype(&D3DCompile) load_compiler(HMODULE &compiler);
+}
 
 namespace rt {
 ID3D11Device *dev;
@@ -205,9 +210,15 @@ std::vector<unsigned char> Packet::bytes(uint64_t seq) const {
 namespace {
 int8_t snorm(float v) { return int8_t(v >= 0.f ? int(v * 127.f + 0.5f) : -int(-v * 127.f + 0.5f)); }
 }
-void Packet::solid_tri(V3 a, V3 b, V3 c, const uint8_t rgb[3], V3 n) {
-    for (const V3 &p : {a, b, c})
-        solid.push_back({{p.x, p.y, p.z}, {snorm(n.x), snorm(n.y), snorm(n.z), 0}, {rgb[0], rgb[1], rgb[2], 255}});
+void Packet::solid_tri(V3 a, V3 b, V3 c, const uint8_t rgb[3], V3 n, uint8_t layer) {
+    for (const V3 &p : {a, b, c}) {
+        D3SolidVertex v{};
+        v.pos[0] = p.x, v.pos[1] = p.y, v.pos[2] = p.z;
+        v.normal[0] = snorm(n.x), v.normal[1] = snorm(n.y), v.normal[2] = snorm(n.z);
+        v.layer = layer;
+        v.rgba[0] = rgb[0], v.rgba[1] = rgb[1], v.rgba[2] = rgb[2], v.rgba[3] = 255;
+        solid.push_back(v);
+    }
 }
 void Packet::solid_quad(V3 a, V3 b, V3 c, V3 d, const uint8_t rgb[3], V3 n) {
     solid_tri(a, b, c, rgb, n);
@@ -267,27 +278,215 @@ void all_world(Packet &p) {
     for (auto &s : p.strokes) s.flags |= uint8_t(D3_STROKE_WORLD);
 }
 float scene_d(float z) { return kNear * (kFar - z) / (z * (kFar - kNear)); }
-bool SceneDepth::create(unsigned width, unsigned height, unsigned sampleCount, DepthAt at, void *user) {
+bool SceneDepth::create(unsigned width, unsigned height, unsigned sampleCount, DepthAt at, void *user,
+                        unsigned format) {
     destroy();
     D3D11_TEXTURE2D_DESC d{};
     d.Width = width, d.Height = height, d.MipLevels = d.ArraySize = 1;
-    d.Format = DXGI_FORMAT_R32G8X24_TYPELESS, d.SampleDesc = {sampleCount, 0};
+    // The plain R32 family: the D32_FLOAT view the MS init draw renders
+    // through and the R32_FLOAT view the DLL reads are native formats here.
+    // The plain R32 family: the D32_FLOAT view the MS init draw renders
+    // through and the R32_FLOAT view the DLL reads are native formats here.
+    // The packed R32G8X24 family is the fallback: llvmpipe renders its 2x MSAA
+    // depth where the plain family's is refused.
+    d.Format = format ? DXGI_FORMAT(format) : DXGI_FORMAT_R32_TYPELESS;
+    d.SampleDesc = {sampleCount, 0};
     d.Usage = D3D11_USAGE_DEFAULT, d.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
     // R32G8X24 packs one depth float and the stencil byte into 8 bytes per sample.
-    const size_t texel = size_t(sampleCount) * 8;
-    std::vector<unsigned char> data(size_t(width) * height * texel, 0);
+    // The per-sample floats, sample-major rows (the MS draw's table layout).
+    std::vector<float> floats(size_t(width) * height * sampleCount, 0.f);
     for (unsigned y = 0; y < height; ++y)
         for (unsigned x = 0; x < width; ++x)
-            for (unsigned s = 0; s < sampleCount; ++s) {
-                const float v = at(x, y, s, user);
-                std::memcpy(&data[(size_t(y) * width + x) * texel + s * 8], &v, sizeof(v));
+            for (unsigned s = 0; s < sampleCount; ++s)
+                floats[(size_t(y) * sampleCount + s) * width + x] = at(x, y, s, user);
+    if (sampleCount == 1) {
+        D3D11_SUBRESOURCE_DATA init{floats.data(), UINT(width * 4), 0};
+        if (FAILED(dev->CreateTexture2D(&d, &init, &tex))) return false;
+    } else {
+        // MSAA textures take no initial data: the per-sample depths are drawn
+        // (SV_Depth, one sample invocation at a time) from an uploaded table.
+        // llvmpipe/WARP intermittently refuses MSAA depth textures; retry a few
+        // times before giving up.
+        UINT msLevels = 0;
+        dev->CheckMultisampleQualityLevels(d.Format, d.SampleDesc.Count, &msLevels);
+        HRESULT hrTex = E_FAIL;
+        for (int attempt = 0; attempt < 8 && FAILED(hrTex); ++attempt) {
+            hrTex = dev->CreateTexture2D(&d, nullptr, &tex);
+            if (FAILED(hrTex)) Sleep(20);
+        }
+        if (FAILED(hrTex)) {
+            return false;
+        }
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = width, td.Height = height * sampleCount, td.MipLevels = 1, td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R32_FLOAT, td.Usage = D3D11_USAGE_IMMUTABLE;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA tinit{floats.data(), UINT(width * 4), 0};
+        ID3D11Texture2D *table = nullptr;
+        const HRESULT hr_table = dev->CreateTexture2D(&td, &tinit, &table);
+
+        // The pixel shader runs per sample (SV_SampleIndex) and reads that
+        // sample's row of the table.
+        static const char *const src = R"hlsl(
+Texture2D<float> table : register(t0);
+cbuffer Cfg : register(b0) { uint4 cfg; }  // x: sample count
+float4 vs_main(uint id : SV_VertexID) : SV_POSITION {
+    return float4(float(id & 1u) * 2.f - 1.f, 1.f - float(id >> 1u) * 2.f, 0.5f, 1.f);
+}
+struct PsIn { float4 pos : SV_POSITION; uint sample : SV_SampleIndex; };
+struct PsOut { float4 c : SV_TARGET; float d : SV_DEPTH; };
+PsOut ps_main(PsIn i) {
+    PsOut o;
+    o.c = float4(1, 1, 1, 1);
+    o.d = table.Load(int3(int2(i.pos.xy), int(i.pos.y) * cfg.x + i.sample));
+    return o;
+}
+)hlsl";
+        HMODULE compiler = nullptr;
+        const auto compile = draw3d::load_compiler(compiler);
+        if (!compile) { std::printf("DBG ms: compiler\n"); return false; }
+        ID3D11VertexShader *vs = nullptr;
+        ID3D11PixelShader *ps = nullptr;
+        ID3D10Blob *vsb = nullptr, *psb = nullptr, *err = nullptr;
+        const bool compiled = SUCCEEDED(compile(src, std::strlen(src), "rt_ms_depth", nullptr, nullptr, "vs_main",
+                                                "vs_5_0", D3DCOMPILE_ENABLE_STRICTNESS, 0, &vsb, &err)) &&
+            SUCCEEDED(compile(src, std::strlen(src), "rt_ms_depth", nullptr, nullptr, "ps_main", "ps_5_0",
+                              D3DCOMPILE_ENABLE_STRICTNESS, 0, &psb, &err)) &&
+            SUCCEEDED(dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &vs)) &&
+            SUCCEEDED(dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &ps));
+        if (vsb) vsb->Release();
+        if (psb) psb->Release();
+        if (err) err->Release();
+        // FreeLibrary skipped: unloading d3dcompiler under Wine crashes here.
+
+        ID3D11ShaderResourceView *tsrv = nullptr;
+        ID3D11DepthStencilView *dsv = nullptr;
+        ID3D11RasterizerState *raster = nullptr;
+        ID3D11Buffer *cfgBuf = nullptr;
+        D3D11_SHADER_RESOURCE_VIEW_DESC sv{};
+        sv.Format = DXGI_FORMAT_R32_FLOAT;
+        sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+        sv.Texture2D.MipLevels = 1;
+        D3D11_DEPTH_STENCIL_VIEW_DESC dv{};
+        dv.Format = DXGI_FORMAT_D32_FLOAT;  // the R32 family's DSV view
+        dv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMS;
+        D3D11_RASTERIZER_DESC rd{};
+        rd.FillMode = D3D11_FILL_SOLID, rd.CullMode = D3D11_CULL_NONE, rd.DepthClipEnable = TRUE;
+        D3D11_BUFFER_DESC cb{};
+        cb.ByteWidth = 16, cb.Usage = D3D11_USAGE_IMMUTABLE, cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        const unsigned cfgData[4] = {sampleCount, 0, 0, 0};
+        D3D11_SUBRESOURCE_DATA cinit{cfgData, 0, 0};
+        const bool ready = SUCCEEDED(dev->CreateShaderResourceView(table, &sv, &tsrv)) &&
+            SUCCEEDED(dev->CreateDepthStencilView(tex, &dv, &dsv)) &&
+            SUCCEEDED(dev->CreateRasterizerState(&rd, &raster)) && SUCCEEDED(dev->CreateBuffer(&cb, &cinit, &cfgBuf));
+        if (!ready) { std::printf("DBG ms: ready srv=%d dsv=%d ras=%d buf=%d\n", tsrv != nullptr, dsv != nullptr, raster != nullptr, cfgBuf != nullptr);
+            if (tsrv) tsrv->Release();
+            if (dsv) dsv->Release();
+            if (raster) raster->Release();
+            if (cfgBuf) cfgBuf->Release();
+            table->Release();
+            return false;
+        }
+        // Save only what the caller might inspect next; every scenario rebinds
+        // its own state before it draws.
+        ID3D11RenderTargetView *oldRtv[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+        ID3D11DepthStencilView *oldDsv = nullptr;
+        ctx->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, oldRtv, &oldDsv);
+        D3D11_VIEWPORT vp{0.f, 0.f, float(width), float(height), 0.f, 1.f};
+        ctx->RSSetViewports(1, &vp);
+        ctx->RSSetState(raster);
+        ID3D11Texture2D *dbgTex = nullptr;
+        ID3D11RenderTargetView *dbgRtv = nullptr;
+        D3D11_TEXTURE2D_DESC dd2{width, height, 1, 1, DXGI_FORMAT_R8G8B8A8_UNORM, {1, 0}, D3D11_USAGE_DEFAULT,
+                                 D3D11_BIND_RENDER_TARGET, 0, 0};
+        dev->CreateTexture2D(&dd2, nullptr, &dbgTex);
+        if (dbgTex) dev->CreateRenderTargetView(dbgTex, nullptr, &dbgRtv);
+        ctx->OMSetRenderTargets(dbgRtv ? 1 : 0, &dbgRtv, dsv);
+        ctx->OMSetBlendState(nullptr, nullptr, 0xffffffffu);
+        ID3D11DepthStencilState *alwaysWrite = nullptr;
+        {
+            D3D11_DEPTH_STENCIL_DESC ds{};
+            ds.DepthEnable = TRUE, ds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL,
+            ds.DepthFunc = D3D11_COMPARISON_ALWAYS;
+            dev->CreateDepthStencilState(&ds, &alwaysWrite);
+        }
+        ctx->OMSetDepthStencilState(alwaysWrite, 0);
+        ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH, 1.f, 0);
+        ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx->VSSetShader(vs, nullptr, 0);
+        ctx->PSSetShader(ps, nullptr, 0);
+        ctx->PSSetShaderResources(0, 1, &tsrv);
+        ctx->PSSetConstantBuffers(0, 1, &cfgBuf);
+        ctx->Draw(3, 0);
+        // Self-check: read the depth back through a TEXTURE2DMS SRV, exactly the
+        // DLL's read path. If the rasterizer could not render MSAA depth, the
+        // scenarios that depend on content skip (contentOk stays false).
+        {
+            static char csrc[512];
+            std::snprintf(csrc, sizeof(csrc),
+                "Texture2DMS<float, %u> scene : register(t1);\n"
+                "float4 ps_check(float4 pos : SV_POSITION) : SV_TARGET { return scene.Load(int2(pos.xy), 0).xxxx; }\n",
+                sampleCount);
+            ID3D10Blob *csb = nullptr, *cerr = nullptr;
+            ID3D11PixelShader *psCheck = nullptr;
+            if (SUCCEEDED(compile(csrc, std::strlen(csrc), "rt_ms_check", nullptr, nullptr, "ps_check", "ps_5_0",
+                                  D3DCOMPILE_ENABLE_STRICTNESS, 0, &csb, &cerr)) &&
+                SUCCEEDED(dev->CreatePixelShader(csb->GetBufferPointer(), csb->GetBufferSize(), nullptr, &psCheck))) {
+                D3D11_SHADER_RESOURCE_VIEW_DESC ssv{};
+                ssv.Format = DXGI_FORMAT_R32_FLOAT;
+                ssv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
+                ID3D11ShaderResourceView *ssrv = nullptr;
+                if (SUCCEEDED(dev->CreateShaderResourceView(tex, &ssv, &ssrv))) {
+                    ctx->OMSetRenderTargets(1, &dbgRtv, nullptr);
+                    ctx->PSSetShader(psCheck, nullptr, 0);
+                    ctx->PSSetShaderResources(1, 1, &ssrv);
+                    ctx->Draw(3, 0);
+                    ssrv->Release();
+                }
+                psCheck->Release();
             }
-    D3D11_SUBRESOURCE_DATA init{data.data(), UINT(width * sampleCount * 8), 0};
-    if (FAILED(dev->CreateTexture2D(&d, &init, &tex))) return false;
+            if (csb) csb->Release();
+            if (cerr) cerr->Release();
+        }
+        // DBG readback of the marker
+        {
+            D3D11_TEXTURE2D_DESC sd2 = dd2;
+            sd2.Usage = D3D11_USAGE_STAGING, sd2.BindFlags = 0, sd2.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ID3D11Texture2D *staging = nullptr;
+            if (dbgTex && SUCCEEDED(dev->CreateTexture2D(&sd2, nullptr, &staging))) {
+                ctx->CopyResource(staging, dbgTex);
+                D3D11_MAPPED_SUBRESOURCE m{};
+                if (SUCCEEDED(ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
+                    const unsigned *px = static_cast<const unsigned *>(m.pData);
+                    const unsigned v = px[(height / 2) * (m.RowPitch / 4) + width / 2] & 0xffu;
+                    contentOk = v >= 10 && v <= 20;  // scene_d(8) = 0.058 -> ~15/255
+                    ctx->Unmap(staging, 0);
+                } else std::printf("DBG ms marker: map failed\n");
+                staging->Release();
+            }
+        }
+        ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, oldRtv, oldDsv);
+        for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i)
+            if (oldRtv[i]) oldRtv[i]->Release();
+        if (oldDsv) oldDsv->Release();
+        if (dbgRtv) dbgRtv->Release();
+        if (dbgTex) dbgTex->Release();
+        if (alwaysWrite) alwaysWrite->Release();
+        vs->Release();
+        ps->Release();
+        tsrv->Release();
+        dsv->Release();
+        raster->Release();
+        cfgBuf->Release();
+        table->Release();
+    }
     w = width, h = height, samples = sampleCount;
     return true;
 }
 void SceneDepth::destroy() {
+    // Clear the DLL's cached view first: the harness binds once for the whole
+    // suite, so a view left behind would bleed into the next test.
+    if (tex) D3_SetSceneDepth(nullptr, token);
     if (tex) tex->Release();
     tex = nullptr, w = h = 0, samples = 1;
 }

@@ -10,6 +10,8 @@ int main(int argc, char **argv) {
         // The DLL's file stamp carries the ABI major.minor (draw3d_0101_...), and
         // the image agrees with the header it was built from (T17: ABI 1.1).
         const char *slash = std::strrchr(argv[1], '\\');
+        const char *slash2 = std::strrchr(argv[1], '/');
+        if (!slash || (slash2 && slash2 > slash)) slash = slash2;
         const char *base = slash ? slash + 1 : argv[1];
         char stamp[16];
         std::snprintf(stamp, sizeof(stamp), "draw3d_%02x%02x_", (D3_ABI_VERSION >> 16) & 0xff,

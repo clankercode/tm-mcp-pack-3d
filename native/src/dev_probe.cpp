@@ -116,7 +116,7 @@ int32_t probe_call(ID3D11Device *device, uint32_t op, uint64_t arg, void *io, ui
         out.size = sizeof(out);
         if (arg) {
             ID3D11Texture2D *tex = nullptr;
-            const int32_t rc = probe_validate_texture(device, reinterpret_cast<void *>(arg), tex);
+            const int32_t rc = validate_scene_texture(device, reinterpret_cast<void *>(arg), tex);
             if (rc) return rc;
             p.texture = tex;
             tex->GetDesc(&p.desc);

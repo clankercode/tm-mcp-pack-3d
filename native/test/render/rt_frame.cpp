@@ -148,7 +148,7 @@ void bind_compiles_draw_never_does() {
     const uint32_t beforeBind = draw3d::test_seams.compiles;
     CHECKF(rebind() == D3_OK, "rebind");
     const uint32_t atBind = draw3d::test_seams.compiles;
-    CHECKF(atBind == beforeBind + 8, "Bind compiles 4 pipelines x 2 stages: %u", atBind - beforeBind);
+    CHECKF(atBind == beforeBind + 18, "Bind compiles 4 vertex + 14 pixel (world variants): %u", atBind - beforeBind);
     Target t;
     REQUIRE_VOID(t.create(kSize, kSize, DXGI_FORMAT_R8G8B8A8_UNORM));
     Packet p = box();

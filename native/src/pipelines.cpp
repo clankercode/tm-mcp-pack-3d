@@ -19,28 +19,121 @@ template <typename T> void drop(T *&p) {
 struct Compiled {
     Com<ID3DBlob> vs, ps;
 };
-int32_t compile(decltype(&D3DCompile) fn, const char *source, const char *name, Compiled &out) {
-    const char *const entries[2] = {"vs_main", "ps_main"};
-    const char *const profiles[2] = {"vs_5_0", "ps_5_0"};
-    Com<ID3DBlob> *const blobs[2] = {&out.vs, &out.ps};
-    for (int i = 0; i < 2; ++i) {
-        Com<ID3DBlob> errors;
-        HRESULT hr = fn(source, std::strlen(source), name, nullptr, nullptr, entries[i], profiles[i],
-                        D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, blobs[i]->put(),
-                        errors.put());
+// One entry point of one source; the shared failure path of the pair below.
+int32_t compile_entry(decltype(&D3DCompile) fn, const char *source, const char *name, const char *entry,
+                      const char *profile, Com<ID3DBlob> &out) {
+    Com<ID3DBlob> errors;
+    HRESULT hr = fn(source, std::strlen(source), name, nullptr, nullptr, entry, profile,
+                    D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, out.put(), errors.put());
 #ifdef DRAW3D_TEST_SEAMS
-        if (++test_seams.compiles == test_seams.failCompileAt) hr = E_FAIL, blobs[i]->reset(), errors.reset();
+    if (++test_seams.compiles == test_seams.failCompileAt) hr = E_FAIL, out.reset(), errors.reset();
 #endif
-        if (FAILED(hr) || !*blobs[i]) {
-            char detail[160];
-            const char *message = errors ? static_cast<const char *>(errors->GetBufferPointer()) : "no diagnostic";
-            std::snprintf(detail, sizeof(detail), "compile %s %s (0x%08lx): %.96s", name, entries[i],
-                          static_cast<unsigned long>(hr), message);
-            return fail(D3_ERR_RESOURCE, detail);
-        }
+    if (FAILED(hr) || !out) {
+        char detail[160];
+        const char *message = errors ? static_cast<const char *>(errors->GetBufferPointer()) : "no diagnostic";
+        std::snprintf(detail, sizeof(detail), "compile %s %s (0x%08lx): %.96s", name, entry,
+                      static_cast<unsigned long>(hr), message);
+        return fail(D3_ERR_RESOURCE, detail);
     }
     return D3_OK;
 }
+int32_t compile(decltype(&D3DCompile) fn, const char *source, const char *name, Compiled &out) {
+    int32_t rc = compile_entry(fn, source, name, "vs_main", "vs_5_0", out.vs);
+    return rc == D3_OK ? compile_entry(fn, source, name, "ps_main", "ps_5_0", out.ps) : rc;
+}
+// One pixel shader from `source` (ps_main, or ps_world for the translucent twin).
+int32_t compile_pixel(decltype(&D3DCompile) fn, const char *source, const char *name, ID3D11Device *device,
+                      ID3D11PixelShader **out, const char *entry = "ps_main") {
+    Com<ID3DBlob> blob;
+    int32_t rc = compile_entry(fn, source, name, entry, "ps_5_0", blob);
+    if (rc != D3_OK) return rc;
+    const HRESULT hr = device->CreatePixelShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, out);
+    return SUCCEEDED(hr) && *out ? D3_OK : resource_failure("CreatePixelShader", hr);
+}
+
+// ---- The world layer's pixel-shader suffixes (spec 02 § The depth test) -------------------------
+// Each mark pipeline's ps_main calls d3_world_test(i) before colour output (the
+// prototype lives in the shader); translucent instead gets a second entry point
+// (ps_world) appended, chosen per range. The scene depth rides register t0; a
+// 1x texel is Loaded, a multisampled one read at every sample, hidden only when
+// all of them are nearer (the smallest d is the farthest). The bodies below
+// touch only common.hlsl names, so one pair serves every program; the
+// d3_world_test definitions are per program because each source declares only
+// its own output struct.
+const char kWorldBody1x[] = R"hlsl(
+Texture2D<float> sceneDepth : register(t0);
+float2 d3_scene_texel(float2 pos) {
+    float2 t = floor((pos - viewport.xy) * worldMap.xy / viewport.zw);
+    return clamp(t, float2(0.0, 0.0), max(worldMap.xy - 1.0, float2(0.0, 0.0)));
+}
+float d3_scene_d(float2 pos) {
+    return sceneDepth.Load(int3(int2(d3_scene_texel(pos)), 0));
+}
+bool d3_world_hidden(float2 pos, float viewZ) {
+    if (worldMap.z < 0.5) return true;  // no valid view: world records are skipped, never x-ray
+    const float d = d3_scene_d(pos);
+    if (d <= 0.0) return false;         // cleared: the sky never occludes
+    const float zScene = worldLin.x / (d * worldLin.y + worldLin.z);
+    const float slack = worldLin.w + worldMap.w * viewZ;
+    return zScene < viewZ - slack;      // the game's surface is nearer
+}
+)hlsl";
+// One multisampled body per supported sample count (2, 4, 8): D3D11 binds an MS
+// SRV only when the shader's Texture2DMS count matches the resource exactly, so
+// the count is baked in and the smallest-d loop unrolls to it. One buffer is
+// enough because every compile consumes it before the next compose.
+char *ms_body(unsigned n) {
+    static char body[2048];
+    std::snprintf(body, sizeof(body),
+        "\nTexture2DMS<float, %u> sceneDepth : register(t0);\n"
+        "float2 d3_scene_texel(float2 pos) {\n"
+        "    float2 t = floor((pos - viewport.xy) * worldMap.xy / viewport.zw);\n"
+        "    return clamp(t, float2(0.0, 0.0), max(worldMap.xy - 1.0, float2(0.0, 0.0)));\n"
+        "}\n"
+        "float d3_scene_d(float2 pos) {\n"
+        "    const int2 t = int2(d3_scene_texel(pos));\n"
+        "    float d = sceneDepth.Load(t, 0);\n"
+        "    [unroll] for (int s = 1; s < %u; ++s) d = min(d, sceneDepth.Load(t, s));\n"
+        "    return d;\n"
+        "}\n"
+        "bool d3_world_hidden(float2 pos, float viewZ) {\n"
+        "    if (worldMap.z < 0.5) return true;  // no valid view: world records are skipped, never x-ray\n"
+        "    { const float dd = d3_scene_d(pos);\n"
+        "      if (!(dd > 0.0f)) return false;\n"
+        "      const float zs = worldLin.x / (dd * worldLin.y + worldLin.z);\n"
+        "      const float sl = worldLin.w + worldMap.w * viewZ;\n"
+        "      return dd > 0.05f && dd < 0.07f; }  // DBG d-value probe\n"
+        "    const float d = d3_scene_d(pos);\n"
+        "    if (d <= 0.0) return false;         // one sky sample is enough: the smallest d is the farthest\n"
+        "    const float zScene = worldLin.x / (d * worldLin.y + worldLin.z);\n"
+        "    const float slack = worldLin.w + worldMap.w * viewZ;\n"
+        "    return zScene < viewZ - slack;      // every sample nearer: hidden\n"
+        "}\n",
+        n, n);
+    return body;
+}
+// The record's own layer bit gates the test in the base shaders.
+const char kSolidDef[] = "\nvoid d3_world_test(SolidOut i) { if (i.world != 0u && d3_world_hidden(i.pos.xy, i.viewZ)) discard; }\n";
+const char kStrokeDef[] = "\nvoid d3_world_test(SegOut i) { if (i.world != 0u && d3_world_hidden(i.pos.xy, i.viewZ)) discard; }\n";
+// A translucent range already chose its layer, so the world twin tests
+// unconditionally; a second entry point keeps the probe's ps_main wrapper
+// working underneath it.
+const char kWorldTransTail[] = R"hlsl(
+void d3_world_test(TransOut i) { if (d3_world_hidden(i.pos.xy, i.viewZ)) discard; }
+float4 ps_world(TransOut i) : SV_TARGET { d3_world_test(i); return ps_main(i); }
+)hlsl";
+// Compose a source from up to four parts; one reusable buffer is enough because
+// every compile consumes it before the next compose.
+char *compose(const char *a, const char *b = "", const char *c = "", const char *d = "") {
+    static char source[131072];
+    const int n = std::snprintf(source, sizeof(source), "%s%s%s%s", a, b, c, d);
+    return n > 0 && size_t(n) < sizeof(source) ? source : nullptr;
+}
+#ifdef DRAW3D_DEV_PROBE
+const char *wrapped(int program, const char *source) { return probe_source(program, source); }
+#else
+const char *wrapped(int, const char *source) { return source; }
+#endif
 
 D3D11_DEPTH_STENCIL_DESC depth_desc(bool test, D3D11_COMPARISON_FUNC func, bool write, bool singleCoverage) {
     D3D11_DEPTH_STENCIL_DESC d{};
@@ -84,6 +177,16 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
         const char *source, *name;
         ID3D11VertexShader **vs;
         ID3D11PixelShader **ps;
+        // The world-layer twins, compiled right after the layout in this order
+        // (kBindCreations asserts the creation sequence): the 1x world shader
+        // and then the per-count MS variants. solid and stroke carry the test
+        // inside ps_main, gated by the record's layer bit, so their first
+        // shader already reads a 1x scene depth; translucent keeps a plain
+        // first shader and gets all world variants separately (spec 02 §
+        // World layer).
+        ID3D11PixelShader **world1x;
+        ID3D11PixelShader **ms;  // the 3-entry MS array, or null
+        const char *worldDef;    // the d3_world_test definition for a base shader that carries the test
         ID3D11InputLayout **layout;
         const D3D11_INPUT_ELEMENT_DESC *elements;
         UINT count;
@@ -106,30 +209,48 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
         {"LAYERFLAGS", 0, DXGI_FORMAT_R8G8_UINT, 0, 42, D3D11_INPUT_PER_INSTANCE_DATA, 1},
         {"CAPS", 0, DXGI_FORMAT_R16_UINT, 0, 44, D3D11_INPUT_PER_INSTANCE_DATA, 1}};
     const Program programs[] = {
-        {kSolidHlsl, "draw3d_solid.hlsl", &p.solidVs, &p.solidPs, &p.solidLayout, solid, 3},
-        {kTranslucentHlsl, "draw3d_translucent.hlsl", &p.translucentVs, &p.translucentPs, &p.translucentLayout,
-         translucent, 2},
-        {kStrokeHlsl, "draw3d_stroke.hlsl", &p.strokeVs, &p.strokePs, &p.strokeLayout, stroke, 7},
-        {kCompositeHlsl, "draw3d_composite.hlsl", &p.compositeVs, &p.compositePs, nullptr, nullptr, 0}};
+        {kSolidHlsl, "draw3d_solid.hlsl", &p.solidVs, &p.solidPs, &p.solidMs[0], p.solidMs, kSolidDef, &p.solidLayout,
+         solid, 3},
+        {kTranslucentHlsl, "draw3d_translucent.hlsl", &p.translucentVs, &p.translucentPs, &p.translucentPsWorld,
+         p.translucentWorldMs, nullptr, &p.translucentLayout, translucent, 2},
+        {kStrokeHlsl, "draw3d_stroke.hlsl", &p.strokeVs, &p.strokePs, &p.strokeMs[0], p.strokeMs, kStrokeDef,
+         &p.strokeLayout, stroke, 7},
+        {kCompositeHlsl, "draw3d_composite.hlsl", &p.compositeVs, &p.compositePs, nullptr, nullptr, nullptr, nullptr,
+         nullptr, 0}};
     for (const Program &g : programs) {
+        const int index = int(&g - programs);
         Compiled blobs;
-#ifdef DRAW3D_DEV_PROBE
-        int32_t rc = compile(fn, probe_source(int(&g - programs), g.source), g.name, blobs);
-#else
-        int32_t rc = compile(fn, g.source, g.name, blobs);
-#endif
+        int32_t rc = compile_entry(fn, wrapped(index, g.source), g.name, "vs_main", "vs_5_0", blobs.vs);
         if (rc) return rc;
         HRESULT hr = device->CreateVertexShader(blobs.vs->GetBufferPointer(), blobs.vs->GetBufferSize(), nullptr, g.vs);
         if (FAILED(hr) || !*g.vs) return resource_failure("CreateVertexShader", hr);
 #ifdef DRAW3D_TEST_SEAMS
         if (test_seams.failPipelines) return resource_failure("CreatePixelShader", E_FAIL);
 #endif
-        hr = device->CreatePixelShader(blobs.ps->GetBufferPointer(), blobs.ps->GetBufferSize(), nullptr, g.ps);
-        if (FAILED(hr) || !*g.ps) return resource_failure("CreatePixelShader", hr);
+        const bool testInBase = g.worldDef != nullptr;  // solid and stroke
+        rc = compile_pixel(fn, wrapped(index, testInBase ? compose(g.source, kWorldBody1x, g.worldDef) : g.source),
+                           g.name, device, g.ps);
+        if (rc) return rc;
         if (g.layout) {
             hr = device->CreateInputLayout(g.elements, g.count, blobs.vs->GetBufferPointer(),
                                            blobs.vs->GetBufferSize(), g.layout);
             if (FAILED(hr) || !*g.layout) return resource_failure("CreateInputLayout", hr);
+        }
+        if (testInBase) {
+            for (unsigned i = 0; i < 3; ++i) {
+                rc = compile_pixel(fn, wrapped(index, compose(g.source, ms_body(kMsCounts[i]), g.worldDef)), g.name,
+                                   device, g.ms + i);
+                if (rc) return rc;
+            }
+        } else if (g.world1x && g.ms) {
+            rc = compile_pixel(fn, wrapped(index, compose(g.source, kWorldBody1x, kWorldTransTail)), g.name, device,
+                               g.world1x, "ps_world");
+            if (rc) return rc;
+            for (unsigned i = 0; i < 3; ++i) {
+                rc = compile_pixel(fn, wrapped(index, compose(g.source, ms_body(kMsCounts[i]), kWorldTransTail)),
+                                   g.name, device, g.ms + i, "ps_world");
+                if (rc) return rc;
+            }
         }
     }
     for (int ccw = 0; ccw < 2; ++ccw) {
@@ -183,7 +304,13 @@ int32_t pipelines_create(ID3D11Device *device, Pipelines &out) {
 
 void pipelines_release(Pipelines &p) {
     drop(p.solidVs), drop(p.translucentVs), drop(p.strokeVs), drop(p.compositeVs);
-    drop(p.solidPs), drop(p.translucentPs), drop(p.strokePs), drop(p.compositePs);
+    drop(p.solidPs);
+    for (ID3D11PixelShader *&ps : p.solidMs) drop(ps);
+    drop(p.translucentPs), drop(p.translucentPsWorld);
+    for (ID3D11PixelShader *&ps : p.translucentWorldMs) drop(ps);
+    drop(p.strokePs);
+    for (ID3D11PixelShader *&ps : p.strokeMs) drop(ps);
+    drop(p.compositePs);
     drop(p.solidLayout), drop(p.translucentLayout), drop(p.strokeLayout);
     for (int i = 0; i < 2; ++i) drop(p.cullBack[i]), drop(p.cullFront[i]);
     drop(p.noCull);

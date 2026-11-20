@@ -7,6 +7,7 @@
 #endif
 #include <d3d11.h>
 #include <dxgi.h>
+#include <initializer_list>
 
 struct Counts {
     ULONG refs = 1, adds = 0, releases = 0;
@@ -66,6 +67,8 @@ struct Fake {
         for (FakeTexture *t : {&sceneDepthA, &sceneDepthB}) {
             t->desc.Width = 320;
             t->desc.Height = 200;
+            t->desc.MipLevels = 1;
+            t->desc.ArraySize = 1;
             t->desc.Format = DXGI_FORMAT_R32G8X24_TYPELESS;
             t->desc.SampleDesc = {1, 0};
             t->desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;

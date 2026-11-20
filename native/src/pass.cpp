@@ -25,6 +25,15 @@ struct Overlay {
     ID3D11ShaderResourceView *srv;  // what the composite samples: resolved (4×) or colour (1×)
     uint32_t msaa, width, height;
 };
+// The cached scene-depth view (spec 02 § World layer): the texture reference the
+// view holds, the view itself, its descriptor, and whether the last set failed.
+// The scene band is checked per draw against the packet viewport.
+struct SceneDepth {
+    ID3D11Texture2D *tex;
+    ID3D11ShaderResourceView *srv;
+    D3D11_TEXTURE2D_DESC desc;
+    bool failed;
+};
 struct Stream {
     ID3D11Buffer *buffer;
     ID3D11ShaderResourceView *srv;
@@ -32,6 +41,7 @@ struct Stream {
 };
 struct PassState {
     Overlay overlay;
+    SceneDepth scene;
     Pipelines pipes;
     Stream solid, translucent, strokes, dashes;
 };
@@ -40,6 +50,11 @@ PassState s{};
 void release_overlay(Overlay &o) {
     drop(o.srv), drop(o.resolved), drop(o.dsv), drop(o.rtv), drop(o.depth), drop(o.colour);
     o.msaa = o.width = o.height = 0;
+}
+void release_scene_depth(SceneDepth &sd) {
+    drop(sd.srv), drop(sd.tex);
+    sd.desc = D3D11_TEXTURE2D_DESC{};
+    sd.failed = false;
 }
 void release_stream(Stream &b) {
     drop(b.srv), drop(b.buffer);
@@ -181,6 +196,49 @@ int composite_mode(DXGI_FORMAT f) {
 
 float length3(const float *v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 
+// ---- The world layer (spec 02 § World layer) ----------------------------------------------------
+
+// The typed view of a typeless depth format (the probe's table, spec 02 § Checks in the DLL).
+DXGI_FORMAT scene_srv_format(DXGI_FORMAT f) {
+    switch (f) {
+    case DXGI_FORMAT_R32G8X24_TYPELESS: return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+    case DXGI_FORMAT_R24G8_TYPELESS: return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    case DXGI_FORMAT_R32_TYPELESS: return DXGI_FORMAT_R32_FLOAT;
+    default: return DXGI_FORMAT_UNKNOWN;
+    }
+}
+bool scene_depth_viewable(const D3D11_TEXTURE2D_DESC &d) {
+    return scene_srv_format(d.Format) != DXGI_FORMAT_UNKNOWN && d.ArraySize == 1 &&
+        (d.BindFlags & (D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE)) ==
+        (D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE);
+}
+
+// epp-3d's `main_scaled` band: the aspect ratio within 1 % of the viewport's, a
+// linear scale in [0.5, 2.0] on both axes.
+bool scene_band_ok(const D3D11_TEXTURE2D_DESC &d, const float viewport[4]) {
+    if (!(viewport[2] >= 1.f) || !(viewport[3] >= 1.f)) return false;
+    const double texAspect = double(d.Width) / double(d.Height);
+    const double viewAspect = double(viewport[2]) / double(viewport[3]);
+    if (std::fabs(texAspect / viewAspect - 1.0) > 0.01) return false;
+    const double sx = double(d.Width) / double(viewport[2]), sy = double(d.Height) / double(viewport[3]);
+    return sx >= 0.5 && sx <= 2.0 && sy >= 0.5 && sy <= 2.0;
+}
+
+// Whether the packet carries any world record, and how many (solid vertices,
+// translucent ranges and stroke segments) for D3Stats.worldRecordsDrawn.
+void scan_world(const PendingFrame &f, bool &any, uint32_t &records) {
+    any = false;
+    records = 0;
+    const D3PacketHeader &h = *f.header;
+    for (uint32_t i = 0; i < h.solidVerts && !any; ++i) any = f.solid[i].layer != 0;
+    for (uint32_t i = 0; i < h.translucentRanges && !any; ++i) any = (f.ranges[i].flags & D3_RANGE_WORLD) != 0;
+    for (uint32_t i = 0; i < h.strokeSegs && !any; ++i) any = (f.strokes[i].flags & D3_STROKE_WORLD) != 0;
+    if (!any) return;
+    for (uint32_t i = 0; i < h.solidVerts; ++i) records += f.solid[i].layer != 0;
+    for (uint32_t i = 0; i < h.translucentRanges; ++i) records += (f.ranges[i].flags & D3_RANGE_WORLD) != 0;
+    for (uint32_t i = 0; i < h.strokeSegs; ++i) records += (f.strokes[i].flags & D3_STROKE_WORLD) != 0;
+}
+
 // The camera's frame from the wire matrix. A maps a world offset from the eye
 // to (clip x, clip y after the shader's flip, clip w); its inverse's rows are
 // the world directions of screen right, screen up and forward. The light comes
@@ -267,12 +325,21 @@ void draw_strokes(ID3D11DeviceContext *ctx, const PendingFrame &f, StrokeStep st
 }
 
 // Steps 1-4, resolve and composite. Context state is saved by the caller.
+// worldOn: the packet has world records and the scene-depth view is valid and in band.
 int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTargetView *backRtv, int mode,
-                   uint32_t width, uint32_t height) {
+                   uint32_t width, uint32_t height, bool worldOn) {
     ID3D11Device *device = in.device;
     ID3D11DeviceContext *ctx = in.ctx;
     const D3PacketHeader &h = *f.header;
     Pipelines &p = s.pipes;
+    const SceneDepth &scene = s.scene;
+    // The world test's mapping constants (spec 02 § The depth test): reversed-Z
+    // with the packet's finite planes, z = A / (d·B + C), plus the two slack terms.
+    // The MS scene-depth variant must match the texture's sample count exactly
+    // (D3D11 binds nothing on a mismatch); counts outside {2,4,8} use the 1x
+    // shaders, which pass_draw pairs with worldOn = false (records skipped).
+    const int ms = ms_index(scene.desc.SampleDesc.Count);
+    const bool msScene = ms >= 0;
 
     FrameConstants frame{};
     std::memcpy(frame.viewProj, h.viewProj, sizeof(frame.viewProj));
@@ -284,6 +351,14 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
     bool ccw = false;
     camera_frame(h.viewProj, frame.lightDir, ccw);
     frame.params[0] = mode == 1 ? 1.f : 0.f;
+    frame.worldMap[0] = float(scene.desc.Width);
+    frame.worldMap[1] = float(scene.desc.Height);
+    frame.worldMap[2] = worldOn ? 1.f : 0.f;  // 0: world records are discarded (never x-ray)
+    frame.worldMap[3] = h.worldSlackPerM;
+    frame.worldLin[0] = h.nearZ * h.farZ;
+    frame.worldLin[1] = h.farZ - h.nearZ;
+    frame.worldLin[2] = h.nearZ;
+    frame.worldLin[3] = h.worldSlackM;
     D3D11_MAPPED_SUBRESOURCE map{};
     HRESULT hr = ctx->Map(p.frame, 0, D3D11_MAP_WRITE_DISCARD, 0, &map);
     if (FAILED(hr) || !map.pData) return step_failure("Map frame constants", FAILED(hr) ? hr : E_POINTER);
@@ -299,6 +374,9 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D11ShaderResourceView *noViews[2] = {nullptr, nullptr};
     ctx->PSSetShaderResources(0, 2, noViews);
+    // The scene depth rides PS slot t0 (the composite rebinds t0 later); bound
+    // only while world records draw (spec 02 § Pass order).
+    if (worldOn) ctx->PSSetShaderResources(0, 1, &scene.srv);
 
     Overlay &o = s.overlay;
     ctx->OMSetRenderTargets(1, &o.rtv, o.dsv);
@@ -322,7 +400,7 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
         ctx->IASetInputLayout(p.solidLayout);
         ctx->IASetVertexBuffers(0, 1, &s.solid.buffer, &stride, &offset);
         ctx->VSSetShader(p.solidVs, nullptr, 0);
-        ctx->PSSetShader(p.solidPs, nullptr, 0);
+        ctx->PSSetShader(msScene ? p.solidMs[ms] : p.solidPs, nullptr, 0);
         ctx->RSSetState(p.cullBack[ccw]);
         ctx->OMSetBlendState(p.opaque, nullptr, 0xffffffffu);
         ctx->OMSetDepthStencilState(p.solid, 0);
@@ -341,7 +419,7 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
         ctx->IASetInputLayout(p.strokeLayout);
         ctx->IASetVertexBuffers(0, 1, &s.strokes.buffer, &stride, &offset);
         ctx->VSSetShader(p.strokeVs, nullptr, 0);
-        ctx->PSSetShader(p.strokePs, nullptr, 0);
+        ctx->PSSetShader(msScene ? p.strokeMs[ms] : p.strokePs, nullptr, 0);
         ID3D11ShaderResourceView *dashes = h.dashStyles ? s.dashes.srv : nullptr;
         ctx->PSSetShaderResources(1, 1, &dashes);
         ctx->RSSetState(p.noCull);
@@ -361,11 +439,16 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
         ctx->IASetInputLayout(p.translucentLayout);
         ctx->IASetVertexBuffers(0, 1, &s.translucent.buffer, &stride, &offset);
         ctx->VSSetShader(p.translucentVs, nullptr, 0);
-        ctx->PSSetShader(p.translucentPs, nullptr, 0);
+        // A world range draws with the scene-depth-testing shader (1x or MS); an
+        // overlay range with the plain one (spec 02 § World layer).
+        ID3D11PixelShader *lastPs = nullptr;
         ctx->OMSetBlendState(p.premultiplied, nullptr, 0xffffffffu);
         for (uint32_t i = 0; i < h.translucentRanges; ++i) {
             const D3TranslucentRange &r = f.ranges[i];
             if (!r.vertexCount) continue;
+            ID3D11PixelShader *ps = !(r.flags & D3_RANGE_WORLD) ? p.translucentPs
+                : msScene ? p.translucentWorldMs[ms] : p.translucentPsWorld;
+            if (ps != lastPs) ctx->PSSetShader(ps, nullptr, 0), lastPs = ps;
             ctx->RSSetState(r.flags & D3_RANGE_CULL_FRONT ? p.cullFront[ccw] : p.cullBack[ccw]);
             if (r.flags & D3_RANGE_SINGLE_COVERAGE) ctx->OMSetDepthStencilState(p.single, stencil.next());
             else ctx->OMSetDepthStencilState(p.blended, 0);
@@ -446,6 +529,7 @@ void pass_release() {
 #ifdef DRAW3D_DEV_PROBE
     probe_release();
 #endif
+    release_scene_depth(s.scene);
     release_overlay(s.overlay);
     pipelines_release(s.pipes);
     release_stream(s.solid), release_stream(s.translucent), release_stream(s.strokes), release_stream(s.dashes);
@@ -456,6 +540,21 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
     const D3PacketHeader &h = *f.header;
     if (!h.solidVerts && !h.translucentVerts && !h.strokeSegs) return D3_OK;  // nothing to draw
     if (!(h.viewport[2] >= 1.f) || !(h.viewport[3] >= 1.f)) return D3_OK;
+
+    // The world layer (spec 02 § World layer): with world records but no valid,
+    // in-band view, every world record is skipped for this frame (the shader
+    // discards them) and the frame is counted in worldSkipped.
+    bool anyWorld = false;
+    uint32_t records = 0;
+    scan_world(f, anyWorld, records);
+    const bool inBand = s.scene.srv && scene_band_ok(s.scene.desc, h.viewport);
+    // A scene sample count outside {1, 2, 4, 8} has no shader variant: skip the
+    // world records (never x-ray) until a view with a supported count arrives.
+    const bool supported = scene_count_supported(s.scene.desc.SampleDesc.Count);
+    const bool worldOn = anyWorld && inBand && supported;
+    stats.sceneDepthState = s.scene.srv ? (inBand ? D3_SCENE_DEPTH_VALID : D3_SCENE_DEPTH_OUT_OF_BAND)
+        : s.scene.failed ? D3_SCENE_DEPTH_REJECTED : D3_SCENE_DEPTH_NONE;
+    if (anyWorld && !worldOn) ++stats.worldSkipped;
 
     // The backbuffer and its view are held only inside this call.
     Com<ID3D11Texture2D> back;
@@ -493,9 +592,14 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
 
     int32_t rc = ensure_overlay(in.device, desc.Width, desc.Height, in.requestedMsaa, stats);
     if (!rc) rc = ensure_composite_source(in.device, s.overlay);
-    if (!rc) rc = draw_frame(in, f, backRtv.get(), mode, desc.Width, desc.Height);
+    if (!rc) rc = draw_frame(in, f, backRtv.get(), mode, desc.Width, desc.Height, worldOn);
+    if (rc == D3_OK && worldOn) stats.worldRecordsDrawn += records;
     composited = rc == D3_OK;
 
+    // Unbind the scene depth before the restore (spec 02 § World layer,
+    // Unbinding), so the game's own PS t0 comes back exactly as it was.
+    ID3D11ShaderResourceView *noScene = nullptr;
+    in.ctx->PSSetShaderResources(0, 1, &noScene);
 #ifdef DRAW3D_DEV_PROBE
     probe_unbind(in.ctx);
 #endif
@@ -504,6 +608,66 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
 #ifdef DRAW3D_DEV_PROBE
     probe_end(in.ctx);
 #endif
+    return rc;
+}
+
+int32_t pass_set_scene_depth(ID3D11Device *device, void *texture, D3Stats &stats) {
+    if (texture && s.scene.tex == static_cast<ID3D11Texture2D *>(texture)) return D3_OK;
+    release_scene_depth(s.scene);
+    if (!texture) {
+        s.scene.failed = false;
+        stats.sceneDepthState = D3_SCENE_DEPTH_NONE;
+        stats.sceneDepthW = stats.sceneDepthH = 0;
+        stats.sceneDepthFormat = stats.sceneDepthSamples = 0;
+        ++stats.sceneDepthChanges;
+        return D3_OK;
+    }
+    ID3D11Texture2D *tex = nullptr;
+    int32_t rc = validate_scene_texture(device, texture, tex);
+    if (rc == D3_OK) {
+        const D3D11_TEXTURE2D_DESC desc = [&] { D3D11_TEXTURE2D_DESC d{}; tex->GetDesc(&d); return d; }();
+        if (!scene_depth_viewable(desc)) {
+            tex->Release();
+            rc = fail(D3_ERR_BIND, "scene_depth: bad_texture (format, bind flags or array size)");
+        } else {
+            const DXGI_FORMAT viewFormat = scene_srv_format(desc.Format);
+            D3D11_SHADER_RESOURCE_VIEW_DESC v{};
+            v.Format = viewFormat;
+            ID3D11ShaderResourceView *srv = nullptr;
+            HRESULT hr;
+            if (desc.SampleDesc.Count > 1) {
+                v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
+                hr = device->CreateShaderResourceView(tex, &v, &srv);
+            } else {
+                v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+                v.Texture2D.MostDetailedMip = 0;
+                v.Texture2D.MipLevels = 1;
+                hr = device->CreateShaderResourceView(tex, &v, &srv);
+            }
+            if (FAILED(hr) || !srv) {
+                if (srv) srv->Release();
+                tex->Release();
+                rc = resource_failure("scene_depth: CreateShaderResourceView", hr);
+            } else {
+                s.scene.tex = tex;  // the view holds it; this is the cache's own reference
+                s.scene.srv = srv;
+                s.scene.desc = desc;
+                s.scene.failed = false;
+                stats.sceneDepthW = desc.Width;
+                stats.sceneDepthH = desc.Height;
+                stats.sceneDepthFormat = desc.Format;
+                stats.sceneDepthSamples = desc.SampleDesc.Count;
+                stats.sceneDepthState = D3_SCENE_DEPTH_VALID;
+                ++stats.sceneDepthChanges;
+                return D3_OK;
+            }
+        }
+    }
+    // Any failure clears the cache: world records skip until a good pointer arrives.
+    s.scene.failed = true;
+    stats.sceneDepthW = stats.sceneDepthH = stats.sceneDepthFormat = stats.sceneDepthSamples = 0;
+    stats.sceneDepthState = D3_SCENE_DEPTH_REJECTED;
+    ++stats.sceneDepthChanges;
     return rc;
 }
 }  // namespace draw3d

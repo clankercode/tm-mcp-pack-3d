@@ -96,7 +96,7 @@ struct Packet {
     std::vector<unsigned char> bytes(uint64_t seq) const;
     // Solid triangle; `n` zero means unlit. Winding contract: the numeric
     // cross product (b-a)×(c-a) points out of the front face.
-    void solid_tri(V3 a, V3 b, V3 c, const uint8_t rgb[3], V3 n);
+    void solid_tri(V3 a, V3 b, V3 c, const uint8_t rgb[3], V3 n, uint8_t layer = 0);
     void solid_quad(V3 a, V3 b, V3 c, V3 d, const uint8_t rgb[3], V3 n);  // triangles (a,b,c) and (a,c,d)
     // Screen-aligned rect from pixel x0..x1, y0..y1 at depth z, facing the camera.
     void solid_rect(float x0, float y0, float x1, float y1, float z, const uint8_t rgb[3], bool lit = false);
@@ -134,7 +134,11 @@ struct SceneDepth {
     SceneDepth(const SceneDepth &) = delete;
     SceneDepth &operator=(const SceneDepth &) = delete;
     using DepthAt = float (*)(unsigned x, unsigned y, unsigned sample, void *user);
-    bool create(unsigned width, unsigned height, unsigned sampleCount, DepthAt at, void *user);
+    bool create(unsigned width, unsigned height, unsigned sampleCount, DepthAt at, void *user,
+                unsigned format = 0);  // DXGI_FORMAT override; 0 = R32_TYPELESS
+    // False when the rasterizer refused or could not render MSAA depth (WARP
+    // does not always); the MS scenarios skip on it.
+    bool contentOk = false;
     void destroy();
     int32_t set() const;               // D3_SetSceneDepth with the current token
 };

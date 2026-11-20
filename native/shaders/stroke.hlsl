@@ -20,6 +20,8 @@ struct SegOut {
     float4 colour : COLOR;
     float s : ARCLENGTH;          // perspective-correct, metres along the path
     nointerpolation uint dash : DASH;
+    nointerpolation uint world : WORLD;  // the record's layer bit (flags & 16) >> 4
+    float viewZ : VIEWZ;                 // clip w: view-space depth, perspective-correct
 };
 
 // Body (6) + start disc (16 triangles) + end disc (16 triangles).
@@ -40,6 +42,7 @@ SegOut vs_main(SegIn v) {
     SegOut o;
     o.colour = v.colour;
     o.dash = v.dash;
+    o.world = (v.layerFlags.y & 16u) >> 4;  // D3_STROKE_WORLD
     o.s = 0.0;
     o.pos = float4(0.0, 0.0, -1.0, 1.0);  // degenerate: outside the depth range
 
@@ -139,10 +142,14 @@ SegOut vs_main(SegIn v) {
         }
     }
     o.pos = from_pixel(px, atEnd ? zb : za, atEnd ? c1.w : c0.w);
+    o.viewZ = atEnd ? c1.w : c0.w;  // the clamped w this vertex was built at
     o.s = atEnd ? s1 : s0;
     return o;
 }
 
+// The world layer's scene-depth test (spec 02 § The depth test): the base build
+// appends its definition after this source; it runs after the dash discard.
+void d3_world_test(SegOut i);
 float4 ps_main(SegOut i) : SV_TARGET {
     if (i.dash != 0xFFFFu) {
         uint4 d = dashStyles.Load(int(i.dash));
@@ -153,5 +160,6 @@ float4 ps_main(SegOut i) : SV_TARGET {
             if (u - period * floor(u / period) >= on) discard;
         }
     }
+    d3_world_test(i);
     return i.colour;
 }

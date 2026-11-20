@@ -591,9 +591,11 @@ void state_restore_with_scene_depth() {
     CHECKF(base.stage[kPS].srv[0] && base.stage[kPS].srv[2], "PS SRV sentinels bound, t0 included");
     CHECKF(depth.set() == D3_OK, "set the scene depth: %s", D3_LastError());
     CHECKF(stats().sceneDepthState == 1 && stats().sceneDepthSamples == 1, "scene depth stats after set");
+    const unsigned skip0 = stats().worldSkipped, records0 = stats().worldRecordsDrawn;  // lifetime counters
     CHECKF(submit(world) == D3_OK, "submit");
     CHECKF(draw(out) == D3_OK, "draw with the scene depth: %s", D3_LastError());
-    CHECKF(stats().worldSkipped == 0 && stats().worldRecordsDrawn > 0, "world records drawn over the scene depth");
+    CHECKF(stats().worldSkipped == skip0 && stats().worldRecordsDrawn > records0,
+           "world records drawn over the scene depth");
     take(after);
     SAME_REFS("after a pass with the scene depth bound");
     unsigned drawn = 0;
@@ -606,6 +608,7 @@ void state_restore_with_scene_depth() {
     s.bind();
     BASE();
     draw3d::test_seams.tooSmallBuffer = draw3d::kUploadTranslucent;
+    CHECKF(submit(world) == D3_OK, "submit for the too-small pass");  // packet_claim is one shot
     int32_t rc = draw(out);
     draw3d::test_seams.tooSmallBuffer = draw3d::kUploadNone;
     CHECKF(rc == D3_ERR_RESOURCE, "too-small buffer with the scene depth: %d", rc);
@@ -617,6 +620,7 @@ void state_restore_with_scene_depth() {
     s.bind();
     BASE();
     draw3d::test_seams.loseDevice = draw3d::kUploadStrokes;
+    CHECKF(submit(world) == D3_OK, "submit for the loss pass");
     rc = draw(out);
     draw3d::test_seams.loseDevice = draw3d::kUploadNone;
     take(after);
@@ -628,6 +632,7 @@ void state_restore_with_scene_depth() {
     CHECKF(depth.set() == D3_OK && submit(world) == D3_OK && draw(out) == D3_OK, "set and draw again");
     s.bind();
     BASE();
+    CHECKF(submit(world) == D3_OK, "submit after the re-set");
     CHECKF(draw(out) == D3_OK, "draw after re-set");
     take(after);
     SAME_REFS("after a pass following a re-set");

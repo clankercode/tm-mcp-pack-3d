@@ -25,4 +25,12 @@ struct PassInput {
 // state is restored and the backbuffer released on every path.
 // `composited` is true when the composite ran.
 int32_t pass_draw(const PassInput &in, const PendingFrame &frame, D3Stats &stats, bool &composited);
+
+// T17 (spec 02 § World layer, spec 03 § D3_SetSceneDepth): cache a view of the
+// game's scene depth. A pointer equal to the cached one returns at once; a new
+// one runs the structural and identity checks, GetDesc and view creation, and
+// releases the old view. `texture` null clears. Fails D3_ERR_BIND ("scene_depth:
+// <detail>") on any check, D3_ERR_RESOURCE on view creation; either clears the
+// cache so world records are skipped until a good pointer arrives.
+int32_t pass_set_scene_depth(ID3D11Device *device, void *texture, D3Stats &stats);
 }  // namespace draw3d

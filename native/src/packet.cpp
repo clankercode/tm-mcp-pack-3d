@@ -98,6 +98,9 @@ int32_t validate_header(const D3PacketHeader &h, uint32_t bytes, Report &r, uint
     if (slot.hasSeq && h.seq <= slot.lastSeq)
         return reject(r, D3_ERR_PACKET, 8, "seq: stale, %llu <= last accepted %llu",
                       static_cast<unsigned long long>(h.seq), static_cast<unsigned long long>(slot.lastSeq));
+    // The layer carriers and the slack floats are defined in 1.1; a 1.0 packet
+    // must leave them exactly as 1.0 reserved them (spec 03 § Layer).
+    const bool layersDefined = ((h.abiVersion >> 8) & 0xFFu) >= 1u;
     // Each term is below 2^32 × 48, so the 64-bit sum cannot overflow.
     const uint32_t counts[5] = {h.solidVerts, h.translucentVerts, h.translucentRanges, h.strokeSegs, h.dashStyles};
     at[0] = kHeader;
@@ -113,17 +116,25 @@ int32_t validate_header(const D3PacketHeader &h, uint32_t bytes, Report &r, uint
                       "translucentVerts: %u is not a multiple of 3", h.translucentVerts);
     if (h.cameraPad)
         return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, cameraPad), "cameraPad: reserved field nonzero");
-    if (h.reserved0)
-        return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, reserved0), "reserved0: reserved field nonzero");
-    for (int i = 0; i < 3; ++i)
-        if (h.reserved1[i])
-            return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, reserved1) + 4 * i,
-                          "reserved1[%d]: reserved field nonzero", i);
-    // Floats 16..124: viewProj[16], cameraPos[3], (cameraPad), viewport[4], nearZ, farZ, pxScale.
+    if (!layersDefined) {
+        if (h.worldSlackM != 0.f)
+            return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, worldSlackM),
+                          "worldSlackM: reserved in a 1.0 packet");
+        if (h.worldSlackPerM != 0.f)
+            return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, worldSlackPerM),
+                          "worldSlackPerM: reserved in a 1.0 packet");
+    }
+    for (int i = 0; i < 2; ++i)
+        if (h.reserved[i])
+            return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, reserved) + 4 * i,
+                          "reserved[%d]: reserved field nonzero", i);
+    // Floats 16..124 and the two slack floats: viewProj[16], cameraPos[3],
+    // (cameraPad), viewport[4], nearZ, farZ, pxScale, worldSlackM, worldSlackPerM.
     const auto *base = reinterpret_cast<const unsigned char *>(&h);
     struct Group { uint32_t offset; int count; const char *name; };
     static const Group floats[] = {{16, 16, "viewProj"}, {80, 3, "cameraPos"}, {96, 4, "viewport"},
-                                   {112, 1, "nearZ"}, {116, 1, "farZ"}, {120, 1, "pxScale"}};
+                                   {112, 1, "nearZ"}, {116, 1, "farZ"}, {120, 1, "pxScale"},
+                                   {124, 1, "worldSlackM"}, {148, 1, "worldSlackPerM"}};
     for (const Group &g : floats) {
         const int k = nonfinite(base + g.offset, g.count);
         if (k < 0) continue;
@@ -135,6 +146,13 @@ int32_t validate_header(const D3PacketHeader &h, uint32_t bytes, Report &r, uint
     if (!(h.farZ > h.nearZ))
         return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, farZ), "farZ: must be > nearZ %g, got %g",
                       h.nearZ, h.farZ);
+    if (layersDefined) {
+        if (!(h.worldSlackM >= 0.f))
+            return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, worldSlackM), "worldSlackM: must be >= 0");
+        if (!(h.worldSlackPerM >= 0.f && h.worldSlackPerM < 0.1f))
+            return reject(r, D3_ERR_PACKET, offsetof(D3PacketHeader, worldSlackPerM),
+                          "worldSlackPerM: must be >= 0 and < 0.1");
+    }
     return D3_OK;
 }
 
@@ -152,12 +170,25 @@ int32_t validate_padding(const unsigned char *base, const D3PacketHeader &h, con
 }
 
 int32_t validate_sections(const unsigned char *base, const D3PacketHeader &h, const uint64_t (&at)[6], Report &r) {
+    const bool layersDefined = ((h.abiVersion >> 8) & 0xFFu) >= 1u;
     for (uint32_t i = 0; i < h.solidVerts; ++i) {
         const uint64_t o = at[0] + uint64_t(i) * sizeof(D3SolidVertex);
         const auto &v = *reinterpret_cast<const D3SolidVertex *>(base + o);
         const int k = nonfinite(base + o, 3);
         if (k >= 0) return reject(r, D3_ERR_PACKET, o + 4 * k, "solidVerts[%u].pos[%d]: nonfinite float", i, k);
-        if (v.normal[3]) return reject(r, D3_ERR_PACKET, o + 15, "solidVerts[%u].normal.w: must be zero", i);
+        if (!layersDefined) {
+            if (v.layer)
+                return reject(r, D3_ERR_PACKET, o + 15, "solidVerts[%u].layer: reserved in a 1.0 packet", i);
+        } else if (v.layer > 1) {
+            return reject(r, D3_ERR_PACKET, o + 15, "solidVerts[%u].layer: must be 0 or 1, got %u", i,
+                          unsigned{v.layer});
+        } else {
+            // The three vertices of one triangle must agree (spec 03 § Layer):
+            // the offset names the vertex that differs, the message the triangle.
+            const auto *first = reinterpret_cast<const D3SolidVertex *>(base + o - (i % 3) * sizeof(D3SolidVertex));
+            if (v.layer != first->layer)
+                return reject(r, D3_ERR_PACKET, o + 15, "solidVerts[%u].layer: triangle mixes layers", i / 3);
+        }
     }
     for (uint32_t i = 0; i < h.translucentVerts; ++i) {
         const uint64_t o = at[1] + uint64_t(i) * sizeof(D3TranslucentVertex);
@@ -165,13 +196,14 @@ int32_t validate_sections(const unsigned char *base, const D3PacketHeader &h, co
         if (k >= 0) return reject(r, D3_ERR_PACKET, o + 4 * k, "translucentVerts[%u].pos[%d]: nonfinite float", i, k);
     }
     // Back-to-front ranges tile [0, translucentVerts) exactly once, in order.
+    const uint32_t rangeKnown = D3_RANGE_SINGLE_COVERAGE | D3_RANGE_CULL_FRONT | (layersDefined ? D3_RANGE_WORLD : 0);
     uint64_t covered = 0;
     for (uint32_t i = 0; i < h.translucentRanges; ++i) {
         const uint64_t o = at[2] + uint64_t(i) * sizeof(D3TranslucentRange);
         const auto &g = *reinterpret_cast<const D3TranslucentRange *>(base + o);
         if (g.reserved)
             return reject(r, D3_ERR_PACKET, o + 12, "translucentRanges[%u].reserved: reserved field nonzero", i);
-        const uint32_t unknown = g.flags & ~uint32_t{D3_RANGE_SINGLE_COVERAGE | D3_RANGE_CULL_FRONT};
+        const uint32_t unknown = g.flags & ~rangeKnown;
         if (unknown)
             return reject(r, D3_ERR_PACKET, o + 8, "translucentRanges[%u].flags: unknown bits 0x%x", i, unknown);
         if (g.vertexCount % 3)
@@ -203,8 +235,10 @@ int32_t validate_sections(const unsigned char *base, const D3PacketHeader &h, co
         if (s.dashIndex != D3_DASH_NONE && s.dashIndex >= h.dashStyles)
             return reject(r, D3_ERR_PACKET, o + 40, "strokeSegs[%u].dashIndex: %u >= dashStyles %u", i,
                           unsigned{s.dashIndex}, h.dashStyles);
-        if (s.flags & ~0x0Fu)
-            return reject(r, D3_ERR_PACKET, o + 43, "strokeSegs[%u].flags: unknown bits 0x%x", i, s.flags & ~0x0Fu);
+        const uint8_t strokeKnown = 0x0Fu | (layersDefined ? D3_STROKE_WORLD : 0);
+        if (s.flags & ~strokeKnown)
+            return reject(r, D3_ERR_PACKET, o + 43, "strokeSegs[%u].flags: unknown bits 0x%x", i,
+                          s.flags & ~strokeKnown);
         if (s.capFlags & ~0x0Fu)
             return reject(r, D3_ERR_PACKET, o + 44, "strokeSegs[%u].capFlags: unknown bits 0x%x", i,
                           s.capFlags & ~0x0Fu);

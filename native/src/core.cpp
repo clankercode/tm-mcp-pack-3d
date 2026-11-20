@@ -63,6 +63,10 @@ void release_binding() {
     release(g.ctx);
     release(g.device);
     g.stats.msaa = g.stats.overlayW = g.stats.overlayH = g.stats.backbufferFormat = 0;
+    // The scene-depth view went with the pass; its per-binding stats follow (the
+    // world counters are lifetime counts, like framesDrawn).
+    g.stats.sceneDepthState = g.stats.sceneDepthW = g.stats.sceneDepthH = 0;
+    g.stats.sceneDepthFormat = g.stats.sceneDepthSamples = 0;
     // The G0 diagnostic belongs to this binding: unknown until the next binding's first draw.
     g.stats.presentNested = D3_NESTED_UNKNOWN;
     g.stats.drawThreadId = 0;
@@ -240,6 +244,14 @@ int32_t test_draw_to(uint64_t token, ID3D11Texture2D *target) { return draw_now(
 }  // namespace draw3d
 
 int32_t __cdecl D3_DrawNow(uint64_t token) { return draw_now(token, nullptr); }
+// 1.1 (R77/R78): only when bound, with the current token, on the owner thread, immediately before
+// D3_DrawNow (spec 02 § World layer, Sampling; spec 03 § D3_SetSceneDepth).
+int32_t __cdecl D3_SetSceneDepth(void *texture, uint64_t token) {
+    ApiGuard api;
+    if (!api) return D3_ERR_STATE;
+    const int32_t rc = validate_bound(token);
+    return rc != D3_OK ? rc : pass_set_scene_depth(g.device, texture, g.stats);
+}
 int32_t __cdecl D3_SetOptions(uint32_t key, float value) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;
@@ -260,8 +272,10 @@ int32_t __cdecl D3_Stats(void *out, uint32_t capacity) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;
     D3Stats stats = g.stats;
-    // Size-prefixed: a 1.0 reader passes 92 bytes and gets the 1.0 fields, with size = 92.
-    const uint32_t bytes = capacity >= sizeof(stats) ? sizeof(stats) : D3_STATS_SIZE_V1_0;
+    // Size-prefixed: a 1.0 reader passing 92 bytes gets the 1.0 fields (size 92);
+    // 100 bytes adds the G0 pair; 132 or more the 1.1 world-layer fields too.
+    const uint32_t bytes = capacity >= D3_STATS_SIZE_V1_1 ? D3_STATS_SIZE_V1_1
+        : capacity >= D3_STATS_SIZE_G0 ? D3_STATS_SIZE_G0 : D3_STATS_SIZE_V1_0;
     stats.size = bytes;
     stats.abiVersion = D3_ABI_VERSION;
     stats.state = state();

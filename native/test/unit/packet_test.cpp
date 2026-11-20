@@ -43,7 +43,10 @@ struct PacketBuilder {
         h.worldSlackM = 0.10f, h.worldSlackPerM = 0.002f;  // the producer defaults
         h.solidVerts = 6, h.translucentVerts = 6, h.translucentRanges = 2, h.strokeSegs = 2, h.dashStyles = 1;
         for (unsigned i = 0; i < kMax; ++i) {
-            solid[i] = {{float(i), i + 0.5f, -float(i)}, {0, 127, 0, 0}, {255, 0, 0, 255}};
+            solid[i].pos[0] = float(i), solid[i].pos[1] = i + 0.5f, solid[i].pos[2] = -float(i);
+            solid[i].normal[0] = 0, solid[i].normal[1] = 127, solid[i].normal[2] = 0;
+            solid[i].layer = 0;  // overlay; the layer tests poke this
+            solid[i].rgba[0] = 255, solid[i].rgba[1] = 0, solid[i].rgba[2] = 0, solid[i].rgba[3] = 255;
             translucent[i] = {{float(i), 1.f, 2.f}, {64, 64, 0, 128}};
         }
         ranges[0] = {0, 3, D3_RANGE_SINGLE_COVERAGE, 0};
@@ -78,7 +81,12 @@ enum : uint32_t { kSolid = 160, kTranslucent = 288, kRanges = 384, kStrokes = 41
 struct Session {
     Fake f;
     uint64_t token = 0;
-    Session() : f(fixture->make()) { CHECK(bind(api, f, token) == D3_OK); }
+    Session() : f(fixture->make()) {
+        std::printf("DBG session: fixture made\n");
+        const int32_t rc = bind(api, f, token);
+        std::printf("DBG session: bind rc=%d err='%s'\n", rc, api.LastError() ? api.LastError() : "");
+        CHECK(rc == D3_OK);
+    }
     ~Session() {
         CHECK(api.Detach(token) == D3_OK);
         CHECK(f.balanced());
@@ -129,6 +137,7 @@ void accept_packet(uint64_t token, const Bytes &p, int line) { expect_accept(tok
 #define ACCEPT_N(token, ptr, n) expect_accept(token, ptr, n, __LINE__)
 
 void exact_length_required() {
+    std::printf("DBG el enter\n");
     Session s;
     const Bytes p = PacketBuilder(1).build();
     CHECK(p.size == kDefaultBytes);
@@ -157,10 +166,14 @@ void exact_length_required() {
 }
 
 void vertex_counts_div3() {
+    std::printf("DBG vc enter\n");
     Session s;
+    std::printf("DBG vc bound\n");
     PacketBuilder b(1);
     b.h.solidVerts = 4;
+    std::printf("DBG vc built\n");
     REJECT(s.token, b.build(), "solidVerts: 4 is not a multiple of 3", 128);
+    std::printf("DBG vc rej1\n");
     b = PacketBuilder(1);
     b.h.translucentVerts = 7;
     b.ranges[1].vertexCount = 4;
@@ -311,6 +324,7 @@ void magic_and_abi_rejected() {
     ACCEPT(s.token, p);
     q = PacketBuilder(2).build();
     q.put<uint32_t>(4, 0x00010001u);  // a patch level does not change the layout
+    q.put<float>(124, 0.f), q.put<float>(148, 0.f);  // the 1.1 slack defaults are reserved in a 1.0 packet
     ACCEPT(s.token, q);
 }
 
@@ -631,17 +645,18 @@ void abi_1_1_accepted_1_0_reserved_rules() {
     for (const Poke &p : pokes) {
         Bytes q = PacketBuilder(1).build();
         q.put<uint32_t>(4, kV10);
+        q.put<float>(124, 0.f), q.put<float>(148, 0.f);  // the builder's 1.1 slack defaults are reserved in 1.0
         q.data[p.at] |= p.bits;
         REJECT(s.token, q, p.rule, p.field);
     }
     // The two 1.1 header floats are reserved zero in a 1.0 packet.
     Bytes q = PacketBuilder(1).build();
     q.put<uint32_t>(4, kV10);
-    q.put<float>(124, 0.10f);
+    q.put<float>(148, 0.f), q.put<float>(124, 0.10f);
     REJECT(s.token, q, "worldSlackM: reserved in a 1.0 packet", 124);
     q = PacketBuilder(1).build();
     q.put<uint32_t>(4, kV10);
-    q.put<float>(148, 0.002f);
+    q.put<float>(124, 0.f), q.put<float>(148, 0.002f);
     REJECT(s.token, q, "worldSlackPerM: reserved in a 1.0 packet", 148);
     // A clean 1.0 packet (reserved fields zero) is still accepted by this 1.1 image.
     q = PacketBuilder(1).build();
@@ -668,11 +683,12 @@ void layer_values_0_or_1() {
     REJECT(s.token, b.build(), "solidVerts[5].layer: must be 0 or 1, got 2", kSolid + 5 * 20 + 15);
     b.solid[5].layer = 255;
     REJECT(s.token, b.build(), "solidVerts[5].layer: must be 0 or 1, got 255", kSolid + 5 * 20 + 15);
-    b.solid[5].layer = 1;
+    b.solid[3].layer = b.solid[4].layer = b.solid[5].layer = 1;  // a whole world triangle
     ACCEPT(s.token, b.build());
-    // Layer 1 on the odd vertex of triangle 0 alone is a mixed triangle (below).
-    b.solid[5].layer = 0;
+    b.h.seq = 2;
+    b.solid[3].layer = b.solid[4].layer = b.solid[5].layer = 0;
     ACCEPT(s.token, b.build());
+    // One world vertex in an overlay triangle is a mixed triangle (below).
 }
 
 // T17: the three vertices of one solid triangle must agree on the layer (spec 03
@@ -682,9 +698,10 @@ void solid_triangle_mixed_layer_rejected() {
     PacketBuilder b(1);
     b.solid[2].layer = 1;  // triangle 0: vertices 0, 1 overlay; vertex 2 world
     REJECT(s.token, b.build(), "solidVerts[0].layer: triangle mixes layers", kSolid + 2 * 20 + 15);
-    b.solid[1].layer = 1;
+    b.solid[0].layer = b.solid[1].layer = 1;
     ACCEPT(s.token, b.build());  // triangle 0 now all world
-    b.solid[4].layer = 1;        // triangle 1: vertices 3, 5 overlay (default), vertex 4 world
+    b.h.seq = 2;
+    b.solid[4].layer = 1;  // triangle 1: vertices 3, 5 overlay (default), vertex 4 world
     REJECT(s.token, b.build(), "solidVerts[1].layer: triangle mixes layers", kSolid + 4 * 20 + 15);
     b.solid[3].layer = 1;
     b.solid[5].layer = 1;
@@ -699,15 +716,17 @@ void slack_range() {
     REJECT(s.token, b.build(), "worldSlackM: must be >= 0", 124);
     b.h.worldSlackM = 1000.f;  // no upper bound: metres of slack are the producer's choice
     ACCEPT(s.token, b.build());
+    b.h.seq = 2;
     b.h.worldSlackPerM = 0.1f;
     REJECT(s.token, b.build(), "worldSlackPerM: must be >= 0 and < 0.1", 148);
     b.h.worldSlackPerM = -1.f;
     REJECT(s.token, b.build(), "worldSlackPerM: must be >= 0 and < 0.1", 148);
     b.h.worldSlackPerM = 0.0999f;
     ACCEPT(s.token, b.build());
+    b.h.seq = 3;
     // NaN slack is a nonfinite float (both fields), like every other float.
     for (uint32_t at : {124u, 148u}) {
-        Bytes q = PacketBuilder(1).build();
+        Bytes q = PacketBuilder(3).build();
         q.put<uint32_t>(at, 0x7FC00000u);
         REJECT(s.token, q, "nonfinite float", at);
     }
@@ -721,12 +740,14 @@ void translucent_range_world_bit() {
     PacketBuilder b(1);
     b.ranges[1].flags = D3_RANGE_WORLD;
     ACCEPT(s.token, b.build());
+    b.h.seq = 2;
     b.ranges[1].flags = D3_RANGE_WORLD | D3_RANGE_SINGLE_COVERAGE | D3_RANGE_CULL_FRONT;
     ACCEPT(s.token, b.build());
+    b.h.seq = 3;
     b.ranges[1].flags = D3_RANGE_WORLD | 0x08u;
     REJECT(s.token, b.build(), "translucentRanges[1].flags: unknown bits 0x8", kRanges + 16 + 8);
     // A world range with no translucent vertices at all is legal (a callout-only scene).
-    PacketBuilder e(2);
+    PacketBuilder e(4);
     e.h.translucentVerts = 0;
     e.h.translucentRanges = 0;
     ACCEPT(s.token, e.build());
@@ -738,9 +759,11 @@ void stroke_world_bit() {
     PacketBuilder b(1);
     b.strokes[1].flags |= uint8_t(D3_STROKE_WORLD);
     ACCEPT(s.token, b.build());
+    b.h.seq = 2;
     b.strokes[1].flags |= 0x20u;
     REJECT(s.token, b.build(), "strokeSegs[1].flags: unknown bits 0x20", kStrokes + 48 + 43);
     // A chevron overlay mark (bit 3) on a world path carries both bits.
+    b.h.seq = 3;
     b.strokes[1].flags = uint8_t(D3_STROKE_OVERLAY | D3_STROKE_JOIN_AT_START | D3_STROKE_WORLD);
     ACCEPT(s.token, b.build());
 }

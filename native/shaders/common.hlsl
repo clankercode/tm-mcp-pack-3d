@@ -6,6 +6,8 @@ cbuffer Frame : register(b0) {
     float4 depthMap;              // near, far / (far - near), pxScale, far
     float4 lightDir;              // toward the light, world space, unit length
     float4 params;                // x: composite encodes sRGB (1) or writes linear (0)
+    float4 worldMap;              // scene depth w, h; z: the world test is on; w: slack per metre
+    float4 worldLin;              // reversed-Z linearisation A, B, C and the slack base, metres
 };
 
 // clip = (pos, 1) · viewProj, y flipped, and a standard [0,1] depth row:

@@ -7,10 +7,13 @@ struct TransIn {
 struct TransOut {
     float4 pos : SV_POSITION;
     float4 colour : COLOR;
+    float viewZ : VIEWZ;  // clip w: view-space depth, for the generated world twin
 };
 TransOut vs_main(TransIn v) {
     TransOut o;
-    o.pos = project(v.pos);
+    float4 c = project(v.pos);
+    o.pos = c;
+    o.viewZ = c.w;
     o.colour = v.colour;
     return o;
 }

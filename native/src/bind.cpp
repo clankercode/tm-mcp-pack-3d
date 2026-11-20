@@ -181,24 +181,24 @@ uint32_t present_nesting(IDXGISwapChain *swapchain, uint32_t drawThreadId) {
 }
 bool readable(const void *ptr, size_t bytes) { return checked_range(ptr, bytes, readable_protection); }
 
-#ifdef DRAW3D_DEV_PROBE
-// The probe's borrowed texture: a D3D11 object of this device (vtable in the device's module, QI, GetDevice).
-int32_t probe_validate_texture(ID3D11Device *device, void *texture, ID3D11Texture2D *&out) {
+// A borrowed game texture: a D3D11 object of this device (vtable in the device's runtime module, then QI
+// and GetDevice identity; spec 02 § World layer, spec 03 § D3_SetSceneDepth). The structural checks come
+// first, so a pointer that fails them makes no COM call. Shared with the DEV probe (dev_probe.cpp).
+int32_t validate_scene_texture(ID3D11Device *device, void *texture, ID3D11Texture2D *&out) {
     out = nullptr;
     HMODULE texModule{}, devModule{};
-    int32_t rc = structural_check(texture, texModule, "texture pointer", "texture vtable");
-    if (!rc) rc = structural_check(device, devModule, "device pointer", "device vtable");
+    int32_t rc = structural_check(texture, texModule, "scene_depth: texture pointer", "scene_depth: texture vtable");
+    if (!rc) rc = structural_check(device, devModule, "scene_depth: device pointer", "scene_depth: device vtable");
     if (rc) return rc;
-    if (texModule != devModule) return fail(D3_ERR_ARGS, "texture not in the device's runtime");
+    if (texModule != devModule) return fail(D3_ERR_BIND, "scene_depth: texture not in the device's runtime");
     Com<ID3D11Texture2D> tex;
-    if (!query(static_cast<IUnknown *>(texture), tex)) return fail(D3_ERR_ARGS, "QueryInterface ID3D11Texture2D");
+    if (!query(static_cast<IUnknown *>(texture), tex)) return fail(D3_ERR_BIND, "scene_depth: QueryInterface ID3D11Texture2D");
     Com<ID3D11Device> owner;
     tex->GetDevice(owner.put());
-    if (!same_identity(owner.get(), device)) return fail(D3_ERR_ARGS, "texture of another device");
+    if (!same_identity(owner.get(), device)) return fail(D3_ERR_BIND, "scene_depth: texture of another device");
     out = tex.take();
     return D3_OK;
 }
-#endif
 
 int32_t prepare_binding(void *device, void *ctx, void *swapchain, uint32_t requestedMsaa,
                         PreparedBinding &out) {

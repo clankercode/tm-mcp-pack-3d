@@ -528,12 +528,15 @@ void world_hidden_behind_scene_depth() {
     p.solid_rect(24, 48, 104, 80, 10.f, kRed);
     all_world(p);
     REQUIRE_VOID(f.render(p));
-    const float r = kRed[0] / 255.f, g = kRed[1] / 255.f, b = kRed[2] / 255.f;
+    const float r = kRed[0] / 255.f;
     unsigned inside = 0, outside = 0, outsideMask = 0;
     for (unsigned y = 50; y < 78; ++y)
         for (unsigned x = 26; x < 102; ++x) {
-            const bool mask = f.out.value(x, y, 0) > 0.5f * r && f.out.value(x, y, 2) > 0.5f * b;
-            const bool inQuad = x >= 41 && x < 87 && y >= 41 && y < 87;  // interior, away from the silhouette
+            const bool mask = f.out.value(x, y, 0) > 0.5f * r;
+            // The wall's texels [40,88) map one-to-one onto pixels 40..87 (the
+            // fragment's SV_Position is the pixel centre), so the classification
+            // follows the texel bounds exactly.
+            const bool inQuad = x >= 40 && x < 88;
             if (inQuad) inside += mask;
             else outside += 1, outsideMask += mask;
         }
@@ -582,23 +585,33 @@ void world_slack_no_zfight() {
     p.solid_rect(32, 68, 96, 88, 10.50f, kBlue);  // 50 cm above the surface
     all_world(p);
     REQUIRE_VOID(f.render(p));
-    const float r = kRed[0] / 255.f, b = kBlue[2] / 255.f;
+    const float r = kRed[0] / 255.f;
     EXPECT_RGB(f.out, 64, 50, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "5 cm above the road: not cut (slack 0.10 m)");
-    EXPECT_RGB(f.out, 64, 78, kBlue[0] / 255.f, kBlue[1] / 255.f, b, 1, "50 cm above the road: cut");
+    EXPECT_RGB(f.out, 64, 78, 0.f, 0.f, 0.f, 1, "50 cm above the road: cut");
 }
 
 // A 4x scene depth: a texel with mixed samples (one sky) does not cut; a texel
 // whose every sample is geometry does (spec 02 § The depth test, MSAA).
 float mixed_sample_at(unsigned x, unsigned y, unsigned s, void *user) {
     const float d = static_cast<const ConstDepth *>(user)->d;
-    return x >= 40 && x < 88 && y >= 40 && y < 88 && s < 2 ? d : 0.f;  // samples 0,1 geometry; 2,3 sky
+    return x >= 40 && x < 88 && y >= 40 && y < 88 && s < 1 ? d : 0.f;  // sample 0 geometry; sample 1 sky
 }
 void world_msaa_all_samples_rule() {
     for (int mixed = 1; mixed >= 0; --mixed) {
         Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
         ConstDepth quad{scene_d(8.f)};
         SceneDepth depth;
-        REQUIRE_VOID(depth.create(kSize, kSize, 4, mixed ? mixed_sample_at : const_depth_at, &quad));
+        unsigned n = 0, nfmt = 0;
+        for (const auto &[c, fmt] : {std::pair<unsigned, unsigned>{4, 0}, {8, 0}, {2, DXGI_FORMAT_R32G8X24_TYPELESS},
+                                     {2, 0}}) {
+            if (!depth.create(kSize, kSize, c, mixed ? mixed_sample_at : const_depth_at, &quad, fmt)) continue;
+            if (depth.contentOk) {
+                n = c, nfmt = fmt;
+                break;
+            }  // llvmpipe renders only some MSAA depth families/counts
+            std::printf("SKIP: %ux MSAA depth content dead (rasterizer)\n", c);
+        }
+        if (!n) { std::printf("SKIP: no MSAA depth texture on this rasterizer\n"); return; }
         REQUIRE_VOID(depth.set() == D3_OK);
         Packet p;
         p.solid_rect(24, 48, 104, 80, 10.f, kRed);
@@ -608,7 +621,7 @@ void world_msaa_all_samples_rule() {
         if (mixed) {
             EXPECT_RGB(f.out, 64, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1,
                        "a texel with a sky sample does not cut (every sample must be nearer)");
-            CHECKF(stats().sceneDepthSamples == 4, "scene depth samples reported: %u", stats().sceneDepthSamples);
+            CHECKF(stats().sceneDepthSamples == n, "scene depth samples reported: %u", stats().sceneDepthSamples);
         } else {
             EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "all four samples nearer: cut");
         }
@@ -619,10 +632,13 @@ void world_skipped_without_view() {
     Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
     Packet p;
     p.solid_rect(32, 32, 96, 96, 10.f, kRed);  // world: skipped, no view
-    p.seg(p.at(16, 110, 10), 0.f, p.at(112, 110, 10), 10.f, 4.f, kGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
-    all_world(p);
+    const uint8_t grey[4] = {kGrey[0], kGrey[1], kGrey[2], 255};
+    p.seg(p.at(16, 110, 10), 0.f, p.at(112, 110, 10), 10.f, 4.f, grey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+    for (auto &v : p.solid) v.layer = 1;  // only the rect is world; the stroke stays overlay
     REQUIRE_VOID(f.render(p));
-    CHECKF(stats().worldSkipped == 1 && stats().sceneDepthState == 0,
+    const unsigned skipped0 = stats().worldSkipped;  // a lifetime counter: count deltas
+    REQUIRE_VOID(f.render(p));                       // the same packet again: one more skip
+    CHECKF(stats().worldSkipped == skipped0 + 1 && stats().sceneDepthState == 0,
            "no view: worldSkipped %u, state %u", stats().worldSkipped, stats().sceneDepthState);
     EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "the world rect is skipped, not drawn x-ray");
     const float g = kGrey[0] / 255.f;
@@ -633,13 +649,20 @@ void world_skipped_without_view() {
     REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &sky));
     REQUIRE_VOID(depth.set() == D3_OK);
     REQUIRE_VOID(f.render(p));
-    CHECKF(stats().worldSkipped == 1 && stats().sceneDepthState == 1, "view set: drawn, no new skip");
+    CHECKF(stats().worldSkipped == skipped0 + 1 && stats().sceneDepthState == 1, "view set: drawn, no new skip");
     EXPECT_RGB(f.out, 64, 64, kRed[0] / 255.f, kRed[1] / 255.f, kRed[2] / 255.f, 1, "the world rect draws");
 }
 
 // The scene band (spec 02 § Checks in the DLL): the aspect ratio within 1% of
 // the packet viewport, a linear scale in [0.5, 2.0]. Out of band, every world
 // record is skipped for that frame; a half-size depth is in band and still cuts.
+// A wall over the middle third of the scene, in scene texels, so any band size
+// hides the rect's centre while its left strip stays over sky.
+struct FracWall { unsigned w, h; float d; };
+float frac_wall_at(unsigned x, unsigned y, unsigned, void *user) {
+    const FracWall &fw = *static_cast<const FracWall *>(user);
+    return x >= fw.w / 3 && x < fw.w * 2 / 3 && y >= fw.h / 3 && y < fw.h * 2 / 3 ? fw.d : 0.f;
+}
 void world_out_of_band_skipped() {
     struct Case { unsigned w, h; const char *what; bool inBand; };
     const Case cases[] = {{51, 51, "scale 0.40", false},
@@ -648,24 +671,30 @@ void world_out_of_band_skipped() {
                           {64, 64, "scale 0.50 (the band edge)", true}};
     for (const Case &c : cases) {
         Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
-        ConstDepth wall{scene_d(8.f)};
+        FracWall wall{c.w, c.h, scene_d(8.f)};
         SceneDepth depth;
-        REQUIRE_VOID(depth.create(c.w, c.h, 1, const_depth_at, &wall));
+        REQUIRE_VOID(depth.create(c.w, c.h, 1, frac_wall_at, &wall));
         REQUIRE_VOID(depth.set() == D3_OK);
         Packet p;
         p.solid_rect(24, 48, 104, 80, 10.f, kRed);
         all_world(p);
+        const unsigned skipped0 = stats().worldSkipped;  // a lifetime counter: count deltas
         REQUIRE_VOID(f.render(p));
         const float r = kRed[0] / 255.f;
         char what[80];
         std::snprintf(what, sizeof(what), "%s: state %u", c.what, stats().sceneDepthState);
         if (c.inBand) {
+            // The wall covers the scene's middle third: the rect's centre hides,
+            // its left strip is over sky and draws.
             EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, what);
             EXPECT_RGB(f.out, 30, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "in band: the strip still draws");
-            CHECKF(stats().sceneDepthState == 1, "%s: state 1", c.what);
+            CHECKF(stats().sceneDepthState == 1 && stats().worldSkipped == skipped0, "%s: state 1, no skip", c.what);
         } else {
-            EXPECT_RGB(f.out, 64, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, what);
-            CHECKF(stats().sceneDepthState == 3 && stats().worldSkipped > 0, "%s: out of band, skipped", c.what);
+            // Out of band the records are skipped, never drawn x-ray (spec 02).
+            EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, what);
+            EXPECT_RGB(f.out, 30, 64, 0.f, 0.f, 0.f, 1, "out of band: the strip does not draw either");
+            CHECKF(stats().sceneDepthState == 3 && stats().worldSkipped == skipped0 + 1,
+                   "%s: out of band, skipped", c.what);
         }
     }
 }
@@ -700,14 +729,16 @@ void scene_depth_d0_is_sky() {
     p.solid_rect(32, 32, 96, 96, 90.f, kRed);  // near the far plane, still unoccluded
     all_world(p);
     REQUIRE_VOID(f.render(p));
+    const unsigned skipped0 = stats().worldSkipped;  // a lifetime counter: count deltas
+    REQUIRE_VOID(f.render(p));
     unsigned mask = 0, total = 0;
     for (unsigned y = 34; y < 94; ++y)
         for (unsigned x = 34; x < 94; ++x) {
             ++total;
-            mask += f.out.value(x, y, 0) > 0.4f && f.out.value(x, y, 2) > 0.4f;
+            mask += f.out.value(x, y, 0) > 0.4f;  // kRed's red channel; the sky hides nothing
         }
     CHECKF(total > 3000 && mask == total, "an all-sky depth hides nothing: %u of %u px", mask, total);
-    CHECKF(stats().sceneDepthState == 1 && stats().worldSkipped == 0, "sky is a valid view, not a skip");
+    CHECKF(stats().sceneDepthState == 1 && stats().worldSkipped == skipped0, "sky is a valid view, not a skip");
 }
 
 void composite_each_format() {

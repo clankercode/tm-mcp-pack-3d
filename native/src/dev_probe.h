@@ -18,7 +18,6 @@ struct D3DevDepthSamples {
     uint32_t size, ready, count, draws;
     struct { uint32_t x, y, rawLo, rawHi; float value; } at[8];
 };
-int32_t probe_validate_texture(ID3D11Device *device, void *texture, ID3D11Texture2D *&out);  // bind.cpp
 int32_t probe_call(ID3D11Device *device, uint32_t op, uint64_t arg, void *io, uint32_t bytes);
 const char *probe_source(int program, const char *source);  // the pipeline's source with the probe wrapper
 // In the pass: before the first bind (save t2), after our targets are bound (bind b1/t2), before the saver's

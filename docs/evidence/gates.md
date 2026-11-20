@@ -296,3 +296,13 @@
  ]
 }
 ```
+
+## G4: PASS (Observed)
+
+*Does Meta::ExecutingPlugin() inside an export identify the caller?*
+
+- PASS test_owner_is_the_consumer: owner is plugin:draw3d-consumer; MCP sees no_such_scene for the same name; the consumer's worker runs as draw3d-consumer (R66 own-context dispatch)
+- PASS test_g4_two_consumers_same_name_stay_separate: two consumers, one name, two scenes; typed exports attribute alike; unloading consumer-b removes only its scenes within 1 s
+- PASS test_builders_produce_valid_objects: typed builders run inside the consumer
+- every scene operation through the exports (parity corpus): 49 cases passed; owner differs by design
+- run on the current DEV build: 56 passed, 1 skipped in 115.12s (0:01:55) (log `docs/evidence/raw/gates/G4/pytest.log`)

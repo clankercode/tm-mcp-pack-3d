@@ -551,6 +551,34 @@ def g5(b):
     return res
 
 
+def g4(b):
+    """Owner attribution (spec 08 G4): rerun the T13 live checks on the current build and record them."""
+    import subprocess
+    res = Result("G4", "Does Meta::ExecutingPlugin() inside an export identify the caller?")
+    log = OUT / "G4" / "pytest.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rA",
+                        str(ev.ROOT / "tests/live/test_parity.py"), str(ev.ROOT / "tests/live/test_lifecycle.py")],
+                       capture_output=True, text=True, cwd=ev.ROOT)
+    log.write_text(r.stdout + r.stderr)
+    tail = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1:]
+    passed = {l.split("::")[-1].split()[0] for l in r.stdout.splitlines() if l.startswith("PASSED ")}
+    need = {"test_owner_is_the_consumer": "owner is plugin:draw3d-consumer; MCP sees no_such_scene for the same name; "
+                                          "the consumer's worker runs as draw3d-consumer (R66 own-context dispatch)",
+            "test_g4_two_consumers_same_name_stay_separate": "two consumers, one name, two scenes; typed exports attribute "
+                                                             "alike; unloading consumer-b removes only its scenes within 1 s",
+            "test_builders_produce_valid_objects": "typed builders run inside the consumer"}
+    for t, what in need.items():
+        res.note(f"{'PASS' if t in passed else 'FAIL'} {t}: {what}")
+    parity = sorted(t for t in passed if t.startswith("test_export_matches_mcp"))
+    res.note(f"every scene operation through the exports (parity corpus): {len(parity)} cases passed; owner differs by design")
+    res.note(f"run on the current DEV build: {tail[0] if tail else r.stdout[-200:]} (log `{log.relative_to(ev.ROOT)}`)")
+    ok = r.returncode == 0 and all(t in passed for t in need) and len(parity) > 0
+    res.verdict = "PASS" if ok else "FAIL"
+    res.claim = "Observed"
+    return res
+
+
 def g6(b):
     res = Result("G6", "Can a .op install load its bundled DLL?")
     res.note("not tested: would disturb the owner's install. The decisive check needs a zip install on a clean data "
@@ -561,7 +589,7 @@ def g6(b):
     return res
 
 
-GATES = {"G0": g0, "G1": g1, "G2": g2, "G3": g3, "G5": g5, "G6": g6}
+GATES = {"G0": g0, "G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5, "G6": g6}
 
 
 def main(names):

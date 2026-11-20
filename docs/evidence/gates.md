@@ -306,3 +306,386 @@
 - PASS test_builders_produce_valid_objects: typed builders run inside the consumer
 - every scene operation through the exports (parity corpus): 49 cases passed; owner differs by design
 - run on the current DEV build: 56 passed, 1 skipped in 115.12s (0:01:55) (log `docs/evidence/raw/gates/G4/pytest.log`)
+
+## G7: PASS (Observed)
+
+*Do we coexist with EppLines?*
+
+- EppLines via EppFxDev's tooling channel; soak 300 s of test-drive per step
+- EppLines image at start: epp_lines-1072F.dll (0x1072F)
+- EppFxDev settings before: {'S_Card': False, 'S_CardPresent': False} (restored at the end)
+- 0-baseline: game alive True; Draw3D native, framesDrawn +130 in 2 s, magenta mark 7588 px, EppLines card 44178 white px (expected on), wrongThreadCalls 0; EppLines epp_lines-1072F.dll status 'UpdateSceneEngine pose -> camera -> emit', draw_calls 0, hook threads [1172, 1172, 1, 1117845] → OK
+- step 1-epp-after-d3: EppFxDev unloaded, then loaded while Draw3D is bound
+- 1-epp-after-d3: game alive True; Draw3D native, framesDrawn +140 in 2 s, magenta mark 7588 px, EppLines card 44358 white px (expected on), wrongThreadCalls 0; EppLines epp_lines-1072F.dll status 'UpdateSceneEngine pose -> camera -> emit', draw_calls 0, hook threads [1172, 1172, 1, 2812710] → OK
+- step 2-d3-after-epp: Draw3D unloaded, then loaded while EppLines is live
+- 2-d3-after-epp: game alive True; Draw3D native, framesDrawn +120 in 2 s, magenta mark 7588 px, EppLines card 44113 white px (expected on), wrongThreadCalls 0; EppLines epp_lines-1072F.dll status 'UpdateSceneEngine pose -> camera -> emit', draw_calls 0, hook threads [1172, 1172, 1, 4397010] → OK
+- step 3-epp-retire: EppLines native retirement while Draw3D is bound (hooks out, image mapped)
+- 3-epp-retire: game alive True; Draw3D native, framesDrawn +124 in 2 s, magenta mark 7618 px, EppLines card 8862 white px (expected off), wrongThreadCalls 0; EppLines epp_lines-1072F.dll status 'DLL retired: hooks out, image stays mapped until the game exits. Set the file name and Load.', draw_calls 0, hook threads [] → OK
+- step 4-epp-reload: EppLines loaded again after retirement
+- 4-epp-reload: game alive True; Draw3D native, framesDrawn +122 in 2 s, magenta mark 7582 px, EppLines card 44233 white px (expected on), wrongThreadCalls 0; EppLines epp_lines-10731.dll status 'UpdateSceneEngine pose -> camera -> emit', draw_calls 0, hook threads [1172, 1172, 1, 1618294] → OK
+- step 5-d3-unload-first: unload order: Draw3D first, then back
+- 5-d3-unload-first: game alive True; Draw3D native, framesDrawn +110 in 2 s, magenta mark 7582 px, EppLines card 44134 white px (expected on), wrongThreadCalls 0; EppLines epp_lines-10731.dll status 'UpdateSceneEngine pose -> camera -> emit', draw_calls 0, hook threads [1172, 1172, 1, 3703199] → OK
+- step 6-epp-unload-first: unload order: EppFxDev first, then back
+- 6-epp-unload-first: game alive True; Draw3D native, framesDrawn +118 in 2 s, magenta mark 7582 px, EppLines card 44177 white px (expected on), wrongThreadCalls 0; EppLines epp_lines-10731.dll status 'UpdateSceneEngine pose -> camera -> emit', draw_calls 0, hook threads [1172, 1172, 1, 5643388] → OK
+- draw order observed: Draw3D's sphere over EppLines' card wherever they overlap (Draw3D runs in Render(), inside Openplanet's Present hook, after EppLines' present-pass card); see the captures
+- Captures (raw, not committed): `docs/evidence/raw/gates/G7/0-baseline.png`, `docs/evidence/raw/gates/G7/1-epp-after-d3.png`, `docs/evidence/raw/gates/G7/2-d3-after-epp.png`, `docs/evidence/raw/gates/G7/3-epp-retire.png`, `docs/evidence/raw/gates/G7/4-epp-reload.png`, `docs/evidence/raw/gates/G7/5-d3-unload-first.png`, `docs/evidence/raw/gates/G7/6-epp-unload-first.png`
+- Previews: `docs/evidence/gates/G7/0-baseline.jpg`
+
+```json
+{
+ "steps": [
+  {
+   "tag": "0-baseline",
+   "draw3d": {
+    "binds": 24,
+    "framesDrawn": 69799,
+    "missedOpportunities": 168353,
+    "wrongThreadCalls": 0
+   },
+   "epp": {
+    "status": "UpdateSceneEngine pose -> camera -> emit",
+    "dll_live": "epp_lines-1072F.dll",
+    "dll_version": 67375,
+    "hook_threads": [
+     1172,
+     1172,
+     1,
+     1117845
+    ],
+    "scene": {
+     "draw_calls": 0,
+     "dispatches": 0,
+     "words": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      513,
+      0,
+      4
+     ],
+     "depth_unavailable_layers": 0,
+     "stage_name": "EPP_FX_STAGE_NEVER",
+     "live_layers": 6,
+     "stage": 0,
+     "uploaded_bytes": 0,
+     "primitives": 0,
+     "gpu_vertex_buffer_kib": 4,
+     "decoded_texture_kib": 0,
+     "live_textures": 0,
+     "layer_records_kib": 513,
+     "return_code": 0
+    }
+   },
+   "mag": 7588,
+   "card": 44178
+  },
+  {
+   "tag": "1-epp-after-d3",
+   "draw3d": {
+    "binds": 24,
+    "framesDrawn": 82921,
+    "missedOpportunities": 168353,
+    "wrongThreadCalls": 0
+   },
+   "epp": {
+    "status": "UpdateSceneEngine pose -> camera -> emit",
+    "dll_live": "epp_lines-1072F.dll",
+    "dll_version": 67375,
+    "hook_threads": [
+     1172,
+     1172,
+     1,
+     2812710
+    ],
+    "scene": {
+     "draw_calls": 0,
+     "dispatches": 0,
+     "words": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      513,
+      0,
+      4
+     ],
+     "depth_unavailable_layers": 0,
+     "stage_name": "EPP_FX_STAGE_NEVER",
+     "live_layers": 6,
+     "stage": 0,
+     "uploaded_bytes": 0,
+     "primitives": 0,
+     "gpu_vertex_buffer_kib": 4,
+     "decoded_texture_kib": 0,
+     "live_textures": 0,
+     "layer_records_kib": 513,
+     "return_code": 0
+    }
+   },
+   "mag": 7588,
+   "card": 44358
+  },
+  {
+   "tag": "2-d3-after-epp",
+   "draw3d": {
+    "binds": 25,
+    "framesDrawn": 95034,
+    "missedOpportunities": 168353,
+    "wrongThreadCalls": 0
+   },
+   "epp": {
+    "status": "UpdateSceneEngine pose -> camera -> emit",
+    "dll_live": "epp_lines-1072F.dll",
+    "dll_version": 67375,
+    "hook_threads": [
+     1172,
+     1172,
+     1,
+     4397010
+    ],
+    "scene": {
+     "draw_calls": 0,
+     "dispatches": 0,
+     "words": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      513,
+      0,
+      4
+     ],
+     "depth_unavailable_layers": 0,
+     "stage_name": "EPP_FX_STAGE_NEVER",
+     "live_layers": 6,
+     "stage": 0,
+     "uploaded_bytes": 0,
+     "primitives": 0,
+     "gpu_vertex_buffer_kib": 4,
+     "decoded_texture_kib": 0,
+     "live_textures": 0,
+     "layer_records_kib": 513,
+     "return_code": 0
+    }
+   },
+   "mag": 7588,
+   "card": 44113
+  },
+  {
+   "tag": "3-epp-retire",
+   "draw3d": {
+    "binds": 25,
+    "framesDrawn": 107972,
+    "missedOpportunities": 168353,
+    "wrongThreadCalls": 0
+   },
+   "epp": {
+    "status": "DLL retired: hooks out, image stays mapped until the game exits. Set the file name and Load.",
+    "dll_live": "epp_lines-1072F.dll",
+    "dll_version": 67375,
+    "hook_threads": [],
+    "scene": {
+     "draw_calls": 0,
+     "dispatches": 0,
+     "words": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      513,
+      0,
+      4
+     ],
+     "depth_unavailable_layers": 0,
+     "stage_name": "EPP_FX_STAGE_NEVER",
+     "live_layers": 6,
+     "stage": 0,
+     "uploaded_bytes": 0,
+     "primitives": 0,
+     "gpu_vertex_buffer_kib": 4,
+     "decoded_texture_kib": 0,
+     "live_textures": 0,
+     "layer_records_kib": 513,
+     "return_code": 0
+    }
+   },
+   "mag": 7618,
+   "card": 8862
+  },
+  {
+   "tag": "4-epp-reload",
+   "draw3d": {
+    "binds": 25,
+    "framesDrawn": 120864,
+    "missedOpportunities": 168353,
+    "wrongThreadCalls": 0
+   },
+   "epp": {
+    "status": "UpdateSceneEngine pose -> camera -> emit",
+    "dll_live": "epp_lines-10731.dll",
+    "dll_version": 67377,
+    "hook_threads": [
+     1172,
+     1172,
+     1,
+     1618294
+    ],
+    "scene": {
+     "draw_calls": 0,
+     "dispatches": 0,
+     "words": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      513,
+      0,
+      4
+     ],
+     "depth_unavailable_layers": 0,
+     "stage_name": "EPP_FX_STAGE_NEVER",
+     "live_layers": 6,
+     "stage": 0,
+     "uploaded_bytes": 0,
+     "primitives": 0,
+     "gpu_vertex_buffer_kib": 4,
+     "decoded_texture_kib": 0,
+     "live_textures": 0,
+     "layer_records_kib": 513,
+     "return_code": 0
+    }
+   },
+   "mag": 7582,
+   "card": 44233
+  },
+  {
+   "tag": "5-d3-unload-first",
+   "draw3d": {
+    "binds": 26,
+    "framesDrawn": 134307,
+    "missedOpportunities": 168353,
+    "wrongThreadCalls": 0
+   },
+   "epp": {
+    "status": "UpdateSceneEngine pose -> camera -> emit",
+    "dll_live": "epp_lines-10731.dll",
+    "dll_version": 67377,
+    "hook_threads": [
+     1172,
+     1172,
+     1,
+     3703199
+    ],
+    "scene": {
+     "draw_calls": 0,
+     "dispatches": 0,
+     "words": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      513,
+      0,
+      4
+     ],
+     "depth_unavailable_layers": 0,
+     "stage_name": "EPP_FX_STAGE_NEVER",
+     "live_layers": 6,
+     "stage": 0,
+     "uploaded_bytes": 0,
+     "primitives": 0,
+     "gpu_vertex_buffer_kib": 4,
+     "decoded_texture_kib": 0,
+     "live_textures": 0,
+     "layer_records_kib": 513,
+     "return_code": 0
+    }
+   },
+   "mag": 7582,
+   "card": 44134
+  },
+  {
+   "tag": "6-epp-unload-first",
+   "draw3d": {
+    "binds": 26,
+    "framesDrawn": 149353,
+    "missedOpportunities": 168353,
+    "wrongThreadCalls": 0
+   },
+   "epp": {
+    "status": "UpdateSceneEngine pose -> camera -> emit",
+    "dll_live": "epp_lines-10731.dll",
+    "dll_version": 67377,
+    "hook_threads": [
+     1172,
+     1172,
+     1,
+     5643388
+    ],
+    "scene": {
+     "draw_calls": 0,
+     "dispatches": 0,
+     "words": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      513,
+      0,
+      4
+     ],
+     "depth_unavailable_layers": 0,
+     "stage_name": "EPP_FX_STAGE_NEVER",
+     "live_layers": 6,
+     "stage": 0,
+     "uploaded_bytes": 0,
+     "primitives": 0,
+     "gpu_vertex_buffer_kib": 4,
+     "decoded_texture_kib": 0,
+     "live_textures": 0,
+     "layer_records_kib": 513,
+     "return_code": 0
+    }
+   },
+   "mag": 7582,
+   "card": 44177
+  }
+ ]
+}
+```

@@ -593,12 +593,53 @@ def g4(b):
 
 
 def g6(b):
+    """.op install on a clean data folder (spec 08 G6). Runs only with G6_ALLOW_INSTALL=1 on a lease whose data
+    folder had no copy of this pack (a fresh overlay): it unloads and moves away any staged folder copy, installs
+    tm-mcp-pack-3d.op (from build.sh release-check), loads it, and reads Status. Otherwise: not tested."""
+    import os
+    import shutil
     res = Result("G6", "Can a .op install load its bundled DLL?")
-    res.note("not tested: would disturb the owner's install. The decisive check needs a zip install on a clean data "
-             "folder, i.e. a second game instance with its own fresh OpenplanetNext; the only instance available is "
-             "the leased one, whose data folder holds the owner's plugins and the folder install under test.")
-    res.note("fallback per spec 08 until tested: folder installs only (documented).")
-    res.verdict = "NOT TESTED"
+    op = ev.ROOT / "tm-mcp-pack-3d.op"
+    if os.environ.get("G6_ALLOW_INSTALL") != "1" or not op.exists():
+        res.note("not tested: would disturb the owner's install. The decisive check needs a zip install on a clean "
+                 "data folder (a fresh lease overlay with G6_ALLOW_INSTALL=1 and a release-check .op).")
+        res.note("fallback per spec 08 until tested: folder installs only (documented).")
+        res.verdict = "NOT TESTED"
+        return res
+    plugins = Path(os.environ["OPENPLANET_DIR"]) / "Plugins"
+    folder = plugins / "tm-mcp-pack-3d"
+    b.call("ControlPlugin", {"action": "unload", "id": "tm-mcp-pack-3d"})
+    time.sleep(3)
+    if folder.exists():
+        parked = plugins.parent / "g6-parked-folder-install"
+        shutil.rmtree(parked, ignore_errors=True)
+        shutil.move(str(folder), str(parked))
+        res.note(f"staged folder copy moved out of Plugins/ to {parked.name} (lease overlay only)")
+    dest = plugins / op.name
+    shutil.copyfile(op, dest)
+    import zipfile
+    with zipfile.ZipFile(op) as z:
+        names = z.namelist()
+    res.note(f"installed {op.name} ({op.stat().st_size} bytes; bin entries: {[n for n in names if n.startswith('bin/')]})")
+    r = b.call("ControlPlugin", {"action": "load", "id": "tm-mcp-pack-3d"})
+    res.note(f"load: success {r.get('success')}")
+    time.sleep(6)
+    static_view(b)
+    scene(b, "t14-g6", [{"id": "s", "kind": "sphere", "center": list(TARGET), "radiusM": 3, "color": "#FF00FF", "outlinePx": 0}])
+    try:
+        st = ev.wait_status(b, lambda s: s["renderer"]["mode"] == "native", 40, "native")
+        ok = True
+    except AssertionError:
+        st, ok = ev.status(b), False
+    res.note(f"Status renderer {st['renderer']}; build {st['build']}; images {st['images']}")
+    if ok:
+        shot = settled(b, OUT / "G6" / "op-native.png", expect_mark=True)
+        res.captures.append(shot)
+        res.previews = [ev.preview(shot, PREVIEW / "G6" / "op-native.jpg")]
+    close(b, "t14-g6")
+    res.verdict = "PASS" if ok else "FAIL"
+    res.claim = "Observed"
+    res.stats = {"status": st}
     return res
 
 

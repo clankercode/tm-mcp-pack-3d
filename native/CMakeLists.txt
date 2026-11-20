@@ -33,7 +33,7 @@ target_include_directories(draw3d PRIVATE src "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(draw3d PRIVATE DRAW3D_EXPORTS)
 # All D3D11 calls are virtual, and the shader compiler is loaded lazily.
 target_link_options(draw3d PRIVATE -nostdlib++ -static-libgcc -static-libstdc++ -s
-                    -Wl,--exclude-libs,ALL)
+                    -Wl,--exclude-libs,ALL -Wl,--no-insert-timestamp) # reproducible: the DLL name is its content hash
 set_target_properties(draw3d PROPERTIES PREFIX "" WINDOWS_EXPORT_ALL_SYMBOLS OFF)
 
 # Only the standalone test hosts load these fixtures, never the renderer.

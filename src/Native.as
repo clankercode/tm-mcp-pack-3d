@@ -238,15 +238,27 @@ namespace Draw3D {
             reason = failure;
         }
 
+        // Status warning for a reason that will not clear by itself (spec 02 § Composite formats, § Device loss).
+        string ReasonHint() {
+            if (reason.StartsWith("bad_format:"))
+                return "Native renderer: " + reason + " stays vector on this swapchain. A ResizeBuffers to a supported"
+                    + " format keeps the same swapchain pointer, so it is retried only when the pointers change or on"
+                    + " Status {rebind:true}.";
+            return "";
+        }
+
         // Allocated from the owning plugin context; freed only by Release() (never from a destructor).
         bool Scratch() {
             if (scratch == 0) scratch = Dev::Allocate(kScratchBytes);
             return scratch != 0;
         }
 
-        // OnDisabled / OnDestroyed: detach, then free this plugin's Dev blocks. Idempotent.
-        void Release() {
+        // OnDisabled / OnDestroyed: detach, then free this plugin's Dev blocks. Idempotent. A running rebind
+        // request ends "detached" (RendererState only finishes queued ones, and g_renderer survives a disable).
+        void Release(RendererState@ rs = null, double nowMs = 0) {
             Detach("");
+            if (rs !is null) FinishRequest(rs, "detached", nowMs);
+            requestRunning = false;
             writer.Release();
             if (scratch != 0) Dev::Free(scratch);
             scratch = 0;
@@ -313,7 +325,8 @@ namespace Draw3D {
                 if (bound) Detach(gate);
                 reason = gate;
                 window.Reset();
-                return; // RendererState fails a queued request with this reason
+                FinishRequest(rs, gate, nowMs); // a running one; RendererState fails a queued one with this reason
+                return;
             }
 
             // A queued rebind: detach and bind again after the stability window (spec 05 § Status). Taken here
@@ -468,11 +481,7 @@ namespace Draw3D {
                 warn("Draw3D: device lost; vector until the pointers change and settle, or Status {rebind:true}");
                 return;
             }
-            if (rc == kD3ErrState || rc == kD3ErrArgs) {
-                bound = false;
-                window.Reset();
-                reason = "binding";
-            }
+            if (rc == kD3ErrState || rc == kD3ErrArgs) Detach("binding"); // one teardown path, as in Publish
             // Other failures are per-frame (recorded in D3_LastError and Stats); the binding stays.
         }
 
@@ -555,7 +564,7 @@ namespace Draw3D {
 
         // OnDisabled / OnDestroyed: D3_Detach and free this plugin's blocks, from the owning context.
         void Detach() {
-            g_native.Release();
+            g_native.Release(g_renderer, double(Time::Now));
             g_native.reason = "not_started";
         }
     }

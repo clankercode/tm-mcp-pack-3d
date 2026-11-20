@@ -77,7 +77,7 @@ def test_disable_releases_binding(bridge, run_token):
     s = wait_for(lambda: bridge.raw("Draw3D.Status", {}, timeout=5.0)["data"]["result"].get("output"), 20, "pack back")
     # OnDisabled detached synchronously: right after re-enabling, before any rebind, nothing is bound and the
     # scenes are gone. (The pixel check "no marks on the next capture" is a window grab: see docs/progress.md.)
-    assert s["scenes"].get("mcp", 0) == 0 or scene not in [x["name"] for x in bridge.ok("Draw3D.ListScenes")["scenes"]]
+    assert s["scenes"].get("mcp", 0) == 0 or scene not in [x["scene"] for x in bridge.ok("Draw3D.ListScenes")["scenes"]]
     assert s["renderer"]["mode"] == "vector", s["renderer"]
     assert all(i["state"] != "bound" for i in s["images"]), s["images"]
 

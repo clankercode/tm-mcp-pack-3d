@@ -29,6 +29,7 @@ namespace Draw3D {
 }
 
 void Main() {
+    Draw3D::CacheSelfId(); // first, in this plugin's own context (export calls run in the caller's)
     // Before anything else native: release a binding an earlier script generation left behind (spec 07).
     Draw3D::Native::StartupReleaseAll();
     Draw3D::Log("Draw3D " + Meta::ExecutingPlugin().Version + " ready");

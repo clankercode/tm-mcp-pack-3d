@@ -13,11 +13,15 @@ op_dir="${OPENPLANET_DIR:-/home/xertrov/.steam/debian-installation/steamapps/com
 plugins_dir="$op_dir/Plugins"
 dest="$plugins_dir/$slug"
 
+# The DLL is rebuilt unless the state file records these exact inputs AND the DLL they produced, and that DLL is
+# still current with matching content. CMAKE_BUILD_TYPE is pinned in the justfile; test/render/out is output.
 build_native() {
-    local state="$root/native/build/draw3d-inputs.sha256" hash
-    hash="$(cd "$root/native" && find . \( -path ./build -o -path ./dist \) -prune -o -type f -print0 \
-        | sort -z | xargs -0r sha256sum | sha256sum)"
-    if [[ -f "$state" && $(<"$state") == "$hash" ]] && compgen -G "$root/native/dist/draw3d_*.dll" >/dev/null; then
+    local state="$root/native/build/draw3d-inputs.sha256" hash dist="$root/native/dist" cur
+    hash="$(cd "$root/native" && find . \( -path ./build -o -path ./dist -o -path ./test/render/out \) -prune \
+        -o -type f -print0 | sort -z | xargs -0r sha256sum | sha256sum | cut -d' ' -f1)"
+    cur="$( [[ -f "$dist/current.txt" ]] && cat "$dist/current.txt" || true)"
+    if [[ -f "$state" && $(<"$state") == "$hash $cur" && "$cur" =~ ^draw3d_[0-9a-f]{4}_([0-9a-f]{8})\.dll$ \
+          && -f "$dist/$cur" && $(sha256sum < "$dist/$cur") == "${BASH_REMATCH[1]}"* ]]; then
         return
     fi
     # The native justfile builds the DLL into native/dist (content-addressed name + current.txt) and runs every
@@ -26,7 +30,7 @@ build_native() {
     compgen -G "$root/native/dist/draw3d_*.dll" >/dev/null || {
         printf 'Native build did not produce a Draw3D DLL in native/dist/\n' >&2; return 1;
     }
-    printf '%s\n' "$hash" > "$state"
+    printf '%s %s\n' "$hash" "$(<"$dist/current.txt")" > "$state"
 }
 
 if [[ -f "$root/native/CMakeLists.txt" ]]; then

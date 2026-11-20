@@ -196,6 +196,36 @@ namespace Tests {
             throw("Expected the request to fail with the bind detail: " + Json::Write(rs.request));
     }
 
+    // I1: a running request never wedges. A gate that fails mid-request finishes it with the gate reason, and a
+    // Release (disable/unload) finishes it "detached"; a later Status {rebind:true} then queues a fresh one.
+    // M3: a bad_format reason carries a Status hint that the same swapchain is not retried by itself.
+    [Test]
+    void Native_RunningRequestAlwaysFinishes(Tests::Context@ ctx) {
+        auto env = FakeNativeEnv();
+        auto n = Draw3D::NativeRenderer(env);
+        @n.lib = Draw3D::Draw3DLib();
+        n.libTried = true;
+        n.libReason = "";
+        auto rs = Draw3D::RendererState();
+        rs.QueueRebind(5);
+        n.Tick(Draw3D::RendererChoice::Auto, true, true, false, NativeTestSnap(true), rs, 10);
+        if (string(rs.request["state"]) != "running") throw("setup: expected running");
+        n.Tick(Draw3D::RendererChoice::Vector, true, true, false, NativeTestSnap(true), rs, 11);
+        if (string(rs.request["state"]) != "failed" || string(rs.request["reason"]) != "disabled_by_setting" || n.requestRunning)
+            throw("Gate fail must finish the running request: " + Json::Write(rs.request));
+        auto again = rs.QueueRebind(12);
+        if (string(again["state"]) != "queued") throw("A new rebind must queue after the finish: " + Json::Write(again));
+        n.Tick(Draw3D::RendererChoice::Auto, true, true, false, NativeTestSnap(true), rs, 13);
+        if (string(rs.request["state"]) != "running") throw("setup: expected the second request running");
+        n.Release(rs, 14);
+        if (string(rs.request["state"]) != "failed" || string(rs.request["reason"]) != "detached" || n.requestRunning)
+            throw("Release must finish the running request as detached: " + Json::Write(rs.request));
+        n.reason = "bad_format:2";
+        if (!n.ReasonHint().Contains("rebind:true")) throw("bad_format needs the same-swapchain hint: " + n.ReasonHint());
+        n.reason = "binding";
+        if (n.ReasonHint() != "") throw("Only reasons that do not clear by themselves get a hint");
+    }
+
     // Spec 06 § Owner and spec 04 § Scenes (G4).
     [Test]
     void ExportOwner_Rules(Tests::Context@ ctx) {
@@ -225,6 +255,27 @@ namespace Tests {
             if (!Draw3D::ResolvesScene(sceneOps[i], Json::Object())) throw(sceneOps[i] + " resolves a scene");
         }
         if (Draw3D::ApiVersion() != 1 || Draw3D::SchemaVersion() != 1) throw("ApiVersion and SchemaVersion are 1");
+    }
+
+    // C1: inside an export Meta::ExecutingPlugin() is the caller, so the gate must compare against the id cached
+    // in Main. This test runs in the pack's own context, where a fresh ExecutingPlugin() is the pack: swapping the
+    // cache to the caller's id must flip the result, which a fresh read would not.
+    [Test]
+    void ExportCall_UsesCachedSelfId(Tests::Context@ ctx) {
+        string saved = Draw3D::g_selfId;
+        try {
+            auto self = Meta::ExecutingPlugin();
+            if (saved.Length == 0 || self is null || saved != self.ID) throw("Main must cache the pack id first: '" + saved + "'");
+            auto r = Draw3D::ExportCallAs("d3-test-consumer", "ListScenes", Json::Object());
+            if (!r.HasKey("success") || !bool(r["success"])) throw("A consumer's ListScenes must be attributed: " + Json::Write(r));
+            Draw3D::g_selfId = "d3-test-consumer";
+            r = Draw3D::ExportCallAs("d3-test-consumer", "ListScenes", Json::Object());
+            if (bool(r["success"]) || string(r["code"]) != "owner_unavailable") throw("Gate must use the cached id: " + Json::Write(r));
+        } catch {
+            Draw3D::g_selfId = saved;
+            throw(getExceptionInfo());
+        }
+        Draw3D::g_selfId = saved;
     }
 
     bool g_aliveA = true;

@@ -173,7 +173,9 @@ device supports both formats at 4×, otherwise 1× (and Status says so).
 
 The DLL reports an unsupported format through `D3_LastError` (`bad_format:<fmt>`) on the frame it is seen.
 The durable signal is `D3Stats.backbufferFormat`: AngelScript checks it against the table above on every
-status poll, so a missed `LastError` read cannot leave the renderer on `native`.
+status poll, so a missed `LastError` read cannot leave the renderer on `native`. A `bad_format` is retried only when the
+sampled pointers change or on `Status {rebind:true}`: `ResizeBuffers` to a supported format keeps the same swapchain
+pointer, so it stays `vector` until a rebind, and Status `warnings` says so.
 
 - Lighting for shaded shapes (spheres, tubes, tube caps): one fixed direction relative to the camera (from
   the upper left), with wrap lighting `0.55 + 0.45·max(0, n·l)`. The exact direction is

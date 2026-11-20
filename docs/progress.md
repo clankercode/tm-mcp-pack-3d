@@ -1034,6 +1034,26 @@ isolated Wine), keeping the input-hash cache. The earlier cmake call had reconfi
   allocation): each returns 0 with the poisoned header untouched, then recovers. DEV registry 195/195.
   Static: LSP on exact staged bytes (scratch `OPENPLANET_DIR`, `build.sh release-check` + DEV manifest) 0/0
   release and DEV; staging diff clean; host pytest 72 passed / 138 skipped.
+- **Fix round 2 (T13 review: Spec FAIL / Needs fixes).**
+  - C1: `Meta::ExecutingPlugin()` inside an export is the caller, so `callerId == SelfId()` made every plugin scene
+    operation `owner_unavailable`. The pack id is now cached once in `Main` (`CacheSelfId`, first line, own context);
+    `ExportCall` reads `ExecutingPlugin()` only for the caller and `ExportCallAs` compares against `g_selfId`
+    (never refilled from an export). Test `ExportCall_UsesCachedSelfId` swaps the cache and expects the result to flip.
+  - I1: the gate-fail return finishes a running rebind with the gate reason; `Release` (via `Native::Detach`)
+    finishes it `detached`. Test `Native_RunningRequestAlwaysFinishes` (also re-queues after the finish).
+  - I2: `-DCMAKE_BUILD_TYPE=Release` pinned in the justfile; the state file records `<inputhash> <dll>`, and the cache
+    skips only when `current.txt` names that DLL and its sha256 matches the name; `test/render/out` is no longer an
+    input. The `be551342`/`0eb1091a`/`0bcc47e7` hash drift was the PE link timestamp (3 fields: COFF TimeDateStamp,
+    CheckSum, export TimeDateStamp; same size, same code), so the DLL is now linked `--no-insert-timestamp`. Two
+    clean rebuilds give **`draw3d_0100_42a170b8.dll`**; all native gates passed (unit 35, packet 1128, lifecheck 517,
+    real device 16, loadcheck 35, render 493).
+  - I3: parity `scrub` drops Status-only keys only for Status (`camera` stays volatile for Inspect's live view);
+    `only_scene` and the lifecycle check use the entry key `scene`; ListScenes asserts each side lists exactly its
+    case's scene.
+  - M2: `DrawNow` ERR_STATE/ERR_ARGS go through `Detach("binding")`. M3: a `bad_format` reason adds a Status warning
+    (rebind needed on the same swapchain); spec 02 says so. M1 parked (R62).
+  - Static: LSP on the exact staged bytes 0/0 (DEV + release; src, DEV manifest and DLL byte-identical); host pytest
+    72 passed / 138 skipped; DEV registry 197/197.
 - Recovery: instance 5 was found cold and the lease gone (reclaimed), so there was no dialog left to close. The
   re-acquire was refused `primary-busy` (the user's main game is running; the pool refuses boots while it does).
 - Pending live (need a working instance): the remaining 53 DEV tests (including the 11 new `Native_*`,

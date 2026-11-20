@@ -215,7 +215,9 @@ namespace Tests {
         Reg("Native_FormatTableAndDllName", Native_FormatTableAndDllName);
         Reg("Native_BadFormatSwitchesToVector", Native_BadFormatSwitchesToVector);
         Reg("Native_RebindRequestRuns", Native_RebindRequestRuns);
+        Reg("Native_RunningRequestAlwaysFinishes", Native_RunningRequestAlwaysFinishes);
         Reg("ExportOwner_Rules", ExportOwner_Rules);
+        Reg("ExportCall_UsesCachedSelfId", ExportCall_UsesCachedSelfId);
         Reg("OwnerLoss_DropsOnlyThatOwner", OwnerLoss_DropsOnlyThatOwner);
     }
 

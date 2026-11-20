@@ -18,14 +18,16 @@ ROOT = Path(__file__).resolve().parents[2]
 CASES = sorted((ROOT / "tests" / "parity").glob("[0-9][0-9]-*.json"))
 # Fields that differ by design (owner) or with time and the camera between the two calls.
 VOLATILE = {"owner", "frame", "ttlRemainingSec", "timeSec", "distanceM", "screen", "queuedAtMs", "finishedAtMs",
-            "native", "images", "camera", "mapEpoch", "scenes", "warnings", "pack", "expired", "createdSeq"}
+            "expired", "createdSeq", "camera"}  # camera: Inspect's live view, which can move between the calls
+# Status-only keys: process-wide state (per-owner scene counts, stats) that moves between the two calls.
+STATUS_VOLATILE = {"native", "images", "mapEpoch", "scenes", "warnings", "pack"}
 
 
-def scrub(value, scene=None):
+def scrub(value, scene=None, drop=frozenset(VOLATILE)):
     if isinstance(value, dict):
-        return {k: scrub(v, scene) for k, v in value.items() if k not in VOLATILE}
+        return {k: scrub(v, scene, drop) for k, v in value.items() if k not in drop}
     if isinstance(value, list):
-        return [scrub(v, scene) for v in value]
+        return [scrub(v, scene, drop) for v in value]
     if isinstance(value, str) and scene:
         return value.replace(scene, "{scene}")
     return value
@@ -39,7 +41,7 @@ def only_scene(result, scene):
     """ListScenes lists a whole namespace; keep this case's scene."""
     if result.get("success") and isinstance(result.get("output", {}).get("scenes"), list):
         result = copy.deepcopy(result)
-        result["output"]["scenes"] = [s for s in result["output"]["scenes"] if s.get("name") == scene]
+        result["output"]["scenes"] = [s for s in result["output"]["scenes"] if s.get("scene") == scene]
     return result
 
 
@@ -70,7 +72,13 @@ def test_export_matches_mcp(bridge, consumer, run_token, path):
             assert r.get("success") is True, f"{side} setup: {r}"
         results.append(only_scene(call(tool, payload), scene))
         call("CloseScene", {"scene": scene})
-    mcp, exp = (scrub(r, scene) for r in results)
+    drop = VOLATILE | STATUS_VOLATILE if tool == "Status" else VOLATILE
+    mcp, exp = (scrub(r, scene, drop) for r in results)
+    if tool == "ListScenes":
+        # Each side lists exactly this case's scene (from its setup), in its own namespace.
+        for side, r in (("mcp", mcp), ("export", exp)):
+            assert r.get("success") is True, f"{side}: {r}"
+            assert [e["scene"] for e in r["output"]["scenes"]] == ["{scene}"], f"{side}: {r}"
     if tool == "Status":
         assert mcp["output"].keys() == exp["output"].keys()
         assert mcp["output"]["renderer"]["mode"] == exp["output"]["renderer"]["mode"]

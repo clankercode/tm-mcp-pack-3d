@@ -151,9 +151,19 @@ namespace Draw3D {
     bool g_packStarted = false;
     uint64 g_lastReconcileMs = 0;
 
-    string SelfId() {
+    // This pack's own plugin id, cached once from our own context (Main). Inside an export call
+    // Meta::ExecutingPlugin() is the CALLER (tm-control-mcp PluginManager.as g_SelfPlugin), so never re-read it there.
+    string g_selfId;
+
+    void CacheSelfId() {
         auto self = Meta::ExecutingPlugin();
-        return self is null ? "" : self.ID;
+        g_selfId = self is null ? "" : self.ID;
+    }
+
+    // For this plugin's own callbacks only (Start/Stop/reconcile); exports read g_selfId and never fill it.
+    string SelfId() {
+        if (g_selfId.Length == 0) CacheSelfId();
+        return g_selfId;
     }
 
     // MCP dispatch: owner mcp, through the single Api entry.

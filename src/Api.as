@@ -133,6 +133,8 @@ namespace Draw3D {
             warnings.Add(Json::Value(g_statusEpp[i] + " is loaded; both draw onto the same frame and their draw order is not guaranteed."));
         if (g_pack.collision.Length > 0)
             warnings.Add(Json::Value("pack id Draw3D is registered by '" + g_pack.collision + "'; Draw3D tools are unavailable over MCP until it is free."));
+        string hint = g_native.ReasonHint();
+        if (hint.Length > 0) warnings.Add(Json::Value(hint));
         o["warnings"] = warnings;
         auto capture = Json::Object();
         capture["nativeScreenshot"] = false;

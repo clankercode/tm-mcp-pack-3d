@@ -44,12 +44,16 @@ namespace Draw3D {
             "", "Status, Project and inline SamplePath work without an owner. Scene operations from plugins need a build where G4 has passed.");
     }
 
+    // Inside an export, Meta::ExecutingPlugin() is the calling plugin; this pack's id is the cached SelfId().
     Json::Value@ ExportCall(const string &in tool, Json::Value@ input) {
+        auto caller = Meta::ExecutingPlugin();
+        return ExportCallAs(caller is null ? "" : caller.ID, tool, input);
+    }
+
+    Json::Value@ ExportCallAs(const string &in callerId, const string &in tool, Json::Value@ input) {
         try {
-            auto caller = Meta::ExecutingPlugin();
-            string callerId = caller is null ? "" : caller.ID;
             string code;
-            string owner = ExportOwner(callerId, SelfId(), tool, input, IsDevBuild(), code);
+            string owner = ExportOwner(callerId, g_selfId, tool, input, IsDevBuild(), code);
             if (code.Length > 0) return OwnerUnavailable(tool, callerId);
 #if DEV
             if (ResolvesScene(tool, input)) trace("Draw3D: export " + tool + " attributed to " + owner);

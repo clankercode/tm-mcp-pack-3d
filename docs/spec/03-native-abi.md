@@ -233,3 +233,13 @@ reads 0 until its own first draw. Module identity alone is not used, because Ang
 from `Update()` also run on Openplanet.dll frames. The routine's body is taken to lie within 4 KiB of its entry
 (a larger body reads as 2); a stale return address left in a live frame could read as 1, which the `Update()`
 control in the T14 probe did not show.
+
+The verdict depends on the environment: it reports whether `Render()` runs under the routine that slot 8 holds,
+and slot 8 holds the topmost vtable hook, not necessarily Openplanet's. Every environment observed so far had a
+third-party Present hook there (T14: EppLines' over xpp_render's; with EppLines retired and the XppRender plugin
+unloaded, xpp_render.dll's hook stays installed and mapped). The observed chain is Trackmania.exe → slot-8 routine
+(return address inside it) → an RWX trampoline → Openplanet's frame driver → plugin `Render()` → Openplanet's
+script-call stub → `D3_DrawNow`. A game where slot 8 is the original `IDXGISwapChain::Present`, with Openplanet's
+hook an inline detour inside it, may read 2 although `Render()` is nested; that environment has not been tested
+(it needs a game started without any vtable Present hook). Treat 1 as proof of nesting, and 2 as "not proven"
+rather than "not nested".

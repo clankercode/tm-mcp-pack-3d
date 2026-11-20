@@ -4,7 +4,7 @@
 
 | Gate | Question | Result | Claim |
 |---|---|---|---|
-| G0 | D3_DrawNow() from Render() inside the game's Present | **PASS** | Observed |
+| G0 | D3_DrawNow() from Render() inside the game's Present | **PASS** | Observed) — reproducibility probe (T14 review I6), EppLines retired + XppRender plugin unloaded, Draw3D rebound (binds 7 |
 | G1 | alignment during fast motion; packet freshness | **PASS** | Observed |
 | G2 | context state restored | **PASS** | Observed (live, over the static pixels) + Exercised (per-path sentinels) |
 | G3 | callouts above native marks | **PASS** | Observed |
@@ -874,3 +874,190 @@ Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGates
  }
 }
 ```
+
+## G0: PASS (Observed) — reproducibility probe (T14 review I6), control: EppLines 10732 live (hooks on tid 1156), XppRender loaded
+
+*Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
+
+- box: projected corner bounds (np.float64(821.2), np.float64(367.4), np.float64(1098.8), np.float64(602.8)), magenta pixel bounds (np.int64(820), np.int64(367), np.int64(1099), np.int64(602)), worst edge error 1.2 px (budget 4 px), 47402 px
+- path: nearest green pixel to each projected vertex [0.6, 0.3, 0.6] px (budget 5 px)
+- 600-frame window: {'drawOpportunities': 1548, 'framesDrawn': 1548, 'missedOpportunities': 0, 'packetsAccepted': 1548, 'packetsRejected': 0}; box pixel counts across 8 grabs [47549, 47544, 47480, 47456, 47571, 47571, 47569, 47402] (spread 0.0036, budget 0.01)
+- wrongThreadCalls 0 (must be 0: every D3_* call on the one owner thread)
+- game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live empty-packet diff (G2); see G2
+- nested inside Present (DEV diagnostic, first D3_DrawNow of the binding, a return address inside the swapchain's Present-slot routine): yes; drawThreadId 1156; binds 5
+- Captures (raw, not committed): `docs/evidence/raw/gates/G0/static.png`
+- Previews: `docs/evidence/gates/G0/static.jpg`
+
+```json
+{
+ "window": {
+  "drawOpportunities": 1548,
+  "framesDrawn": 1548,
+  "missedOpportunities": 0,
+  "packetsAccepted": 1548,
+  "packetsRejected": 0
+ },
+ "final": {
+  "presentNested": 1,
+  "strokeSegs": 16,
+  "msaa": 4,
+  "overlayH": 1058,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 1648,
+  "binds": 5,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 71791,
+  "deviceLost": 0,
+  "cpuUsLast": 52.3,
+  "drawThreadId": 1156,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 100,
+  "missedOpportunities": 33989,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 35772,
+  "packetsRejected": 0,
+  "solidVerts": 36,
+  "packetsAccepted": 37802,
+  "gpuMsLast": 0,
+  "resizes": 0
+ }
+}
+```
+
+## G0: PASS (Observed) — reproducibility probe (T14 review I6), EppLines retired (hooks out, image mapped), Draw3D rebound (binds 6)
+
+*Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
+
+- box: projected corner bounds (np.float64(821.2), np.float64(367.4), np.float64(1098.8), np.float64(602.8)), magenta pixel bounds (np.int64(820), np.int64(367), np.int64(1099), np.int64(602)), worst edge error 1.2 px (budget 4 px), 47402 px
+- path: nearest green pixel to each projected vertex [0.6, 0.3, 0.6] px (budget 5 px)
+- 600-frame window: {'drawOpportunities': 1568, 'framesDrawn': 1568, 'missedOpportunities': 0, 'packetsAccepted': 1568, 'packetsRejected': 0}; box pixel counts across 8 grabs [47550, 47565, 47453, 47528, 47571, 47571, 47545, 47402] (spread 0.0036, budget 0.01)
+- wrongThreadCalls 0 (must be 0: every D3_* call on the one owner thread)
+- game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live empty-packet diff (G2); see G2
+- nested inside Present (DEV diagnostic, first D3_DrawNow of the binding, a return address inside the swapchain's Present-slot routine): yes; drawThreadId 1156; binds 6
+- Captures (raw, not committed): `docs/evidence/raw/gates/G0/static.png`
+- Previews: `docs/evidence/gates/G0/static.jpg`
+
+```json
+{
+ "window": {
+  "drawOpportunities": 1568,
+  "framesDrawn": 1568,
+  "missedOpportunities": 0,
+  "packetsAccepted": 1568,
+  "packetsRejected": 0
+ },
+ "final": {
+  "presentNested": 1,
+  "strokeSegs": 16,
+  "msaa": 4,
+  "overlayH": 1058,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 1648,
+  "binds": 6,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 75823,
+  "deviceLost": 0,
+  "cpuUsLast": 58.2,
+  "drawThreadId": 1156,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 100,
+  "missedOpportunities": 35844,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 37948,
+  "packetsRejected": 0,
+  "solidVerts": 36,
+  "packetsAccepted": 39979,
+  "gpuMsLast": 0,
+  "resizes": 0
+ }
+}
+```
+
+## G0: PASS (Observed) — reproducibility probe (T14 review I6), EppLines retired + XppRender plugin unloaded, Draw3D rebound (binds 7)
+
+*Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
+
+- box: projected corner bounds (np.float64(821.2), np.float64(367.4), np.float64(1098.8), np.float64(602.8)), magenta pixel bounds (np.int64(820), np.int64(367), np.int64(1099), np.int64(603)), worst edge error 1.2 px (budget 4 px), 47571 px
+- path: nearest green pixel to each projected vertex [0.6, 0.3, 0.6] px (budget 5 px)
+- 600-frame window: {'drawOpportunities': 1482, 'framesDrawn': 1482, 'missedOpportunities': 0, 'packetsAccepted': 1482, 'packetsRejected': 0}; box pixel counts across 8 grabs [47405, 47402, 47403, 47402, 47403, 47560, 47565, 47446] (spread 0.0034, budget 0.01)
+- wrongThreadCalls 0 (must be 0: every D3_* call on the one owner thread)
+- game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live empty-packet diff (G2); see G2
+- nested inside Present (DEV diagnostic, first D3_DrawNow of the binding, a return address inside the swapchain's Present-slot routine): yes; drawThreadId 1156; binds 7
+- Captures (raw, not committed): `docs/evidence/raw/gates/G0/static.png`
+- Previews: `docs/evidence/gates/G0/static.jpg`
+
+```json
+{
+ "window": {
+  "drawOpportunities": 1482,
+  "framesDrawn": 1482,
+  "missedOpportunities": 0,
+  "packetsAccepted": 1482,
+  "packetsRejected": 0
+ },
+ "final": {
+  "presentNested": 1,
+  "strokeSegs": 16,
+  "msaa": 4,
+  "overlayH": 1058,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 1648,
+  "binds": 7,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 78835,
+  "deviceLost": 0,
+  "cpuUsLast": 58.3,
+  "drawThreadId": 1156,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 100,
+  "missedOpportunities": 36751,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 40052,
+  "packetsRejected": 0,
+  "solidVerts": 36,
+  "packetsAccepted": 42084,
+  "gpuMsLast": 0,
+  "resizes": 0
+ }
+}
+```
+
+## G0 reproducibility probe (T14 review I6), 2026-11-20 21:13–21:18, lease l5-1795162411, DLL draw3d_0100_f58a7508
+
+Three G0 runs, each after a fresh bind (one-shot diagnostic; M4 clears it on unbind):
+
+| Condition | presentNested | drawThreadId | box edge | frames drawn |
+|---|---|---|---|---|
+| control: EppLines 10732 live + XppRender loaded | yes | 1156 | 1.2 px | 1548/1548 |
+| EppLines retired (G7 step-3 path: hooks out, image mapped) | yes | 1156 | 1.2 px | 1568/1568 |
+| EppLines retired + XppRender plugin unloaded | yes | 1156 | 1.2 px | 1482/1482 |
+
+**Not a clean environment.** A stack probe in the third condition (`docs/evidence/gates/G0/probe-clean/`) shows
+slot 8 still at `xpp_render.dll+0xa0e0`. Unloading the XppRender plugin freed its import handle, but the hook stays
+installed and the image stays mapped. The chain:
+- Trackmania.exe+0xaa0782
+- → slot-8 routine xpp_render.dll+0xa0e0 (return address +0xeb)
+- → RWX trampoline (private, 0x13001f3)
+- → Openplanet.dll+0x77de8 (frame driver)
+- → … → plugin `Render()`
+- → Openplanet.dll+0x45ccfe (script-call stub)
+- → D3_DrawNow.
+
+The `Update()` control has no slot-8 return address. Correction to the earlier chain description: with EppLines
+live, EppLines' hook sat at slot 8 over xpp_render's; the chain includes xpp_render and this trampoline in both cases.
+
+**Verdict:** YES reproduces with and without EppLines, but every tested environment has a third-party vtable
+Present hook at slot 8. A game with no vtable Present hook (Openplanet's inline detour only) needs a game started
+without XppRender, which is not possible on this lease (no game restarts). Spec 03's diagnostic paragraph now says the
+verdict is environment-dependent: 1 proves nesting, and 2 means "not proven", not "not nested". Lease restored
+afterwards: XppRender reloaded (selfcheck 10/10); EppLines reloaded on a fresh image (epp_lines-10731), waiting for a
+map to hook.

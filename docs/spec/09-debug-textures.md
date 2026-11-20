@@ -63,8 +63,14 @@ returns `{request: {id, state: "queued"}}`. The publish coroutine and `Render()`
 ### `list`
 
 Scans the viewport for pointers to `CPlugBitmap` nods and reports each one. A slot counts when its value is
-plausible (non-null, 8-byte aligned, user-mode) and the pointee's first qword equals `CPlugBitmap`'s vtable (read
-from a fresh `CPlugBitmap()`, as `HzProbe` does). It then follows bitmap `+0xA8` → render info `+0x258` → texture
+plausible (non-null, 8-byte aligned, user-mode) and the pointee's first qword equals `CPlugBitmap`'s vtable.
+**Vtable seed:** `Dev::GetOffsetUint64(CPlugBitmap(), 0)`. Openplanet constructs a fresh `CPlugBitmap` nod
+from AngelScript, and offset 0 of any nod is its vtable pointer. This is exactly what the T17 probe does
+(`docs/evidence/gallery-hyperz/probe/HzProbe-main.as:36`), and that probe's scan found the scene depth at
+`+0x1640` that way (97c807d; vtable `0x141ba4718` on that build). The seed is read once per `list` and
+cross-checked against the first qword of the reflected `CVisionResourceFile.BitmapHyperZ` nod (`+0x1170`),
+when that nod is non-null. A mismatch fails the `list` with `internal` ("CPlugBitmap vtable seed
+disagrees"), rather than scanning with a wrong key. It then follows bitmap `+0xA8` → render info `+0x258` → texture
 (the `sceneDepth` chain's last two hops, `02-renderer.md` § Finding the scene depth). Each hop uses
 `Dev::SafeReadUInt64`.
 
@@ -85,6 +91,10 @@ from a fresh `CPlugBitmap()`, as `HzProbe` does). It then follows bitmap `+0xA8`
   in both axes), `backbuffer-sized`, or `other`.
 - `viewable` is true when `show` can make a view of it: `SHADER_RESOURCE` bound and a format the debug view
   table covers (below).
+- **Unbound or `vector` mode** (known build): `list` still scans and follows the hops, but makes no DLL call.
+  Each entry then has `desc: null`, `viewable: null` (unknown), `texture` as read, `plausible: "unknown (no
+  binding)"`, and the output has `described: false` with the renderer reason. With a binding, `described:
+  true`.
 - Cost: about 3600 slots of `Dev::GetOffsetUint64` plus a few hops each, then one `describe` per bitmap
   found. It is DEV-only and on demand, and runs in one publish tick (§ AngelScript side).
 
@@ -216,9 +226,15 @@ Rules (each one is a test):
 - `DebugTextures.as` (DEV only, `#if DEV`): the scan, the alias table from the build profile, the request queue
   and results, and the NanoVG label. Dispatch only validates and queues (§ Tool).
 - Where each step runs:
-  - the publish coroutine runs `list` (the scan and `describe`), `hide`, and the hop reads for `show`;
-  - `Render()` runs `hold`, `preview` and `request` immediately before `D3_DrawNow` (and after
-    `D3_SetSceneDepth`), so a texture pointer is read and handed to the DLL in the same callback, with no yield;
+  - the publish coroutine runs `list` (the scan and `describe`; the descriptions are reported, and no
+    pointer from the scan is kept), `hide`, and, for `show`, only the alias → offset resolution and
+    validation;
+  - `Render()` reads **every texture-pointer hop** for the held offset (viewport → bitmap → `+0xA8` →
+    `+0x258`) each frame and runs `hold` (only when the pointer differs from the held one), `preview` and
+    `request` immediately before `D3_DrawNow` (and after `D3_SetSceneDepth`). A texture pointer is therefore
+    read and handed to the DLL in the same callback, with no yield. This is the world layer's rule: no
+    pointer is sampled in the publish tick (`02-renderer.md` § Finding the scene depth, *Sampling*). A
+    pointer change at the held offset is a stale event, and the view auto-offs (§ `show` *Auto-off*);
   - the publish coroutine polls `samples` and completes the request.
 - **DevMem rules** (`src/DevMem.as`): the request/response block for the DLL (≤ 256 bytes) is allocated once, the
   first time the tool is used, from the plugin's own context (the publish coroutine), through `g_devMem`, and

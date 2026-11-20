@@ -61,7 +61,7 @@ before `D3_SubmitFrame` returns. The DLL never keeps a pointer into AngelScript 
 | Tool dispatch / export call | reconcile the map epoch → validate → commit to the scene store → return; queue renderer requests | yield, touch the DLL, draw |
 | `Update(dt)` | convert `dt` from milliseconds to seconds; advance scene clocks; expire TTLs; check owners; reconcile registration (once per second) | allocate per object per frame |
 | `UpdateSceneEngine` coroutine (`Meta::StartWithRunContext`) | reconcile the map epoch; read the camera; build the `FrameSnapshot`; tessellate; submit the packet; sample the device pointers and bind when stable; process a queued renderer request | yield in the middle of building a snapshot |
-| `Render()` | `D3_Bind` when the stability window completes; in native mode, read the scene-depth pointer and `D3_SetSceneDepth` (when the packet has world records), then `D3_DrawNow`, with no yield between; callouts; the vector fallback (overlay scenes only) when it is active | change scenes |
+| `Render()` | `D3_Bind` when the stability window completes; in native mode, read the scene-depth pointer and `D3_SetSceneDepth` (when the packet has world records), then (DEV, a `DebugTextures` view on) read the held offset's texture hops and `D3_DebugTexture` `hold`/`preview`/`request`, then `D3_DrawNow`, with no yield between; callouts; the vector fallback (overlay scenes only) when it is active | change scenes |
 | `RenderInterface()` | the status window | draw world marks |
 | `OnDisabled` / `OnDestroyed` | clear scenes; `D3_Detach` (non-blocking); unregister the pack | yield, throw |
 

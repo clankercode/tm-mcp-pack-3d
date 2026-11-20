@@ -97,6 +97,9 @@ immediately:
 (`Render()`: `D3_DrawNow` or the vector renderer, plus callouts), and `budgetSkipped`, the objects the last
 packet left out under the per-frame limits (`04-scene-model.md` § Limits). They are volatile, like `native`.
 
+In `DEV` builds Status also carries `debugTextures` (`09-debug-textures.md` § Status): `{available,
+reason?, held, lastOff, lastList}`, plus a warning while a debug view is on. Release builds omit the key.
+
 `layers` says whether each layer is drawing now. `world.reason` is one of the reasons in `02-renderer.md`
 § World layer. `world.overUi: true` states the v1 limitation: world marks are hidden behind the game's
 world but still drawn over the game's UI. `world.depth` is the scene depth in use (from `D3Stats`).

@@ -130,9 +130,9 @@ backlog (`brief/04-ideas-backlog.md`), and only with a qualified forwarding chai
 ### Pass order
 
 ```
-if not bound, or no claimable packet → return
+if not bound, or no claimable packet → return                  # DEV exception below
 claim the newest pending packet (one-shot; see Frame freshness)
-if the packet is empty → return                                   # nothing to draw
+if the packet is empty → return                                   # nothing to draw; DEV exception below
 take the swapchain's current backbuffer and create its render-target view
 save context state (full)
 ensure overlay targets match the backbuffer size and format (recreate on change)
@@ -154,6 +154,11 @@ composite onto the backbuffer RTV (no depth-stencil view bound), RGB write mask
 restore context state
 release the backbuffer and its view
 ```
+
+**DEV exception (R84).** While a `DebugTextures` `depth-fullscreen` view is on (`09-debug-textures.md`), neither
+early return applies. With no claimable packet, or an empty one, the pass continues with no marks, and the
+composite draws only the depth view. Nothing is claimed twice, `framesDrawn` and `missedOpportunities` keep their
+meaning (they count marks), and a release DLL has no such view.
 
 Chevron depth: an overlay segment's NDC depth is pulled toward the camera by its own depth slope across
 the stroke half-width (`|z1 − z0| / lengthPx × halfWidthPx`, plus one depth LSB) before the `LESS_EQUAL`

@@ -305,7 +305,9 @@ are never subject to those layers.
 | `revision_conflict` | `expectRevision` didn't match (the error object carries `currentRevision` at its top level, next to `code`). |
 | `limit_scenes` / `limit_objects` / `limit_points` / `request_too_large` | Budget exceeded. |
 | `owner_unavailable` | Owner-resolving exports only, while Gate G4 has not passed (§ Scenes). |
-| `renderer_unavailable` | Only from `Demo`, when the renderer is `off` (no camera). Scenes are still accepted in every renderer mode. |
+| `renderer_unavailable` | From `Demo` when the renderer is `off` (no camera), and from the DEV `DebugTextures` tool when it needs a native binding or the DLL's debug export and has neither (`09-debug-textures.md`). Scenes are still accepted in every renderer mode. |
+| `bad_state` | DEV `DebugTextures` only: the action does not fit the held texture or its state (`09-debug-textures.md` § Errors). |
+| `limit_requests` | DEV `DebugTextures` only: more than 4 requests pending. `retryable: true`. |
 | `internal` | A caught exception. `retryable: true`. Logged with the stack. |
 
 ## Accepted is not rendered

@@ -126,6 +126,11 @@ def main():
         G.scene(b, "t14-perf", CANONICAL)
         G.wait_native(b)
         results["canonical"] = sample(b, "canonical")
+        # R77: the same canonical scene on the world layer, same session (spec 08: no measurable change)
+        G.scene(b, "t14-perf", CANONICAL, layer="world")
+        G.wait_native(b)
+        results["canonical-world"] = sample(b, "canonical-world")
+        G.scene(b, "t14-perf", CANONICAL)
         G.scene(b, "t14-perf", mixed512())
         results["mixed512"] = sample(b, "mixed512")
         G.scene(b, "t14-perf", CANONICAL)
@@ -166,6 +171,14 @@ def main():
             ("PASS (CPU)" if verdicts[k] and k in ("canonical", "mixed512") else "PASS" if verdicts[k] else "FAIL")
         lines.append(f"| {k} | {r['mode']} | {r['evalUs']:.1f} | {r['publishUs']:.1f} | {r['renderUs']:.1f} | {as_us(r):.1f} | "
                      f"{r['dllCpuUsMedian']:.1f} / {r['dllCpuUsP95']:.1f} | {budget} | {measured(r) / 1000:.3f} ms | {verdict} |")
+    cw = results.get("canonical-world")
+    if cw:
+        co = results["canonical"]
+        delta = (as_us(cw) + cw["dllCpuUsMedian"]) - (as_us(co) + co["dllCpuUsMedian"])
+        lines += ["", f"World vs overlay (canonical, same session): AS+DLL overlay {as_us(co) + co['dllCpuUsMedian']:.0f} µs, "
+                  f"world {as_us(cw) + cw['dllCpuUsMedian']:.0f} µs, delta {delta:+.0f} µs "
+                  f"({delta / max(1.0, as_us(co) + co['dllCpuUsMedian']) * 100:+.1f} %) — spec 08: no measurable change "
+                  "(the depth read adds one SRV bind + a 1x load per mark texel; the scene is depth-tested, not cleared)."]
     lines += ["", "Window per scenario (game frames, fps, D3Stats counters, budgetSkipped):", ""]
     for k, r in results.items():
         lines.append(f"- {k}: {r['windowFrames']} game frames in {r['seconds']} s ({r['fps']:.0f} fps)"

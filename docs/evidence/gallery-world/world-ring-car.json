@@ -1,0 +1,94 @@
+{
+ "id": "world-ring-car",
+ "kind": "clip",
+ "title": "World ring around the car (after): the car body cuts its far half",
+ "shows": "Test drive; a world-layer ring anchored to the viewed car.",
+ "expected": "The hidden arc follows the car's silhouette with no lag (v1 drew it over the car).",
+ "observed": "",
+ "surprise": false,
+ "measurements": {},
+ "video": {
+  "codec": "h264",
+  "pixFmt": "yuv420p",
+  "width": 1920,
+  "height": 1058,
+  "containerFps": 60.0,
+  "frames": 59,
+  "durationS": 0.983333,
+  "bytes": 352354
+ },
+ "distinctFrames": 37,
+ "decodedFrames": 58,
+ "distinctFps": 37.6,
+ "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+ "ffmpegStderr": "troska @ 0x63cab0c93940] Error muxing a packet\n[out#2/matroska @ 0x63cab0c93940] Task finished with error code: -28 (No space left on device)\n[out#2/matroska @ 0x63cab0c93940] Terminating thread with return code -28 (No space left on device)\n[out#2/matroska @ 0x63cab0c93940] Error writing trailer: No space left on device\n[out#2/matroska @ 0x63cab0c93940] Error closing file: No space left on device",
+ "rendererBefore": {
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native"
+  },
+  "framesDrawn": 319340,
+  "drawOpportunities": 462654,
+  "packetsAccepted": 332120,
+  "solidVerts": 0,
+  "translucentVerts": 0,
+  "strokeSegs": 48,
+  "camera": {
+   "available": true,
+   "context": "playground"
+  },
+  "gameFrame": 1926570.0
+ },
+ "rendererAfter": {
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native"
+  },
+  "framesDrawn": 319442,
+  "drawOpportunities": 462756,
+  "packetsAccepted": 332222,
+  "solidVerts": 0,
+  "translucentVerts": 0,
+  "strokeSegs": 48,
+  "camera": {
+   "available": true,
+   "context": "playground"
+  },
+  "gameFrame": 1926670.0
+ },
+ "time": "2026-11-21 09:03:07 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "driveLog": [
+  [
+   1.501,
+   "gas"
+  ]
+ ],
+ "overlayHidden": true
+}

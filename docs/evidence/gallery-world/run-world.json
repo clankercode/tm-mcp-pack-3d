@@ -1,0 +1,720 @@
+{
+ "id": "run-world",
+ "kind": "run",
+ "results": [
+  {
+   "id": "world-behind-wall",
+   "kind": "still",
+   "title": "World box behind the wall (after)",
+   "shows": "A magenta world-layer box wholly behind the DecoWallBase wall, G8 camera.",
+   "expected": "The wall cuts the box: the visible part hugs the wall's silhouette (G8: ~0.1 px).",
+   "magentaPx": 2170,
+   "status": {
+    "renderer": {
+     "world": {
+      "depth": {
+       "format": 19,
+       "samples": 1,
+       "h": 1058,
+       "w": 1920
+      },
+      "available": true,
+      "overUi": true
+     },
+     "mode": "native"
+    },
+    "camera": {
+     "available": true,
+     "context": "editor"
+    },
+    "native": {
+     "worldSkipped": 0,
+     "worldRecordsDrawn": 66919300.0
+    }
+   },
+   "layers": {
+    "world": {
+     "depth": {
+      "format": 19,
+      "samples": 1,
+      "h": 1058,
+      "w": 1920
+     },
+     "available": true,
+     "overUi": true
+    },
+    "overlay": {
+     "available": true
+    }
+   },
+   "time": "2026-11-21 09:02:51 +1100"
+  },
+  {
+   "id": "world-ring-car",
+   "kind": "clip",
+   "title": "World ring around the car (after): the car body cuts its far half",
+   "shows": "Test drive; a world-layer ring anchored to the viewed car.",
+   "expected": "The hidden arc follows the car's silhouette with no lag (v1 drew it over the car).",
+   "observed": "",
+   "surprise": false,
+   "measurements": {},
+   "video": {
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 1920,
+    "height": 1058,
+    "containerFps": 60.0,
+    "frames": 59,
+    "durationS": 0.983333,
+    "bytes": 352354
+   },
+   "distinctFrames": 37,
+   "decodedFrames": 58,
+   "distinctFps": 37.6,
+   "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+   "ffmpegStderr": "troska @ 0x63cab0c93940] Error muxing a packet\n[out#2/matroska @ 0x63cab0c93940] Task finished with error code: -28 (No space left on device)\n[out#2/matroska @ 0x63cab0c93940] Terminating thread with return code -28 (No space left on device)\n[out#2/matroska @ 0x63cab0c93940] Error writing trailer: No space left on device\n[out#2/matroska @ 0x63cab0c93940] Error closing file: No space left on device",
+   "rendererBefore": {
+    "renderer": {
+     "world": {
+      "depth": {
+       "format": 19,
+       "samples": 1,
+       "h": 1058,
+       "w": 1920
+      },
+      "available": true,
+      "overUi": true
+     },
+     "mode": "native"
+    },
+    "framesDrawn": 319340,
+    "drawOpportunities": 462654,
+    "packetsAccepted": 332120,
+    "solidVerts": 0,
+    "translucentVerts": 0,
+    "strokeSegs": 48,
+    "camera": {
+     "available": true,
+     "context": "playground"
+    },
+    "gameFrame": 1926570.0
+   },
+   "rendererAfter": {
+    "renderer": {
+     "world": {
+      "depth": {
+       "format": 19,
+       "samples": 1,
+       "h": 1058,
+       "w": 1920
+      },
+      "available": true,
+      "overUi": true
+     },
+     "mode": "native"
+    },
+    "framesDrawn": 319442,
+    "drawOpportunities": 462756,
+    "packetsAccepted": 332222,
+    "solidVerts": 0,
+    "translucentVerts": 0,
+    "strokeSegs": 48,
+    "camera": {
+     "available": true,
+     "context": "playground"
+    },
+    "gameFrame": 1926670.0
+   },
+   "time": "2026-11-21 09:03:07 +1100",
+   "display": ":105",
+   "windowId": 62914563,
+   "gamePid": 240959,
+   "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+   },
+   "driveLog": [
+    [
+     1.501,
+     "gas"
+    ]
+   ],
+   "overlayHidden": true
+  },
+  {
+   "id": "world-orbit",
+   "kind": "clip",
+   "title": "World box straddling the pillar, swing orbit (after)",
+   "shows": "The camera swings at a 90 deg/s peak rate; the pillar's columns pass in front of the cut box.",
+   "expected": "Cut-edge offset <= 2 px in every distinct frame; offset-vs-shift slope ~0 (same-frame depth).",
+   "observed": "G9 metric (lossless): still {'n': 173, 'medianPx': 0.5, 'p95Px': 1.48, 'maxPx': 1.57}, moving {'n': 13, 'medianPx': 0.5, 'p95Px': 1.47, 'maxPx': 1.48} (world shifts up to 15.5 px/frame); offset-vs-shift slope [0.035, -0.003] (stale: ~1); frames where the world moved and the hole did not: 11. G9 motion bound (<= 2 px max): pass.",
+   "surprise": true,
+   "measurements": {
+    "source": "world-orbit.lossless.mkv",
+    "distinctFramesAnalysed": 293,
+    "framesMeasured": 186,
+    "still": {
+     "n": 173,
+     "medianPx": 0.5,
+     "p95Px": 1.48,
+     "maxPx": 1.57
+    },
+    "moving": {
+     "n": 13,
+     "medianPx": 0.5,
+     "p95Px": 1.47,
+     "maxPx": 1.48
+    },
+    "pairsDetail": [
+     {
+      "worldShiftPx": 6.88,
+      "holeShiftPx": 0.5,
+      "offL": 0.0,
+      "offR": 0.0
+     },
+     {
+      "worldShiftPx": 3.0,
+      "holeShiftPx": 0.0,
+      "offL": -0.0,
+      "offR": -0.0
+     },
+     {
+      "worldShiftPx": -13.38,
+      "holeShiftPx": 9.0,
+      "offL": 0.0,
+      "offR": 0.16
+     },
+     {
+      "worldShiftPx": 15.5,
+      "holeShiftPx": -6.0,
+      "offL": 1.0,
+      "offR": -0.0
+     },
+     {
+      "worldShiftPx": -14.38,
+      "holeShiftPx": 7.0,
+      "offL": 0.0,
+      "offR": 1.48
+     },
+     {
+      "worldShiftPx": -3.0,
+      "holeShiftPx": -1.0,
+      "offL": -0.0,
+      "offR": 0.0
+     },
+     {
+      "worldShiftPx": 9.75,
+      "holeShiftPx": 0.0,
+      "offL": 0.0,
+      "offR": 0.0
+     },
+     {
+      "worldShiftPx": -13.0,
+      "holeShiftPx": -9.0,
+      "offL": -0.0,
+      "offR": -1.0
+     },
+     {
+      "worldShiftPx": 14.25,
+      "holeShiftPx": -4.0,
+      "offL": 1.0,
+      "offR": 0.0
+     },
+     {
+      "worldShiftPx": -6.88,
+      "holeShiftPx": 2.75,
+      "offL": -1.47,
+      "offR": 0.0
+     },
+     {
+      "worldShiftPx": -3.0,
+      "holeShiftPx": 0.0,
+      "offL": -0.0,
+      "offR": -0.0
+     },
+     {
+      "worldShiftPx": -10.62,
+      "holeShiftPx": -1.75,
+      "offL": -0.0,
+      "offR": -0.5
+     },
+     {
+      "worldShiftPx": 11.75,
+      "holeShiftPx": -3.25,
+      "offL": 1.0,
+      "offR": -0.0
+     }
+    ],
+    "worldShiftMaxPx": 15.5,
+    "framesWorldMovedHoleDidNot": 11,
+    "offsetVsShiftSlope": [
+     0.035,
+     -0.003
+    ],
+    "g9Motion": "pass",
+    "method": "G9 metric on the LOSSLESS capture (an H.264 4:2:0 encode alone moves a magenta edge by up to ~2 px: measured,"
+   },
+   "video": {
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 1920,
+    "height": 1058,
+    "containerFps": 60.0,
+    "frames": 480,
+    "durationS": 8.0,
+    "bytes": 7239280
+   },
+   "distinctFrames": 317,
+   "decodedFrames": 480,
+   "distinctFps": 39.6,
+   "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+   "ffmpegStderr": "[x11grab @ 0x607fcbe201c0] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+   "rendererBefore": {
+    "renderer": {
+     "world": {
+      "depth": {
+       "format": 19,
+       "samples": 1,
+       "h": 1058,
+       "w": 1920
+      },
+      "available": true,
+      "overUi": true
+     },
+     "mode": "native"
+    },
+    "framesDrawn": 319578,
+    "drawOpportunities": 463088,
+    "packetsAccepted": 332360,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+     "available": true,
+     "context": "editor"
+    },
+    "gameFrame": 1926950.0
+   },
+   "rendererAfter": {
+    "renderer": {
+     "world": {
+      "depth": {
+       "format": 19,
+       "samples": 1,
+       "h": 1058,
+       "w": 1920
+      },
+      "available": true,
+      "overUi": true
+     },
+     "mode": "native"
+    },
+    "framesDrawn": 320126,
+    "drawOpportunities": 463636,
+    "packetsAccepted": 332908,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+     "available": true,
+     "context": "editor"
+    },
+    "gameFrame": 1927500.0
+   },
+   "time": "2026-11-21 09:04:08 +1100",
+   "display": ":105",
+   "windowId": 62914563,
+   "gamePid": 240959,
+   "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+   },
+   "driveLog": [
+    [
+     0.001
+    ],
+    [
+     0.104
+    ],
+    [
+     0.211
+    ],
+    [
+     0.314
+    ],
+    [
+     0.415
+    ],
+    [
+     0.521
+    ],
+    [
+     0.628
+    ],
+    [
+     0.728
+    ],
+    [
+     0.83
+    ],
+    [
+     0.945
+    ],
+    [
+     1.045
+    ],
+    [
+     1.149
+    ],
+    [
+     1.25
+    ],
+    [
+     1.35
+    ],
+    [
+     1.454
+    ],
+    [
+     1.553
+    ],
+    [
+     1.654
+    ],
+    [
+     1.754
+    ],
+    [
+     1.854
+    ],
+    [
+     1.955
+    ],
+    [
+     2.055
+    ],
+    [
+     2.155
+    ],
+    [
+     2.255
+    ],
+    [
+     2.357
+    ],
+    [
+     2.457
+    ],
+    [
+     2.557
+    ],
+    [
+     2.657
+    ],
+    [
+     2.759
+    ],
+    [
+     2.859
+    ],
+    [
+     2.959
+    ],
+    [
+     3.059
+    ],
+    [
+     3.167
+    ],
+    [
+     3.266
+    ],
+    [
+     3.367
+    ],
+    [
+     3.467
+    ],
+    [
+     3.567
+    ],
+    [
+     3.673
+    ],
+    [
+     3.777
+    ],
+    [
+     3.877
+    ],
+    [
+     3.977
+    ],
+    [
+     4.078
+    ],
+    [
+     4.18
+    ],
+    [
+     4.278
+    ],
+    [
+     4.379
+    ],
+    [
+     4.479
+    ],
+    [
+     4.579
+    ],
+    [
+     4.679
+    ],
+    [
+     4.779
+    ],
+    [
+     4.88
+    ],
+    [
+     4.983
+    ],
+    [
+     5.084
+    ],
+    [
+     5.184
+    ],
+    [
+     5.284
+    ],
+    [
+     5.391
+    ],
+    [
+     5.491
+    ],
+    [
+     5.591
+    ],
+    [
+     5.691
+    ],
+    [
+     5.793
+    ],
+    [
+     5.893
+    ],
+    [
+     5.997
+    ],
+    [
+     6.097
+    ],
+    [
+     6.197
+    ],
+    [
+     6.297
+    ],
+    [
+     6.397
+    ],
+    [
+     6.497
+    ],
+    [
+     6.597
+    ],
+    [
+     6.697
+    ],
+    [
+     6.799
+    ],
+    [
+     6.9
+    ],
+    [
+     6.999
+    ],
+    [
+     7.099
+    ],
+    [
+     7.199
+    ],
+    [
+     7.299
+    ],
+    [
+     7.399
+    ],
+    [
+     7.5
+    ],
+    [
+     7.6
+    ],
+    [
+     7.704
+    ],
+    [
+     7.806
+    ],
+    [
+     7.906
+    ],
+    [
+     8.007
+    ],
+    [
+     8.107
+    ],
+    [
+     8.206
+    ],
+    [
+     8.306
+    ],
+    [
+     8.406
+    ],
+    [
+     8.506
+    ],
+    [
+     8.606
+    ],
+    [
+     8.707
+    ],
+    [
+     8.806
+    ],
+    [
+     8.906
+    ],
+    [
+     9.006
+    ],
+    [
+     9.106
+    ],
+    [
+     9.207
+    ],
+    [
+     9.306
+    ],
+    [
+     9.406
+    ],
+    [
+     9.506
+    ],
+    [
+     9.606
+    ],
+    [
+     9.706
+    ],
+    [
+     9.806
+    ],
+    [
+     9.906
+    ],
+    [
+     10.007
+    ],
+    [
+     10.106
+    ],
+    [
+     10.206
+    ],
+    [
+     10.307
+    ],
+    [
+     10.406
+    ],
+    [
+     10.506
+    ],
+    [
+     10.607
+    ],
+    [
+     10.707
+    ],
+    [
+     10.806
+    ],
+    [
+     10.907
+    ],
+    [
+     11.007
+    ],
+    [
+     11.107
+    ],
+    [
+     11.206
+    ],
+    [
+     11.307
+    ],
+    [
+     11.407
+    ],
+    [
+     11.508
+    ],
+    [
+     11.61
+    ],
+    [
+     11.71
+    ],
+    [
+     11.81
+    ],
+    [
+     11.91
+    ],
+    [
+     12.011
+    ],
+    [
+     12.11
+    ],
+    [
+     12.21
+    ],
+    [
+     12.31
+    ],
+    [
+     12.41
+    ],
+    [
+     12.51
+    ],
+    [
+     12.61
+    ]
+   ],
+   "overlayHidden": true
+  }
+ ],
+ "time": "2026-11-21 09:04:08 +1100"
+}

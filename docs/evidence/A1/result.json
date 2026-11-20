@@ -1,5 +1,6 @@
 {
  "result": "PASS",
+ "layer": "overlay",
  "inspect": {
   "camera": {
    "pos": [
@@ -15,7 +16,7 @@
    ],
    "fovDeg": 60
   },
-  "scene": "t9-0dfb09-a1",
+  "scene": "t9-01cdfe-a1",
   "objects": [
    {
     "id": "zone",
@@ -23,9 +24,9 @@
     "distanceM": 56.0447,
     "kind": "box",
     "screenBox": [
-     0.242002,
+     0.247257,
      -0.0802861,
-     0.757998,
+     0.752743,
      0.837041
     ],
     "state": "partial"
@@ -36,9 +37,9 @@
     "distanceM": 63.1637,
     "kind": "path",
     "screenBox": [
-     0.0508537,
+     0.0600033,
      -0.463731,
-     1.00426,
+     0.993984,
      1.23121
     ],
     "state": "partial"
@@ -49,9 +50,9 @@
     "distanceM": 59.2925,
     "kind": "sphere",
     "screenBox": [
-     0.670351,
+     0.666881,
      0.442688,
-     0.696707,
+     0.692701,
      0.489544
     ],
     "state": "onscreen"
@@ -61,7 +62,7 @@
     "callout": "shown",
     "distanceM": 59.2925,
     "screen": [
-     0.683529,
+     0.679791,
      0.466116
     ],
     "kind": "callout",
@@ -80,7 +81,7 @@
    },
    "targetDistance": 140.679
   },
-  "frame": 693,
+  "frame": 166245,
   "center": [
    770,
    14.0148,
@@ -91,32 +92,40 @@
   "presentNested": 1,
   "strokeSegs": 182,
   "msaa": 4,
-  "overlayH": 1080,
+  "overlayH": 1058,
   "wrongThreadCalls": 0,
+  "sceneDepthState": 1,
   "lastPacketBytes": 22928,
-  "binds": 2,
+  "sceneDepthSamples": 1,
+  "sceneDepthFormat": 19,
+  "binds": 7,
+  "sceneDepthChanges": 7,
+  "worldSkipped": 0,
   "pinned": 1,
-  "abiVersion": 65536,
-  "drawOpportunities": 5770,
+  "abiVersion": 65792,
+  "drawOpportunities": 411681,
+  "sceneDepthH": 1058,
   "deviceLost": 0,
-  "cpuUsLast": 40.1,
-  "drawThreadId": 1172,
+  "cpuUsLast": 53.4,
+  "drawThreadId": 1156,
   "state": 1,
   "backbufferFormat": 91,
-  "size": 100,
-  "missedOpportunities": 3346,
+  "size": 132,
+  "missedOpportunities": 118672,
   "translucentVerts": 36,
+  "worldRecordsDrawn": 65491800.0,
   "overlayW": 1920,
-  "framesDrawn": 2423,
+  "framesDrawn": 280830,
   "packetsRejected": 0,
   "solidVerts": 672,
-  "packetsAccepted": 2424,
+  "sceneDepthW": 1920,
+  "packetsAccepted": 293028,
   "gpuMsLast": 0,
   "resizes": 0
  },
- "moved": 0.25373648968615065,
+ "moved": 0.2517292859924129,
  "capture": "docs/evidence/raw/A1/canonical.png",
- "imageMean": 111.18057934670782,
+ "imageMean": 111.09923136826059,
  "row": "A1",
- "at": "2026-11-20 16:52:41"
+ "at": "2026-11-21 08:39:42"
 }

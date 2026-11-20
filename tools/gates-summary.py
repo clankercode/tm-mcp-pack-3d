@@ -19,6 +19,9 @@ QUESTIONS = {
     "G5": "map epoch transitions",
     "G6": ".op install loads its DLL",
     "G7": "coexistence with EppLines",
+    "G8": "the scene depth is this frame's, in every context (R77 world)",
+    "G9": "world occlusion is frame-aligned under motion (R77 world)",
+    "G10": "the world layer survives the lifecycle (R77 world)",
 }
 
 
@@ -26,7 +29,7 @@ def main():
     text = MD.read_text()
     body = text.split(END, 1)[1] if END in text else text
     latest = {}
-    for m in re.finditer(r"^## (G\d): ([A-Z ]+?)(?: \((.*)\))?$", body, re.M):
+    for m in re.finditer(r"^## (G\d{1,2}): ([A-Z ]+?)(?: \((.*)\))?$", body, re.M):
         latest[m.group(1)] = (m.group(2).strip(), m.group(3) or "")
     rows = ["# Draw3D runtime gates (spec 08 § Runtime gates)", "", BEGIN, "",
             "| Gate | Question | Result | Claim |", "|---|---|---|---|"]

@@ -1,17 +1,28 @@
 {
  "result": "PASS",
  "renderer": {
+  "world": {
+   "depth": {
+    "format": 19,
+    "samples": 1,
+    "h": 1058,
+    "w": 1920
+   },
+   "available": false,
+   "reason": "not_native",
+   "overUi": true
+  },
   "mode": "vector",
   "reason": "disabled_by_setting"
  },
- "differingFraction": 0.0038888888888888888,
- "markPx": 352151,
- "vectorOverlap": 0.9998636948354541,
+ "differingFraction": 0.004258104100623786,
+ "markPx": 310810,
+ "vectorOverlap": 0.9982046909687591,
  "md5": {
-  "native": "dd76270be54adcbacca9e146c38852a6",
-  "vector": "cffec2ef703bce5a39526573d7a2895e",
-  "noMarks": "1dd289ef0f5fb72f471f8f2ac05c37f4"
+  "native": "63eb43c46ce86cf8201155ac14d99dc8",
+  "vector": "5f6afc9b3ddd8b150fdbbf243fccd716",
+  "noMarks": "12b3fdb25e06f9a9cc8889170416afac"
  },
  "row": "A8",
- "at": "2026-11-20 20:47:28"
+ "at": "2026-11-21 08:42:39"
 }

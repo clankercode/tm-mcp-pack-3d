@@ -36,7 +36,7 @@ from PIL import Image  # noqa: E402
 
 OUT = ev.EVIDENCE / "gallery-native"
 RAW = ev.RAW / "gallery-native"
-TX, TY, TZ = G.TARGET
+# (gates.TARGET read removed: dead at import and circular when gates imports this module)
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
 RESULTS = []
 

@@ -3,32 +3,33 @@
  "a": {
   "lastPacketBytes": 160,
   "framesDrawnDelta": 9,
-  "magentaAfter": 0
+  "magentaAfter": 0,
+  "firstEmptyAtS": 1.09
  },
  "b": {
   "reuseSuccess": true,
   "lastPacketBytes": 160,
   "magentaAfter": 0,
-  "packetsAcceptedDelta": 20,
+  "packetsAcceptedDelta": 17,
   "packetsAfterEmpty": 0,
   "fadeSamples": [
    {
-    "t": 0.253,
+    "t": 0.2,
     "lastPacketBytes": 160,
-    "packetsAccepted": 25882,
-    "framesDrawn": 24353
+    "packetsAccepted": 343982,
+    "framesDrawn": 328354
    },
    {
-    "t": 0.5,
+    "t": 0.401,
     "lastPacketBytes": 160,
-    "packetsAccepted": 25882,
-    "framesDrawn": 24353
+    "packetsAccepted": 343982,
+    "framesDrawn": 328354
    },
    {
-    "t": 0.803,
+    "t": 0.602,
     "lastPacketBytes": 160,
-    "packetsAccepted": 25882,
-    "framesDrawn": 24353
+    "packetsAccepted": 343982,
+    "framesDrawn": 328354
    }
   ],
   "geometryDrawnDuringFade": 0,
@@ -37,8 +38,8 @@
  "c": {
   "note": "no live stall seam; idle 2 s with nothing published",
   "framesDrawnDelta": 0,
-  "missedDelta": 90
+  "missedDelta": 81
  },
  "row": "A13",
- "at": "2026-11-20 20:48:33"
+ "at": "2026-11-21 09:16:13"
 }

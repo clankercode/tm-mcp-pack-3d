@@ -16,9 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import Bridge, bridge_port  # noqa: E402
 import evidence as ev  # noqa: E402
 
-import gallery_native as gn  # noqa: E402
 import gallery_hyperz as gh  # noqa: E402
-
+# gallery_native reads gates.TARGET at import; defer it until this module is initialised (circular import).
 import numpy as np  # noqa: E402
 from PIL import Image, ImageFilter  # noqa: E402
 
@@ -26,6 +25,8 @@ GATES_MD = ev.EVIDENCE / "gates.md"
 OUT = ev.RAW / "gates"          # raw grabs (gitignored)
 PREVIEW = ev.EVIDENCE / "gates"  # committed JPEG previews
 TARGET = (768.0, 8.0, 768.0)  # the blank stadium editor's orbit target
+
+import gallery_native as gn  # noqa: E402  (after TARGET: gallery_native reads gates.TARGET at import)
 
 
 class Result:

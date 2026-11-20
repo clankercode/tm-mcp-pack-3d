@@ -1,0 +1,77 @@
+{
+ "result": "PASS",
+ "renderer": {
+  "world": {
+   "depth": {
+    "format": 0,
+    "samples": 0,
+    "h": 0,
+    "w": 0
+   },
+   "available": false,
+   "reason": "not_native",
+   "overUi": true
+  },
+  "mode": "vector",
+  "reason": "disabled_by_setting"
+ },
+ "worldMaskPx": 0,
+ "overlayMaskPx": 78771,
+ "layersWorld": {
+  "depth": {
+   "format": 0,
+   "samples": 0,
+   "h": 0,
+   "w": 0
+  },
+  "available": false,
+  "reason": "not_native",
+  "overUi": true
+ },
+ "inspectWorld": {},
+ "inspectOutput": {
+  "camera": {
+   "pos": [
+    784,
+    42.1173,
+    716.385
+   ],
+   "available": true,
+   "dir": [
+    0,
+    -0.258819,
+    0.965926
+   ],
+   "fovDeg": 60
+  },
+  "scene": "t9-d5ea51-a25",
+  "objects": [
+   {
+    "id": "m",
+    "distanceM": 102.409,
+    "kind": "box",
+    "state": "layerUnavailable"
+   }
+  ],
+  "revision": 1,
+  "occlusion": "unknown",
+  "warnings": [],
+  "source": "frame",
+  "suggestedView": {
+   "target": {
+    "z": 815,
+    "y": 14.5,
+    "x": 784
+   },
+   "targetDistance": 94.2509
+  },
+  "frame": 71667,
+  "center": [
+   784,
+   14.5,
+   815
+  ]
+ },
+ "row": "A25",
+ "at": "2026-11-21 07:39:26"
+}

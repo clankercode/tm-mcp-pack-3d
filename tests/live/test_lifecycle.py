@@ -31,7 +31,8 @@ def visible_scene(bridge, scene):
     proj = bridge.ok("Draw3D.Status")
     if not proj["camera"]["available"]:
         pytest.skip("no camera (open a map or the editor for the native lifecycle tests)")
-    r = bridge.call("Draw3D.CreateScene", {"scene": scene, "objects": [SPHERE], "scope": "session", "ttlSec": 120, "replace": True})
+    r = bridge.call("Draw3D.CreateScene", {"scene": scene, "objects": [SPHERE], "scope": "session", "ttlSec": 120,
+                                           "replace": True, "layer": "overlay"})
     assert r["success"] is True, r
 
 

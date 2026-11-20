@@ -77,7 +77,7 @@ def only_scene(result, scene):
 def consumer(bridge):
     pack = load(bridge, "draw3d-consumer")
     versions = bridge.ok(f"{pack}.Versions")
-    assert versions["api"] == 1 and versions["schema"] == 1, versions
+    assert versions["api"] == 2 and versions["schema"] == 2, versions  # ABI 1.1 (R77 world layer)
     yield pack
     unload(bridge, "draw3d-consumer")
 
@@ -118,7 +118,7 @@ def test_export_matches_mcp(bridge, consumer, run_token, path):
 
 def test_owner_is_the_consumer(bridge, consumer, run_token):
     scene = f"{run_token}-own"
-    out, executing = export(bridge, consumer, "CreateScene", {"scene": scene, "objects": [], "scope": "session", "ttlSec": 60},
+    out, executing = export(bridge, consumer, "CreateScene", {"scene": scene, "objects": [], "scope": "session", "ttlSec": 60, "layer": "overlay"},
                             with_executing=True)
     # R66: the fixture's worker runs in its own context. If this is tm-control-mcp, own-context attribution is
     # unimplementable and the owner design escalates (option B).
@@ -135,8 +135,8 @@ def test_g4_two_consumers_same_name_stay_separate(bridge, consumer, run_token):
     other = load(bridge, "draw3d-consumer-b")
     scene = f"{run_token}-g4"
     try:
-        a = export(bridge, consumer, "CreateScene", {"scene": scene, "objects": [{"id": "a", "kind": "sphere", "center": [0, 0, 0]}], "scope": "session", "ttlSec": 60})
-        b = export(bridge, other, "CreateScene", {"scene": scene, "objects": [{"id": "b", "kind": "ring", "center": [0, 0, 0]}], "scope": "session", "ttlSec": 60})
+        a = export(bridge, consumer, "CreateScene", {"scene": scene, "objects": [{"id": "a", "kind": "sphere", "center": [0, 0, 0]}], "scope": "session", "ttlSec": 60, "layer": "overlay"})
+        b = export(bridge, other, "CreateScene", {"scene": scene, "objects": [{"id": "b", "kind": "ring", "center": [0, 0, 0]}], "scope": "session", "ttlSec": 60, "layer": "overlay"})
         assert a["success"] and b["success"], (a, b)
         ga = export(bridge, consumer, "GetScene", {"scene": scene})["output"]
         gb = export(bridge, other, "GetScene", {"scene": scene})["output"]
@@ -170,7 +170,7 @@ def test_builders_produce_valid_objects(bridge, consumer, run_token):
     scene = f"{run_token}-build"
     objs = [built[k] for k in ("BoxMinMax", "BoxCenter", "PathPoints", "Tube", "SphereAt", "SphereFollow", "RingAt", "CalloutAt", "CalloutOn")]
     try:
-        r = export(bridge, consumer, "CreateScene", {"scene": scene, "objects": objs, "scope": "session", "ttlSec": 60})
+        r = export(bridge, consumer, "CreateScene", {"scene": scene, "objects": objs, "scope": "session", "ttlSec": 60, "layer": "overlay"})
         assert r["success"] is True, r
         assert r["output"]["objectCount"] == len(objs)
         # Removing s leaves CalloutOn dangling, so the whole transaction is rejected and nothing changes.

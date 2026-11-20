@@ -1,5 +1,5 @@
 {
- "result": "PASS",
+ "result": "CAPTURED (review pending)",
  "rows": [
   {
    "vista": "stadium155-day",
@@ -16,10 +16,5 @@
  ],
  "note": "snow is not an editor vista in TM2020; 'nostadium-day' stands in for the third lighting",
  "row": "A12",
- "at": "2026-11-20 17:14:25",
- "review": {
-  "by": "team-lead (owner taste review, spec 08)",
-  "at": "2026-11-20",
-  "verdict": "PASS \u2014 stadium-day, stadium-night, no-stadium-day: box outlines + translucent fill, route + arrowhead, sphere, callout text + leader all legible; the callout dark backing keeps contrast on bright and dark scenes"
- }
+ "at": "2026-11-21 08:44:03"
 }

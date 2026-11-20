@@ -1,0 +1,8 @@
+{
+ "result": "PASS",
+ "framesMeasured": 120,
+ "worstGapPx": 0,
+ "note": "gaps behind the pillar/wall wood silhouette are occlusion, not z-fighting; unblocked gaps must stay <= 2 px",
+ "row": "A21",
+ "at": "2026-11-21 07:56:33"
+}

@@ -1,0 +1,10 @@
+{
+ "result": "PASS",
+ "clip": "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/A29/a29-pan-route.mp4",
+ "framesMeasured": 446,
+ "worstGapPx": 0,
+ "distinctFps": 34.0,
+ "note": "same occlusion-aware gap metric as A21 (gaps behind the pillar's wood silhouette are occlusion, not lag or z-fighting), across the pan clip's distinct frames",
+ "row": "A29",
+ "at": "2026-11-21 08:39:06"
+}

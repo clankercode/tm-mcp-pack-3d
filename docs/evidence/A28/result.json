@@ -1,0 +1,20 @@
+{
+ "result": "PASS",
+ "clip": "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/A28/a28-car-wall.mp4",
+ "frames": 540,
+ "hiddenFrames": 310,
+ "hiddenIdx": [
+  0,
+  479
+ ],
+ "staleFrames": 0,
+ "ringPxFirstLast": [
+  0,
+  5199
+ ],
+ "reappears": 4,
+ "enters": 3,
+ "note": "stale = frames with >30 ring px inside the wall's wood silhouette (must be 0); the <= 2 px offset metric of A27 does not apply to a wall cut \u2014 the wall is planar, the check is full-hide/reappear with zero ring pixels bleeding inside the wall",
+ "row": "A28",
+ "at": "2026-11-21 08:30:06"
+}

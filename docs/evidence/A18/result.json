@@ -1,0 +1,19 @@
+{
+ "result": "PASS",
+ "layersWorld": {
+  "depth": {
+   "format": 19,
+   "samples": 1,
+   "h": 1058,
+   "w": 1920
+  },
+  "available": true,
+  "overUi": true
+ },
+ "projPx": 99578,
+ "insidePx": 0,
+ "outsidePx": 80169,
+ "outsideRefPx": 80179,
+ "row": "A18",
+ "at": "2026-11-21 08:57:32"
+}

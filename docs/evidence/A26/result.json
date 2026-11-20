@@ -1,0 +1,8 @@
+{
+ "result": "PASS",
+ "runner": "tests/live/test_validation.py",
+ "summary": "77 passed in 98.92s (0:01:38)",
+ "note": "covers no-layer (adapter invalid_input), bad layer (bad_value), Apply set.layer (bad_request) and schema 1 (bad_request); the export-side layer_required row is covered by the DEV suite and the consumer fixture (layer in every CreateScene)",
+ "row": "A26",
+ "at": "2026-11-21 07:41:07"
+}

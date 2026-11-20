@@ -6,12 +6,15 @@
 |---|---|---|---|
 | G0 | D3_DrawNow() from Render() inside the game's Present | **PASS** | Observed |
 | G1 | alignment during fast motion; packet freshness | **PASS** | Observed |
+| G10 | the world layer survives the lifecycle (R77 world) | **PASS** | Observed |
 | G2 | context state restored | **PASS** | Observed (live, over the static pixels) + Exercised (per-path sentinels) |
 | G3 | callouts above native marks | **PASS** | Observed |
 | G4 | export owner attribution | **PASS** | Observed |
 | G5 | map epoch transitions | **PASS** | Observed |
 | G6 | .op install loads its DLL | **NOT TESTED** |  |
 | G7 | coexistence with EppLines | **PASS** | Observed |
+| G8 | the scene depth is this frame's, in every context (R77 world) | **PASS** | Observed |
+| G9 | world occlusion is frame-aligned under motion (R77 world) | **PASS** | Observed |
 
 Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGatesPassed` in `src/BuildProfiles.as`. Sections below are appended per run; the newest section for a gate is the result.
 
@@ -1443,6 +1446,12 @@ map to hook.
 - (a) still: {'n': 12, 'medianPx': 0.0, 'p95Px': 0.0, 'maxPx': 0.0} (budget ≤ 1 px max) → OK
 - (orbit-90): moving {'n': 17, 'medianPx': 1.0, 'p95Px': 1.6, 'maxPx': 1.6}, still {'n': 227, 'medianPx': 0.55, 'p95Px': 1.6, 'maxPx': 1.6}, slope [-0.012, 0.025] (stale depth: slope ~1), world shifts up to 13.9 px/frame → OK
 - (pan-60): moving {'n': 84, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6}, still {'n': 285, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6}, slope [-0.015, -0.002] (stale depth: slope ~1), world shifts up to 25.5 px/frame → OK
+- (d) car clip: CORRECTION (recorded later the same day) — the "full throttle" description is wrong:
+  CarControl.SetInput does not engage in the editor's test mode (active.input stays false; observed
+  when A28 investigated the same path), so the car in car.mp4 is parked and the clip shows the ring
+  from a static chase camera only. It was recorded, not asserted, and G9's verdict rests on the
+  still/orbit/pan rows above; A28 covers the moving-mark-behind-occluder case properly (a follow
+  sphere crossing behind the wall, 310 hidden frames, 4 reappears, 0 silhouette bleed).
 - Captures (raw, not committed): `docs/evidence/raw/gates/G9/still-00.png`, `docs/evidence/raw/gates/G9/still-01.png`, `docs/evidence/raw/gates/G9/still-02.png`, `docs/evidence/raw/gates/G9/still-03.png`, `docs/evidence/raw/gates/G9/still-04.png`, `docs/evidence/raw/gates/G9/still-05.png`, `docs/evidence/raw/gates/G9/still-06.png`, `docs/evidence/raw/gates/G9/still-07.png`, `docs/evidence/raw/gates/G9/still-08.png`, `docs/evidence/raw/gates/G9/still-09.png`, `docs/evidence/raw/gates/G9/still-10.png`, `docs/evidence/raw/gates/G9/still-11.png`
 - Previews: `docs/evidence/gates/G9/still-00.jpg`
 

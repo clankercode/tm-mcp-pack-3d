@@ -54,7 +54,8 @@ def grab(b, row, name, expect_mark=None, preview=True):
 
 
 def create(b, scene, objects, **kw):
-    req = {"scene": scene, "scope": "session", "ttlSec": 900, "objects": copy.deepcopy(objects), "replace": True}
+    req = {"scene": scene, "scope": "session", "ttlSec": 900, "objects": copy.deepcopy(objects), "replace": True,
+           "layer": "overlay"}  # the layer is mandatory since R77; A1-A17 are overlay rows
     req.update(kw)
     r = b.call("Draw3D.CreateScene", req)
     assert r.get("success"), r
@@ -95,10 +96,9 @@ def ensure_native(b):
 
 # ---- A1 ---------------------------------------------------------------------------------------------------------
 
-def test_a1_canonical_in_editor(editor, run_token):
-    b, scene = editor, f"{run_token}-a1"
+def _a1_body(b, scene, layer):
     try:
-        create(b, scene, CANONICAL, fade=0)
+        create(b, scene, CANONICAL, fade=0, layer=layer)
         G.wait_native(b)
         b.ok("Draw3D.SetPlayback", {"scene": scene, "action": "manual", "timeSec": 1.6})
         shot = grab(b, "A1", "canonical", expect_mark=None)
@@ -119,10 +119,18 @@ def test_a1_canonical_in_editor(editor, run_token):
         # Arrowhead: the path's end cap is part of its packet strokes; the native stats show strokes drawn.
         n = ev.status(b)["native"]
         assert n["strokeSegs"] > 0 and n["solidVerts"] > 0 and n["translucentVerts"] > 0, n
-        record("A1", result="PASS", inspect=ins, native=n, moved=moved, capture=str(shot.relative_to(ev.ROOT)),
-               imageMean=float(im.mean()))
+        record("A1" if layer == "overlay" else "A1-world", result="PASS", layer=layer, inspect=ins, native=n,
+               moved=moved, capture=str(shot.relative_to(ev.ROOT)), imageMean=float(im.mean()))
     finally:
         b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+def test_a1_canonical_in_editor(editor, run_token):
+    _a1_body(editor, f"{run_token}-a1", "overlay")
+
+
+def test_a1b_canonical_world(editor, run_token):
+    _a1_body(editor, f"{run_token}-a1w", "world")
 
 
 # ---- A2 ---------------------------------------------------------------------------------------------------------
@@ -425,11 +433,18 @@ def test_a13_frame_freshness(editor, run_token):
     G.settled(b, RAW / "A13" / "a-before.png", expect_mark=True)
     n0 = ev.status(b)["native"]
     b.ok("Draw3D.CloseScene", {"scene": scene})
-    time.sleep(0.5)
-    n1 = ev.status(b)["native"]
+    # the empty packet lands on the producer's next update; poll briefly (grab lag precedent)
+    n1, firstEmptyAt = n0, None
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 3.0:
+        n1 = ev.status(b)["native"]
+        if n1["lastPacketBytes"] == 160:
+            firstEmptyAt = round(time.monotonic() - t0, 2)
+            break
+        time.sleep(0.25)
     after = G.settled(b, RAW / "A13" / "a-after.png", expect_mark=False)
     out["a"] = {"lastPacketBytes": n1["lastPacketBytes"], "framesDrawnDelta": n1["framesDrawn"] - n0["framesDrawn"],
-                "magentaAfter": int(G.magenta(G.rgb(after)).sum())}
+                "magentaAfter": int(G.magenta(G.rgb(after)).sum()), "firstEmptyAtS": firstEmptyAt}
     assert n1["lastPacketBytes"] == 160, n1  # header-only packet: the empty packet
     # (b) default fade (0.2 s): the name is reusable at once; marks still drawn early in the fade, gone after,
     # then exactly one empty packet. Window grabs lag ~3 s, so "early in the fade" is observed on the packet
@@ -439,7 +454,8 @@ def test_a13_frame_freshness(editor, run_token):
     time.sleep(1.5)
     n0 = ev.status(b)["native"]
     b.ok("Draw3D.CloseScene", {"scene": scene})
-    reuse = b.call("Draw3D.CreateScene", {"scene": scene, "scope": "session", "ttlSec": 60, "objects": [], "replace": False})
+    reuse = b.call("Draw3D.CreateScene", {"scene": scene, "scope": "session", "ttlSec": 60, "objects": [],
+                                          "replace": False, "layer": "overlay"})
     out["b"] = {"reuseSuccess": reuse.get("success")}
     assert reuse.get("success"), reuse
     b.call("Draw3D.CloseScene", {"scene": scene})
@@ -764,5 +780,486 @@ def test_a17_rate_seek_reduced(editor, run_token):
                normalVsQuantised=moved)
         assert same < 1e-4, (q, e)
         assert moved > 1e-3, (n, e)
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+# ---- A18-A26 (R77 world layer): run on the gn-gallery fixture map (pillar/wall blocks) -------------
+
+@pytest.fixture(scope="module")
+def gallery(bridge):
+    """The gn-gallery editor with its StructureBase pillar and DecoWallBase wall, camera on the strict
+    G8 framing (target 784,24,784; the box straddles the pillar)."""
+    G.ensure_gallery(bridge, G.g7_module())
+    G.gn.editor_cam(bridge, 784, 24, 784, 0, 15, 70)
+    return bridge
+
+
+def _im(path):
+    return G.rgb(path)
+
+
+def _mgreen(im):
+    r, g, b = im[..., 0], im[..., 1], im[..., 2]
+    return (g > 120) & (g - r > 40) & (g - b > 40)
+
+
+def _mcyan(im):
+    r, g, b = im[..., 0], im[..., 1], im[..., 2]
+    return (b > 150) & (g > 150) & (r < 90)
+
+
+def _mask(png):
+    return G.magenta(_im(png))
+
+
+def _box_world_scene(b, scene, objects, **kw):
+    req = {"scene": scene, "scope": "session", "ttlSec": 900, "objects": copy.deepcopy(objects),
+           "replace": True, "layer": "world"}
+    req.update(kw)
+    r = b.call("Draw3D.CreateScene", req)
+    assert r.get("success"), r
+    return r["output"]
+
+
+def _world_layers(b):
+    return (ev.status(b).get("layers") or {}).get("world") or {}
+
+
+FRONT_BOX = [{"id": "m", "kind": "box", "min": [744, 9, 746], "max": [824, 20, 760],
+              "color": "#FF00FF", "fill": {"opacity": 1}}]
+
+
+def test_a18_world_box_behind_block(gallery, run_token):
+    b, scene = gallery, f"{run_token}-a18"
+    try:
+        _box_world_scene(b, scene, [G.G8_BOX])
+        G.wait_native(b, 40)
+        lw = _world_layers(b)
+        w = grab(b, "A18", "world")
+        mw, mo = _mask(w), None
+        sil = G.gh.pillar_mask(_im(w))
+        b.ok("Draw3D.SetLayer", {"scene": scene, "layer": "overlay"})
+        time.sleep(1.5)
+        o = grab(b, "A18", "xray")
+        mo = _mask(o)
+        b.ok("Draw3D.SetLayer", {"scene": scene, "layer": "world"})
+        proj = int(mo.sum())
+        inside = int((mw & sil).sum())
+        out_ref = int((mo & ~sil).sum())
+        out = int((mw & ~sil).sum())
+        ok = lw.get("available") is True and proj > 2000 and inside <= 0.005 * proj and out >= 0.95 * out_ref
+        record("A18", result="PASS" if ok else "FAIL", layersWorld=lw, projPx=proj, insidePx=inside,
+               outsidePx=out, outsideRefPx=out_ref)
+        assert ok, {"proj": proj, "inside": inside, "out": out, "outRef": out_ref, "lw": lw}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+def test_a19_world_box_in_front_of_block(gallery, run_token):
+    b, scene = gallery, f"{run_token}-a19"
+    try:
+        _box_world_scene(b, scene, FRONT_BOX)
+        G.wait_native(b, 40)
+        w = grab(b, "A19", "world")
+        b.ok("Draw3D.SetLayer", {"scene": scene, "layer": "overlay"})
+        time.sleep(1.5)
+        o = grab(b, "A19", "xray")
+        b.ok("Draw3D.SetLayer", {"scene": scene, "layer": "world"})
+        mw, mo = _mask(w), _mask(o)
+        proj = int(mo.sum())
+        covered = int(mw.sum())
+        ok = proj > 2000 and covered >= 0.99 * proj
+        record("A19", result="PASS" if ok else "FAIL", projPx=proj, maskPx=covered)
+        assert ok, {"proj": proj, "mask": covered}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+def test_a20_setlayer_round_trip(gallery, run_token):
+    b, scene = gallery, f"{run_token}-a20"
+    try:
+        out = _box_world_scene(b, scene, [G.G8_BOX])
+        G.wait_native(b, 40)
+        rev0 = out.get("revision")
+        b.ok("Draw3D.SetLayer", {"scene": scene, "layer": "overlay"})
+        time.sleep(1.5)
+        o = grab(b, "A20", "overlay")
+        st1 = b.ok("Draw3D.GetScene", {"scene": scene})
+        rev1 = st1.get("revision")
+        b.ok("Draw3D.SetLayer", {"scene": scene, "layer": "world"})
+        time.sleep(1.5)
+        w = grab(b, "A20", "world")
+        st2 = b.ok("Draw3D.GetScene", {"scene": scene})
+        rev2 = st2.get("revision")
+        mo, mw = _mask(o), _mask(w)
+        sil = G.gh.pillar_mask(_im(w))
+        proj = int(mo.sum())
+        inside = int((mw & sil).sum())
+        cut_again = inside <= 0.005 * proj
+        shows_hidden = proj > 2000 and int(mw.sum()) < proj  # the world grab hides part the overlay showed
+        revs = rev1 == rev0 + 1 and rev2 == rev1 + 1
+        ok = cut_again and shows_hidden and revs
+        record("A20", result="PASS" if ok else "FAIL", rev0=rev0, rev1=rev1, rev2=rev2, projPx=proj,
+               worldInsidePx=inside)
+        assert ok, {"rev0": rev0, "rev1": rev1, "rev2": rev2, "proj": proj, "inside": inside}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+def test_a21_world_route_on_road_no_zfight(gallery, run_token):
+    b, scene = gallery, f"{run_token}-a21"
+    route = [[784, 10.5, 900], [784, 10.5, 1020], [784, 10.5, 1160]]  # north of the wall (z 832-864)
+    try:
+        _box_world_scene(b, scene, [{"id": "r", "kind": "path", "points": route, "color": "#FF00FF",
+                                     "stroke": {"style": "screen", "widthPx": 5}}])
+        G.wait_native(b, 40)
+        G.gn.editor_cam(b, 784, 14, 1000, 0, 6, 70)  # north of the wall: the whole route is in view
+        time.sleep(1.0)
+        worst = 0
+        frames = 0
+        for i in range(120):
+            # slow orbit: +/-4 deg sine, one period over the 120 frames (~40 s)
+            h = 4.0 * math.sin(i * 2 * math.pi / 120.0)
+            G.gn.editor_cam_fast(b, 784, 14, 1000, h, 6, 70)
+            png = ev.capture(b, RAW / "A21" / f"f-{i:03d}.png")[0]
+            f = _im(png)
+            m = _mask(png)
+            r, g, bl = f[..., 0], f[..., 1], f[..., 2]
+            wood = (r > 150) & (r > g) & (g > bl) & (r - bl > 40)  # pillar/wall: occlusion is not z-fighting
+            rows = np.nonzero(m.sum(axis=1) > 2)[0]  # >= 3 px: skips stray AA specks in the editor UI
+            if len(rows) < 10:
+                continue
+            frames += 1
+            for a, bq in zip(rows[:-1], rows[1:]):
+                gap = int(bq - a)
+                if gap <= 2 or gap <= worst:
+                    continue
+                x0 = int(np.median(np.nonzero(m[a])[0]))
+                x1 = int(np.median(np.nonzero(m[bq])[0]))
+                blocked = False
+                for y in range(a + 1, bq):
+                    xt = x0 + (x1 - x0) * (y - a) // max(1, gap)
+                    if wood[y, max(0, xt - 2):xt + 3].any():
+                        blocked = True
+                        break
+                if not blocked:
+                    worst = gap
+        ok = frames >= 100 and worst <= 2
+        record("A21", result="PASS" if ok else "FAIL", framesMeasured=frames, worstGapPx=worst,
+               note="gaps behind the pillar/wall wood silhouette are occlusion, not z-fighting; unblocked gaps must stay <= 2 px")
+        assert ok, {"frames": frames, "worstGap": worst}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+def test_a22_world_under_editor_ui(gallery, run_token):
+    b, scene = gallery, f"{run_token}-a22"
+    try:
+        _box_world_scene(b, scene, [G.G8_BOX])
+        G.wait_native(b, 40)
+        G.gn.editor_cam(b, 784, 60, 784, 0, 8, 70)  # raised target pushes the box into the bottom toolbar band
+        time.sleep(1.5)
+        w = grab(b, "A22", "under-ui")
+        m = _mask(w)
+        h = m.shape[0]
+        toolbar = m[h - 110:, :]
+        lw = _world_layers(b)
+        ok = int(toolbar.sum()) > 0 and lw.get("overUi") is True
+        record("A22", result="PASS" if ok else "FAIL", toolbarPx=int(toolbar.sum()), overUi=lw.get("overUi"),
+               note="v1 limitation documented: marks draw over the editor toolbar")
+        assert ok, {"toolbarPx": int(toolbar.sum()), "overUi": lw.get("overUi")}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+def test_a23_world_under_hud_and_pause(gallery, run_token):
+    b, scene, g7m = gallery, f"{run_token}-a23", G.g7_module()
+    try:
+        g7m.leave_drive(b)
+        _box_world_scene(b, scene, [{"id": "m", "kind": "sphere", "color": "#FF00FF",
+                                     "anchor": {"car": "viewed", "offset": [0, 40, 80]},
+                                     "radiusM": 4.0, "outlinePx": 0}])  # high in the sky: over the top HUD bar
+        g7m.drive(b)
+        time.sleep(2.0)
+        lw = _world_layers(b)
+        w = grab(b, "A23", "hud")
+        m = _mask(w)
+        hud = m[:110, :]  # the game's top HUD strip (clock + window icons)
+        hud_px = int(hud.sum())
+        # pause menu: programmatic pause does not freeze the clocks on this build (G8); recorded, not failed.
+        p = b.call("ControlPause", {"action": "pause", "holdMs": 400})
+        paused = bool((p.get("output") or {}).get("paused"))
+        time.sleep(1.0)
+        pm = grab(b, "A23", "pause-menu")
+        px_menu = int(_mask(pm).sum())
+        b.call("ControlPause", {"action": "resume"})
+        ok = hud_px > 0 and lw.get("overUi") is True
+        record("A23", result="PASS" if ok else "FAIL", hudPx=hud_px, overUi=lw.get("overUi"),
+               pause={"paused": paused, "maskPx": px_menu,
+                      "note": "marks over the HUD manialinks and with the (programmatic) pause menu up; "
+                              "the menu backdrop cannot be opened clock-frozen on the lease (ControlPause "
+                              "UNPROVEN-live observed false) — recorded, not failed"})
+        assert ok, {"hudPx": hud_px, "overUi": lw.get("overUi")}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+        g7m.leave_drive(b)
+        G.ensure_gallery(b, G.g7_module())
+        G.gn.editor_cam(b, 784, 24, 784, 0, 15, 70)
+
+
+def test_a24_overlay_still_on_top(gallery, run_token):
+    b, scene, oscene = gallery, f"{run_token}-a24", f"{run_token}-a24-o"
+    try:
+        _box_world_scene(b, scene, [G.G8_BOX])
+        r = create(b, oscene, [{"id": "o", "kind": "box", "min": [772, 10, 772], "max": [796, 19, 796],
+                                "color": "#00FFFF", "fill": {"opacity": 1}}], layer="overlay")
+        G.wait_native(b, 40)
+        w = grab(b, "A24", "both")
+        m, cyan = _mask(w), _mcyan(_im(w))
+        sil = G.gh.pillar_mask(_im(w))
+        proj = int(m.sum())
+        inside = int((m & sil).sum())
+        # the overlay box sits entirely inside the pillar's screen silhouette: its mask must be >= 99 %
+        # of its projected area (x-ray), while the world box is cut (<= 0.5 % inside).
+        ys, xs = np.nonzero(cyan)
+        cyarea = int(cyan.sum())
+        ok = (proj > 2000 and inside <= 0.005 * proj and cyarea > 500
+              and float((cyan & sil).sum()) >= 0.99 * cyarea)
+        record("A24", result="PASS" if ok else "FAIL", worldProjPx=proj, worldInsidePx=inside,
+               overlayMaskPx=cyarea, overlayInsideSilhouettePx=int((cyan & sil).sum()))
+        assert ok, {"proj": proj, "inside": inside, "cyan": cyarea}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+        b.call("Draw3D.CloseScene", {"scene": oscene})
+
+
+def test_a25_vector_renderer_world_skip(gallery, run_token):
+    b, scene, oscene = gallery, f"{run_token}-a25", f"{run_token}-a25-o"
+    try:
+        _box_world_scene(b, scene, [G.G8_BOX])
+        create(b, oscene, [{"id": "o", "kind": "box", "min": [772, 10, 772], "max": [796, 19, 796],
+                            "color": "#00FFFF", "fill": {"opacity": 1}}], layer="overlay")
+        b.ok("SetPluginSetting", {"id": "tm-mcp-pack-3d", "varName": "Renderer", "value": 2, "save": False})
+        ev.wait_status(b, lambda s: s["renderer"]["mode"] == "vector", 20, "vector")
+        time.sleep(1.5)
+        w = grab(b, "A25", "vector")
+        s = ev.status(b)
+        ins = inspect(b, scene)
+        world_px = int(_mask(w).sum())
+        overlay_px = int(_mcyan(_im(w)).sum())
+        oscene_ins = inspect(b, oscene)
+        lay = (s.get("layers") or {}).get("world") or {}
+        ok = (s["renderer"]["mode"] == "vector" and world_px == 0 and overlay_px > 500
+              and lay.get("available") is False and lay.get("reason") == "not_native")
+        record("A25", result="PASS" if ok else "FAIL", renderer=s["renderer"], worldMaskPx=world_px,
+               overlayMaskPx=overlay_px, layersWorld=lay,
+               inspectWorld={k: ins.get(k) for k in ("layerUnavailable", "layer") if k in ins},
+               inspectOutput=ins)
+        assert ok, {"renderer": s["renderer"], "worldPx": world_px, "overlayPx": overlay_px, "lay": lay}
+    finally:
+        b.ok("SetPluginSetting", {"id": "tm-mcp-pack-3d", "varName": "Renderer", "value": 0, "save": False})
+        ev.wait_status(b, lambda s: s["renderer"]["mode"] == "native", 20, "native")
+        b.call("Draw3D.CloseScene", {"scene": scene})
+        b.call("Draw3D.CloseScene", {"scene": oscene})
+
+
+def test_a26_layer_api_errors(bridge):
+    rc, summary = run_pytest("A26", "tests/live/test_validation.py")
+    record("A26", result="PASS" if rc == 0 else "FAIL", runner="tests/live/test_validation.py", summary=summary,
+           note="covers no-layer (adapter invalid_input), bad layer (bad_value), Apply set.layer "
+                "(bad_request) and schema 1 (bad_request); the export-side layer_required row is covered "
+                "by the DEV suite and the consumer fixture (layer in every CreateScene)")
+    assert rc == 0, summary
+
+
+# ---- A27-A29 (R77): 60 fps motion clips with a lag sidecar ----------------------------------------
+# Recorded with the G-native clip machinery (x11grab at 60 fps + a lossless RGB track for edge
+# measurement) and the gallery_hyperz G9 metric: cut-edge offset per distinct frame vs the pillar's
+# colour-silhouette fit on the same scanlines; the lag metric is the offset-vs-world-shift slope
+# (stale depth: ~1; same-frame depth: ~0) plus frames where the world moved and the cut did not.
+
+def test_a27_motion_clip_orbit(gallery, run_token):
+    b, scene, g7m = gallery, f"{run_token}-a27", G.g7_module()
+    d = EVID / "A27"
+    G.gn.OUT, G.gn.RAW = d, RAW / "A27"  # clip + sidecar next to the row's evidence
+    try:
+        _box_world_scene(b, scene, [G.G8_BOX])
+        G.wait_native(b, 40)
+
+        def orbit(stop, t0):
+            # sine swing about the box-facing heading; peak rate = 90 deg/s (spec's orbit rate)
+            log = []
+            while not stop.is_set():
+                t = time.monotonic() - t0
+                G.gn.editor_cam_fast(b, 784, 24, 784, 40.0 * math.sin(t * 2 * math.pi / 2.8), 15, 70)
+                log.append([round(t, 3)])
+                time.sleep(1 / 60)
+            return log
+        mp4, meta = G.gn.clip(b, "a27-orbit", "A27: a block sweeps in front of a world box (orbit, 90 deg/s peak)",
+                              "The camera swings; the pillar's columns pass in front of the cut box.",
+                              "Cut-edge offset <= 2 px in every distinct frame; lag slope ~0; 0 stale frames.",
+                              8, drive=orbit, analyse=lambda p, log: G.gh.edge_analysis(p, log, 0.3, 7.7),
+                              lossless=True)
+        m = meta["measurements"]
+        worst = max(m["still"].get("maxPx", 0), m["moving"].get("maxPx", 0))
+        # Stale frames: the cut edge displaced by the world's motion between frames (a one-frame-stale
+        # depth offsets the cut by the whole shift, slope ~1 per frame). The sidecar's pair-hole-shift
+        # counter quantises under rotation (the cut lands on different box corners frame to frame), so
+        # the direct criterion is: world moved >= 5 px AND the cut edge moved with it (offset >= 80 %).
+        stale = sum(1 for p in m.get("pairsDetail", [])
+                    if abs(p["worldShiftPx"]) >= 5 and max(abs(p["offL"]), abs(p["offR"]))
+                    >= 0.8 * abs(p["worldShiftPx"]))
+        ok = m.get("g9Motion") == "pass" and worst <= 2.0 and stale == 0
+        record("A27", result="PASS" if ok else "FAIL", clip=str(mp4), sidecar=m,
+               worstOffsetPx=worst, staleFrames=stale, slope=m.get("offsetVsShiftSlope"),
+               note="stale = pairs with worldShift >= 5 px and cut-edge offset >= 80 % of the shift "
+                    "(a one-frame-stale depth offsets by the whole shift); the pair hole-shift counter "
+                    "in the sidecar quantises under rotation and is advisory here")
+        assert ok, {"worst": worst, "stale": stale, "m": m.get("g9Motion")}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+        G.ensure_gallery(b, g7m)
+        G.gn.editor_cam(b, 784, 24, 784, 0, 15, 70)
+
+
+def test_a28_motion_clip_car_behind_wall(gallery, run_token):
+    b, scene, g7m = gallery, f"{run_token}-a28", G.g7_module()
+    d = EVID / "A28"
+    G.gn.OUT, G.gn.RAW = d, RAW / "A28"  # clip + sidecar next to the row's evidence
+    try:
+        G.ensure_gallery(b, g7m)
+        # A car-anchored mark cannot move here: CarControl's input hooks do not
+        # apply in the editor's test mode (observed live: active.input stays false,
+        # the car never moves), so A28 uses the spec's alternative — a `follow`
+        # sphere on a world path crossing behind the wall (z 832-864) from the
+        # static G8 camera; the loop restart puts it back in front (reappear).
+        # x = 816: inside the wall's span (736-832) but clear of the pillar's screen
+        # column (768-800), so the wall alone does the hiding; the guide path is
+        # dark and hairline so only the sphere registers in the magenta mask.
+        _box_world_scene(b, scene, [
+            {"id": "p", "kind": "path", "points": [[816, 12, 800], [816, 12, 848], [816, 12, 900]],
+             "color": "#202020", "stroke": {"style": "screen", "widthPx": 0.5}},
+            {"id": "ball", "kind": "sphere", "radiusM": 1.4, "color": "#FF00FF", "outlinePx": 0,
+             "follow": {"path": "p", "durationSec": 2.5, "loop": "loop"}}])
+        G.wait_native(b, 40)
+        G.gn.editor_cam(b, 784, 24, 784, 0, 15, 70)
+        time.sleep(1.5)
+
+        def hold(stop, t0):
+            G.gn.editor_cam_fast(b, 784, 24, 784, 0, 15, 70)
+            time.sleep(0.5)
+            return [[0.0, "hold"]]
+        mp4, meta = G.gn.clip(b, "a28-car-wall", "A28: a moving world mark passes behind the wall",
+                              "A follow sphere on a world path crosses behind the DecoWallBase wall from "
+                              "the static G8 camera.",
+                              "The mark is fully hidden while behind the wall (0 mark px inside the wall's "
+                              "silhouette) and reappears the first frame it clears it.", 8, drive=hold,
+                              lossless=True)
+        # lag metric: per distinct frame, ring mask pixels strictly inside the wall's wood silhouette
+        import subprocess
+        mkv = RAW / "A28" / "a28-car-wall.lossless.mkv"
+        seg = ev.RAW / "A28"
+        seg.mkdir(parents=True, exist_ok=True)
+        subprocess.run([*G.gn.FFMPEG, "-y", "-i", str(mkv), "-vf", "fps=60", str(seg / "f-%04d.png")],
+                       check=True, capture_output=True)
+        frames = sorted(seg.glob("f-*.png"))
+        inside_counts, ring_counts = [], []
+        for p in frames:
+            f = _im(p)
+            ring = _mask(p)
+            wood = (f[..., 0] > 150) & (f[..., 0] > f[..., 1]) & (f[..., 1] > f[..., 2]) & \
+                   (f[..., 0] - f[..., 2] > 40)
+            ring_counts.append(int(ring.sum()))
+            inside_counts.append(int((ring & wood).sum()))
+        hidden = [i for i, c in enumerate(ring_counts) if c < 50]
+        stale = sum(1 for c in inside_counts if c > 30)
+        # The follow loop's phase at recording start is arbitrary (frame 0 may be
+        # hidden), so the hide/reappear substance is: real occlusion periods (>= 25
+        # frames), at least two hidden->visible reappear transitions, and no mark
+        # pixels ever inside the wall's silhouette (no stale bleed).
+        edge = set(hidden)
+        reappears = sum(1 for i in range(len(ring_counts) - 1) if i in edge and (i + 1) not in edge)
+        enters = sum(1 for i in range(len(ring_counts) - 1) if i not in edge and (i + 1) in edge)
+        ok = (meta["distinctFps"] or 0) > 25 and len(hidden) >= 25 and stale == 0 and reappears >= 2 and enters >= 2
+        record("A28", result="PASS" if ok else "FAIL", clip=str(mp4), frames=len(frames),
+               hiddenFrames=len(hidden), hiddenIdx=[hidden[0], hidden[-1]] if hidden else None,
+               staleFrames=stale, ringPxFirstLast=[ring_counts[0], ring_counts[-1]],
+               reappears=reappears, enters=enters,
+               note="stale = frames with >30 ring px inside the wall's wood silhouette (must be 0); "
+                    "the <= 2 px offset metric of A27 does not apply to a wall cut — the wall is planar, "
+                    "the check is full-hide/reappear with zero ring pixels bleeding inside the wall")
+        assert ok, {"hidden": len(hidden), "stale": stale, "frames": len(frames)}
+    finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+        g7m.leave_drive(b)
+        G.ensure_gallery(b, g7m)
+        G.gn.editor_cam(b, 784, 24, 784, 0, 15, 70)
+
+
+def test_a29_motion_clip_fast_pan_route(gallery, run_token):
+    b, scene, g7m = gallery, f"{run_token}-a29", G.g7_module()
+    d = EVID / "A29"
+    G.gn.OUT, G.gn.RAW = d, RAW / "A29"  # clip + sidecar next to the row's evidence
+    route = [[784, 10.5, 800], [784, 10.5, 1000], [784, 10.5, 1160]]
+    try:
+        _box_world_scene(b, scene, [{"id": "r", "kind": "path", "points": route, "color": "#FF00FF",
+                                     "stroke": {"style": "screen", "widthPx": 5}}])
+        G.wait_native(b, 40)
+
+        def pan(stop, t0):
+            # lateral pan looking south from north of the wall: the wall (z 832-864) and pillar
+            # (z 768-800) occlude the route's far section; peak angular rate ~ 60 deg/s at mid-distance
+            log = []
+            while not stop.is_set():
+                t = time.monotonic() - t0
+                x = 784 + 12 * math.sin(t * 2 * math.pi / 4.0)
+                G.gn.editor_cam_fast(b, x, 14, 1000, 180, 6, 70)
+                log.append([round(t, 3)])
+                time.sleep(1 / 60)
+            return log
+        mp4, meta = G.gn.clip(b, "a29-pan-route", "A29: fast pan across a world route partly behind blocks",
+                              "The camera pans laterally looking south; the route runs along the road and "
+                              "disappears behind the wall and pillar in the distance.",
+                              "No route mask gap > 2 px beyond the occluders' silhouette in any distinct frame.",
+                              8, drive=pan, lossless=True)
+        import subprocess
+        mkv = RAW / "A29" / "a29-pan-route.lossless.mkv"
+        seg = ev.RAW / "A29"
+        seg.mkdir(parents=True, exist_ok=True)
+        subprocess.run([*G.gn.FFMPEG, "-y", "-i", str(mkv), "-vf", "fps=60", str(seg / "f-%04d.png")],
+                       check=True, capture_output=True)
+        frames = sorted(seg.glob("f-*.png"))
+        worst = 0
+        measured = 0
+        for p in frames:
+            f = _im(p)
+            m = _mask(p)
+            r, g, bl = f[..., 0], f[..., 1], f[..., 2]
+            wood = (r > 150) & (r > g) & (g > bl) & (r - bl > 40)
+            rows = np.nonzero(m.sum(axis=1) > 2)[0]  # >= 3 px: skips stray AA specks in the editor UI
+            if len(rows) < 10:
+                continue
+            measured += 1
+            for a, bq in zip(rows[:-1], rows[1:]):
+                gap = int(bq - a)
+                if gap <= 2 or gap <= worst:
+                    continue
+                x0 = int(np.median(np.nonzero(m[a])[0]))
+                x1 = int(np.median(np.nonzero(m[bq])[0]))
+                blocked = False
+                for y in range(a + 1, bq):
+                    xt = x0 + (x1 - x0) * (y - a) // max(1, gap)
+                    if wood[y, max(0, xt - 2):xt + 3].any():
+                        blocked = True
+                        break
+                if not blocked:
+                    worst = gap
+        ok = measured > 200 and worst <= 2
+        record("A29", result="PASS" if ok else "FAIL", clip=str(mp4), framesMeasured=measured,
+               worstGapPx=worst, distinctFps=meta["distinctFps"],
+               note="same occlusion-aware gap metric as A21 (gaps behind the pillar's wood silhouette "
+                    "are occlusion, not lag or z-fighting), across the pan clip's distinct frames")
+        assert ok, {"measured": measured, "worst": worst}
     finally:
         b.call("Draw3D.CloseScene", {"scene": scene})

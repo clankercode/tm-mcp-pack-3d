@@ -526,6 +526,11 @@ slack(z) = worldSlackM + worldSlackPerM × z       # header fields; producer def
     above both the slack (1.1 m) and the sampling noise. If no far sample can be had, P2 is inconclusive:
     the finite packet form stays, and `docs/evidence/world-layer-probes.md` records that occlusion beyond
     about 200 m is unverified.
+  - **The fitted planes must match the header planes.** P2 compares the fitted `n` and `f` with the
+    snapshot's `CHmsCamera` planes (the packet's `nearZ`/`farZ`), within 1 % each. On a mismatch it records
+    both. If the fitted planes relate to the camera's by a stable rule (a constant, or a fixed ratio, in
+    every context), the producer applies that rule and records it. Otherwise the world layer is
+    unavailable (`gate_failed:G8`). The shader never linearises with planes that P2 has not matched.
 - **`d = 0`** (cleared, the sky) is "infinitely far": nothing hides the fragment.
 - **MSAA.** The scene's sample count is independent of the overlay's. A fragment is hidden only when
   **every** scene sample of its texel is nearer (the smallest `d` is the farthest sample). So at a

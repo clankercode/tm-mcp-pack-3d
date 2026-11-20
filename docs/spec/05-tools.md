@@ -177,7 +177,7 @@ world-unavailable warning as `CreateScene`.
 ```
 
 Semantics are in `04-scene-model.md` § Playback. Output: `{scene, revision, state, timeSec, rate,
-durationSec, motion}`, where `durationSec` is the scene's horizon.
+durationSec, motion, render}`, where `durationSec` is the scene's horizon.
 
 ## `GetScene`, `ListScenes`, `CloseScene`
 
@@ -188,7 +188,7 @@ durationSec, motion}`, where `durationSec` is the scene's horizon.
   a `put` is explicit, even if it equals the default, so a round trip through `put` fixes the derived
   values.
 - `ListScenes {}` → `{scenes: [{scene, revision, layer, objectCount, ttlRemainingSec, scope, visible}]}`.
-- `CloseScene {scene}` or `{all: true}` → `{closed: [names]}`. Closing a missing scene succeeds with
+- `CloseScene {scene}` or `{all: true}` → `{closed: [names], render}`. Closing a missing scene succeeds with
   `closed: []` and `warnings: ["no_such_scene"]`, so cleanup can be repeated safely.
 
 ## `Inspect`

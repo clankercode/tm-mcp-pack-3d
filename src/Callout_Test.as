@@ -229,8 +229,9 @@ namespace Tests {
             print("CALLOUT-ANIM-PROBE: bare CalloutAnim() dropped: " + b0 + " -> " + Draw3D::g_liveCalloutAnimations);
             b0 = Draw3D::g_liveCalloutAnimations;
             {
-                Draw3D::V v;
-                auto o = Draw3D::NormalizeObject(Jq("{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}"), v, "objects[0]");
+                auto sparse = Jq("{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}");
+                auto v = Draw3D::V(sparse);
+                auto o = Draw3D::NormalizeObject(sparse, v, "objects[0]");
                 if (o is null) print("CALLOUT-ANIM-PROBE: NormalizeObject returned null");
             }
             print("CALLOUT-ANIM-PROBE: NormalizeObject callout dropped: " + b0 + " -> " + Draw3D::g_liveCalloutAnimations);

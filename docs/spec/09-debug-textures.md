@@ -26,9 +26,10 @@ pixel, checking a depth mapping, and seeing a render target. This spec makes it 
 ```json
 {"action": "list"}
 {"action": "list", "range": [0, 29248]}
-{"action": "show", "offset": "0x1620", "mode": "depth"}
-{"action": "show", "name": "HyperZ", "mode": "depth", "range": [0.5, 2000], "rect": [0.70, 0.70, 0.98, 0.98]}
-{"action": "show", "offset": "0x16c0", "mode": "color", "range": [0, 1]}
+{"action": "show", "name": "HyperZ"}
+{"action": "show", "name": "HyperZ", "mode": "depth-fullscreen", "contourM": 8, "maxM": 2000, "occlude": true}
+{"action": "show", "offset": "0x1620", "mode": "depth-inset", "range": [0.5, 2000], "rect": [0.70, 0.70, 0.98, 0.98]}
+{"action": "show", "offset": "0x16c0", "mode": "color-inset", "range": [0, 1]}
 {"action": "sample", "points": [[0.5, 0.5], [0.25, 0.8]], "space": "screen"}
 {"action": "hide"}
 {"action": "result", "request": 7}
@@ -47,9 +48,14 @@ returns `{request: {id, state: "queued"}}`. The publish coroutine and `Render()`
 | `request` | `result` | The id a previous call returned. |
 | `offset` | `show` | Hex string or integer: a byte offset into `CDx11Viewport` holding a `CPlugBitmap` pointer, as reported by `list`. Exactly one of `offset` or `name`. |
 | `name` | `show` | A known alias from the build profile: `HyperZ` (the `sceneDepth` chain's bitmap) and `DepthBuffer` (`+0x16C0`). More can be added to the profile as they are identified. |
-| `mode` | `show` | `depth` (default when the format is a depth format) or `color`. |
-| `range` | `list`, `show` | `list`: the viewport byte range to scan, default `[0, 0x7240)` (E++ `DDx11Viewport` size 29248), 8-byte steps. `show depth`: `[near, far]` metres for the false-colour ramp (default the snapshot's planes). `show color`: `[lo, hi]` linear value range mapped to black…white (default `[0, 1]`). |
-| `rect` | `show` | The preview rectangle in normalised viewport coordinates `[x0, y0, x1, y1]`. Default: the bottom-right quarter, inset by 2 %. |
+| `mode` | `show` | `depth-fullscreen` (the headline mode; default for a depth format), `depth-inset`, or `color-inset` (default for any other format). |
+| `contourM` | `show depth-*` | Contour band spacing in metres of view depth, 0.5–1000, or 0 for none. Default 8. |
+| `maxM` | `show depth-*` | View distance that maps to black on the log ramp, 2–100000. Default the snapshot's far plane. |
+| `occlude` | `show depth-fullscreen` | `true`: every mark (both layers) also gets the world-layer depth test against the held texture, so occlusion can be checked by eye. Default `false`. |
+| `planes` | `show depth-*`, `sample` | `[near, far]` override for the linearisation, for use before Task 17's probe settles the mapping. Default: the world layer's mapping (`02-renderer.md` § The depth test). |
+| `ttlSec` | `show` | Auto-hide after this many seconds, 0 = until `hide`. Default 300, so a forgotten full-screen view can't leave a DEV game unusable. |
+| `range` | `list`, `show *-inset` | `list`: the viewport byte range to scan, default `[0, 0x7240)` (E++ `DDx11Viewport` size 29248), 8-byte steps. `depth-inset`: `[near, far]` metres for the ramp (default `[snapshot near, maxM]`). `color-inset`: `[lo, hi]` linear value range mapped to black…white (default `[0, 1]`). |
+| `rect` | `show *-inset` | The inset rectangle in normalised viewport coordinates `[x0, y0, x1, y1]`. Default: the bottom-right quarter, inset by 2 %. |
 | `points` | `sample` | 1–8 points. |
 | `space` | `sample` | `screen` (normalised viewport `[u, v]`, mapped through the scene band like the depth test) or `texel` (integer `[x, y]` in the held texture). Default `screen`. |
 | `sampleIndex` | `sample` | For a multisampled texture: which sample to read, `0 … samples−1`. Default 0. |
@@ -84,20 +90,42 @@ from a fresh `CPlugBitmap()`, as `HzProbe` does). It then follows bitmap `+0xA8`
 
 ### `show`
 
-Holds one texture and draws a preview of it in a corner rectangle, every frame, in the native pass, until
-`hide`. Only one texture is held at a time; `show` again replaces it.
+Holds one texture and draws it every frame, in the native pass, until `hide`, `ttlSec`, or an auto-off event
+(below). Only one texture is held at a time; `show` again replaces it.
 
-- **Depth mode.** The texel at each preview pixel is linearised with the world layer's mapping (reversed-Z
-  with the planes of `02-renderer.md` § The depth test) and false-coloured on a log ramp over `range`. An 8 m
-  contour band is drawn, and cleared texels (`d = 0`, sky) are dark blue. This is the `HzProbe` visualiser,
-  moved into its own preview quad instead of tinting the composite.
-- **Colour mode.** Linear RGB, scaled from `range` to `[0, 1]` and encoded for the backbuffer like the
-  composite. Alpha is ignored. Single-channel formats are shown grey.
+- **`depth-fullscreen` (headline mode, R84 addendum).** This is the probe's visualise mode
+  (`native/src/dev_probe.cpp`, composite wrapper `kWrapperMain[3]`, `probeMode` bit 2). The whole game image
+  is replaced by the held depth, and Draw3D's marks are composited on top, where they stand out:
+  - cleared texels (`d = 0`, sky) are dark blue, linear `(0.05, 0.10, 0.45)`;
+  - geometry is grey by view distance on a log ramp, `g = 1 − saturate(log2(max(z, 0.5)) / log2(maxM))`,
+    so nearer is brighter;
+  - a dark band (−0.25) is drawn where `frac(z / contourM) < 0.06`, i.e. contours every `contourM` metres
+    of view depth;
+  - the output is `marks.rgb + (1 − marks.a) × visual`, with alpha 1.
+
+  It is the composite pass with a DEV pixel shader. The composite's fullscreen triangle samples the held
+  depth at each backbuffer pixel, through the scene band mapping (the depth test's `p`). It therefore runs
+  **even when the packet is empty or no scene exists**: while it is on, `D3_DrawNow` draws the
+  visualisation on every draw opportunity, with or without a claimable packet. Marks are added only from a
+  packet claimed that frame, so the freshness rule is unchanged. With `occlude: true`, every mark record
+  gets the world-layer test (`02-renderer.md` § The depth test, with the same slack) against the held
+  texture, whatever its scene layer, so a box behind a block is visibly cut. The held texture must be a
+  depth format inside the scene band; otherwise `bad_state`.
+- **`depth-inset`.** The same visualisation (ramp over `range`, contours, sky colour) in the inset `rect`
+  only, drawn opaque over the normal frame. Useful to look at depth while still seeing the game.
+- **`color-inset`.** Linear RGB in the inset `rect`, scaled from `range` to `[0, 1]` and encoded for the
+  backbuffer like the composite. Alpha is ignored. Single-channel formats are shown grey.
+- **Linearisation** in every depth mode: the world layer's mapping, or `planes` when given.
 - **Multisampled textures** are viewed `TEXTURE2DMS` and show sample 0. The output says so (`msaa: "sample 0"`).
-- The preview is drawn **after** the composite and before the state restore. It writes only the backbuffer
-  rect, with its own viewport and scissor and no blend; it is opaque, so it is readable over any scene.
-  A 1 px white border and the label text are drawn by NanoVG (`Callouts.as` path) from `Render()`.
-- Output: `{offset, alias?, nodId?, texture, desc, mode, range, rect, msaa?}`.
+- **Insets** are drawn after the composite and before the state restore. They write only the backbuffer rect,
+  with their own viewport and scissor and no blend. `Render()` draws a 1 px white border and a label with
+  NanoVG (the `Callouts.as` path). In `depth-fullscreen`, a label in the top-left corner reads "DEV depth view
+  (Draw3D.DebugTextures hide)".
+- **Auto-off.** The view is turned off (as `hide`) on: `hide`; `ttlSec`; plugin disable, unload or reload;
+  a map-epoch change (`04-scene-model.md` § Lifetimes); leaving `native` mode; device loss; a rebind; or the
+  held texture's pointer changing at its offset (stale, see § Native *Lifetime*). Each records its reason in
+  Status (`held: null, lastOff: {reason, atMs}`).
+- Output: `{offset, alias?, nodId?, texture, desc, mode, contourM?, maxM?, occlude?, range?, rect?, msaa?, ttlSec}`.
 
 ### `sample`
 
@@ -137,7 +165,8 @@ int32_t D3_DebugTexture(uint32_t op, uint64_t arg, void* io, uint32_t bytes)
   op 1 describe   arg = ID3D11Texture2D*   io <- D3DebugDesc       validate, GetDesc, release (holds nothing)
   op 2 hold       arg = ID3D11Texture2D*   io <- D3DebugDesc       validate; AddRef; create the debug SRV
                   (arg 0 = release everything held)
-  op 3 preview    io -> D3DebugPreview {mode, rect[4], range[2], planes[2], enabled}
+  op 3 preview    io -> D3DebugPreview {size, mode (0 off, 1 depth-fullscreen, 2 depth-inset, 3 color-inset),
+                  occlude, rect[4], range[2], planes[2], contourM, maxM}
   op 4 request    io -> {count, sampleIndex, {x, y}[8]} uint32      next draw copies, a later one maps
   op 5 samples    io <- D3DebugSamples {size, ready, count, frame, at[8]{x, y, rawLo, rawHi, value}}
 ```
@@ -168,8 +197,10 @@ Rules (each one is a test):
   contents and the output of the next `list` shows a different pointer at the same offset. After a resize the tool
   warns "held texture is stale (pointer changed at offset …)", detected by AngelScript comparing the offset's
   current pointer each publish tick, and `hide` + `show` re-holds the new one.
-- **Its own slots.** The preview uses its own pixel shader and pipeline (compiled with the others, DEV only), not
-  the scene pipelines, so no overlay pipeline changes when debugging. If the world layer is also active, the
+- **Its own slots.** The insets use their own pixel shader and pipeline, and `depth-fullscreen` a DEV variant of
+  the composite pixel shader (all compiled with the others, DEV only). `occlude` uses DEV variants of the mark
+  pipelines' pixel shaders with the test always on. The release pipelines are never modified, and the DEV
+  variants are selected only while a debug view is on. If the world layer is also active, the
   scene-depth SRV and the debug SRV are separate views (they may name the same texture; reads are allowed).
   Every slot it binds is restored by the pass's full state save. Task 18 extends the G2 sentinel test to a
   frame with the preview and a sample readback.
@@ -202,12 +233,14 @@ Rules (each one is a test):
 
 ```json
 "debugTextures": {"available": true, "held": {"offset": "0x1620", "alias": "HyperZ", "texture": "0x7f3a...",
-                  "mode": "depth", "stale": false}, "lastList": {"atMs": 812345, "bitmaps": 14}}
+                  "mode": "depth-fullscreen", "occlude": false, "stale": false, "ttlRemainingSec": 287},
+                  "lastOff": null, "lastList": {"atMs": 812345, "bitmaps": 14}}
 ```
 
 `available` is false with a `reason` (`release_build`, `no_debug_export`, `not_native`, `unsupported_build`).
-Release builds omit the key. While a texture is held, `warnings` says "debug texture preview is on (DEV)", so a
-capture with the preview in it is never mistaken for a clean one.
+Release builds omit the key. While a texture is held, `warnings` says "debug texture preview is on (DEV)", or
+"DEV depth view replaces the game image" in `depth-fullscreen`, so a capture with it is never mistaken for a
+clean one.
 
 ## Errors
 
@@ -217,5 +250,5 @@ capture with the preview in it is never mistaken for a clean one.
 | `limit_requests` | More than 4 requests pending. `retryable: true`. |
 | `no_such_object` | `offset`/`name` resolves to no bitmap, no render info or no texture (`path` names the field; the hint says to run `list`). |
 | `renderer_unavailable` | Not native or not bound, or the DLL has no debug export; the reason says which. |
-| `bad_state` | `sample` with nothing held; `show` on a texture with `viewable: false`. |
+| `bad_state` | `sample` with nothing held; `show` on a texture with `viewable: false`; `depth-*` on a non-depth format; `depth-fullscreen` on a texture outside the scene band; `occlude` outside `depth-fullscreen`. |
 | `unsupported_build` | Unknown game build. |

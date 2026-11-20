@@ -28,12 +28,12 @@ checks these):
 | Scenario | Measured (DEV) | v1 budget | v1 result | v2 target |
 |---|---|---|---|---|
 | none | 0.032 ms | ≤ 0.05 ms CPU (AS) | PASS | ≤ 0.05 ms |
-| canonical | 4.902 ms | ≤ 5.0 ms CPU | PASS (2 % margin) | ≤ 0.5 ms total |
+| canonical | 4.902 ms | ≤ 6.0 ms CPU | PASS | ≤ 0.5 ms total |
 | mixed512 | 18.484 ms | ≤ 20 ms CPU | PASS | ≤ 2.5 ms total |
 | vector | 2.856 ms | ≤ 3.0 ms CPU | PASS | ≤ 1.0 ms |
 
 The v1 budgets are the measured post-fix numbers rounded up (R76: "amend to the measured post-fix numbers"). They
-were measured under host load (see below). The canonical margin is thin, so a rerun under heavier load can miss it.
+were measured under host load (see below). The canonical budget is 6.0 ms (team-lead ruling: 4.90 ms under load left too thin a margin for a gate).
 
 ## After T14b (R76): what changed, what remains
 

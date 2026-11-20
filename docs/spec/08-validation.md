@@ -69,7 +69,7 @@ figure here is a DEV-build measurement:** Openplanet developer mode and the DEV 
 | Scene | v1 budget (frame-time increase over no scenes) | Measured after T14b (DEV) | v2 target |
 |---|---|---|---|
 | No scenes | ≤ 0.05 ms (CPU, AngelScript) | 0.032 ms | ≤ 0.05 ms |
-| Canonical example | ≤ 5.0 ms CPU (AS + DLL pass) | 4.90 ms | ≤ 0.5 ms total (CPU + GPU) |
+| Canonical example | ≤ 6.0 ms CPU (AS + DLL pass) | 4.90 ms | ≤ 0.5 ms total (CPU + GPU) |
 | 512 objects, mixed | ≤ 20 ms CPU (AS + DLL pass) | 18.5 ms (25 fps) | ≤ 2.5 ms total |
 | Vector fallback, canonical example | ≤ 3.0 ms CPU | 2.86 ms | ≤ 1.0 ms CPU |
 

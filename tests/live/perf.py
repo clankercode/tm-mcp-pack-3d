@@ -139,7 +139,7 @@ def main():
     base = as_us(results["none"])
     budgets = {  # spec 08 v1 budgets (amended by R76; v2 targets in brackets): increase over no scenes; µs
         "none": ("≤ 0.05 ms CPU (AngelScript)", lambda r: as_us(r) <= 50, lambda r: as_us(r)),
-        "canonical": ("≤ 5.0 ms CPU [v2 ≤ 0.5 ms total]", lambda r: as_us(r) - base + r["dllCpuUsMedian"] <= 5000,
+        "canonical": ("≤ 6.0 ms CPU [v2 ≤ 0.5 ms total]", lambda r: as_us(r) - base + r["dllCpuUsMedian"] <= 6000,
                       lambda r: as_us(r) - base + r["dllCpuUsMedian"]),
         "mixed512": ("≤ 20 ms CPU [v2 ≤ 2.5 ms total]", lambda r: as_us(r) - base + r["dllCpuUsMedian"] <= 20000,
                      lambda r: as_us(r) - base + r["dllCpuUsMedian"]),

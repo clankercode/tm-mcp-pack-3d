@@ -457,10 +457,12 @@ in reversed-Z (`research/tm2020/dx11-render/06-frame-graph-draw-order.md`).
 - **Reading the pointer.** The pointer chain from `CDx11Viewport` to the `ID3D11Texture2D` is private. Like
   the device offsets, it is part of the **build profile** (`sceneDepth` chain, § Binding step 1), and Task 17
   probe P1 confirms it. The E++ structs (`tm-editor-plus-plus/src/DevStructs/Game/Viewport.as`,
-  `codegen/Game/Viewport.xtoml`, `codegen/Plug/CPlugBitmap.xtoml`) give this candidate:
-  - `viewport + 0x1620` → `CPlugBitmap` (HyperZ). `DepthBufferBitmap` at `+0x16C0` is the alternative.
-    Openplanet also reflects the nod as `CVisionResourceFile.BitmapHyperZ` (`viewport + 0x1170`), which
-    is a typed cross-check that the raw read found the same nod.
+  `codegen/Game/Viewport.xtoml`, `codegen/Plug/CPlugBitmap.xtoml`) name the slots, and the live probe
+  (P1, `docs/evidence/world-layer-probes.md`) fixes the addresses for the verified build:
+  - viewport `+ 0x1640` → `CPlugBitmap` (the scene depth; **measured** — the E++ `+0x1620` HyperZ and
+    `+0x16C0` DepthBuffer slots are null in this build; `DepthBuffer` at `+0x16C0` remains the alternative
+    slot a future build may use). Openplanet also reflects a nod at `CVisionResourceFile.BitmapHyperZ`
+    (`viewport + 0x1170`), which is a typed cross-check that the raw read found the same nod.
   - bitmap `+ 0xA8` → the render info (E++ `DRenderInfo`, about 0x280 bytes);
   - render info `+ 0x258` → `ID3D11Texture2D`.
 

@@ -1,0 +1,50 @@
+diff --git a/src/Api.as b/src/Api.as
+index 3c92217..94c52fb 100644
+--- a/src/Api.as
++++ b/src/Api.as
+@@ -131,6 +131,9 @@ namespace Draw3D {
+         frame["renderUs"] = g_frameTimes.renderUs;    // Render(): D3_DrawNow (or vector) + callouts
+         frame["renderMeanUs"] = g_frameTimes.renderMeanUs;
+         frame["gameFrame"] = double(Time::FrameCount); // the game's frame counter, for windows in either mode
++        auto vp = Json::Array(); // PROBE
++        for (uint i = 0; i < g_vprof.Length; i++) { vp.Add(g_vprof[i]); g_vprof[i] = 0; }
++        frame["vprof"] = vp;
+         frame["budgetSkipped"] = int(g_native.budgetSkipped);
+         o["frame"] = frame;
+         o["mapEpoch"] = int(g_epoch.epoch);
+diff --git a/src/Vector.as b/src/Vector.as
+index 41954b5..27cdc2e 100644
+--- a/src/Vector.as
++++ b/src/Vector.as
+@@ -1,4 +1,5 @@
+ namespace Draw3D {
++    array<float> g_vprof = {0, 0, 0, 0, 0, 0}; // PROBE path, box, sphere, ring, begin, n
+     // The camera is exactly the origin for homogeneous x, y and w. Use the matrix's
+     // linear part on a camera-relative input, without its rounded translation terms.
+     vec3 VectorClipPoint(CamSnap@ c, const vec3 &in p) {
+@@ -660,15 +661,21 @@ namespace Draw3D {
+             g_vectorItems[count++].Set(i, e, s.cam);
+         }
+         if (count == 0) return;
++        g_vprof[5] = g_vprof[5] + 1;
+         g_vectorItems.SortAsc(0, count);
++        int64 vb = Time::MicroStamp;
+         VectorBegin(s.cam);
++        g_vprof[4] = g_vprof[4] + float(Time::MicroStamp - vb);
+         for (uint i = 0; i < count; i++) {
+             auto e = s.objs[g_vectorItems[i].index];
+             vec4 color = VectorColor(e);
+-            if (e.o.kind == "path") VectorPath(e, s.cam, color);
+-            else if (e.o.kind == "box") VectorBox(e, s.cam, color);
+-            else if (e.o.kind == "sphere") VectorSphere(e, s.cam, color);
+-            else if (e.o.kind == "ring") VectorRing(e, s.cam, color);
++            int64 vt = Time::MicroStamp;
++            uint k = 0;
++            if (e.o.kind == "path") { VectorPath(e, s.cam, color); k = 0; }
++            else if (e.o.kind == "box") { VectorBox(e, s.cam, color); k = 1; }
++            else if (e.o.kind == "sphere") { VectorSphere(e, s.cam, color); k = 2; }
++            else if (e.o.kind == "ring") { VectorRing(e, s.cam, color); k = 3; }
++            g_vprof[k] = g_vprof[k] + float(Time::MicroStamp - vt);
+         }
+         nvg::Restore();
+     }

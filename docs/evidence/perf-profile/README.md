@@ -67,3 +67,34 @@ short-circuit), even if those fixes cost nothing:
 - canonical: eval, stats and native Render with the callout already exceed it.
 
 Vector needs a redesign beyond caching. Only "no scenes" is reachable as contracted.
+
+## R76-3: vector pass (one bounded, profile-guided round)
+
+Probe: per-kind timers around each `Vector*` call in RenderVector (`vprof-probe.patch`, read by `vprof.py`). The canonical
+scene, static view, Renderer = Vector, on l5. These are DEV-build measurements in µs per frame, averaged over ~250 frames.
+
+| Build | path | box | sphere | begin |
+|---|---|---|---|---|
+| before (09162a4) | 2886 | 441 | 36 | 9 |
+| + each span vertex transformed once (route, ring, box edges) | 2095 | 394 | 33 | 9 |
+| + the shared span endpoint projected once | 1987 | 417 | 32 | 9 |
+| + box corners transformed once for faces and edges (final) | 1987 | 380 | 33 | 9 |
+
+- **Path:** −31 %. **Box:** −14 %.
+- **What changed:**
+  - Before, a route span cost ~6 `VectorClipPoint` calls: two `VectorW`, two in `VectorProjectSegment`, and two more
+    `VectorW` in `VectorStrokePath.Add`. It now costs one, because the previous span's end is reused.
+  - The shared endpoint's pixel is reused too.
+  - A box's 8 corners are transformed once instead of ~36 times.
+  - The arithmetic is unchanged: the same `VectorClipPoint`, `VectorClipSpanAt` and `VectorProjectClip` run on the
+    same inputs.
+- **What remains:**
+  - The flattened route is ~100 spans, each with its own NanoVG `LineTo`.
+  - It also pays `RouteSpan` lerps, the dash loop and the cap trims, at ~0.1–0.5 µs per AS op.
+  - Reaching ≤ 1 ms needs fewer spans or a native vector path. That is a redesign, which is out of scope per R76.
+- **Visual parity:** `vparity.py` captures a static mixed vector scene (halo, static dashes, near-clipped path, dashed
+  tube with caps, chevrons, closed loop, filled and dashed boxes, ring) three times per build.
+  - Across the before and after builds, only rows 8–32 × cols 912–1000 differ by more than 30 in every pairing.
+    That region is the game clock (22:14 → 22:15).
+  - Every mark pixel matches within same-build noise.
+  - Live A8 (vector fallback) and A3 pass on the final build.

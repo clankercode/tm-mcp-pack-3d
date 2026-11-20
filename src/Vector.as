@@ -49,7 +49,13 @@ namespace Draw3D {
     bool VectorClipSpan(CamSnap@ c, const vec3 &in a, const vec3 &in b, vec3 &out ca, vec3 &out cb,
                         double &out ta, double &out tb) {
         if (c is null || !c.ok) return false;
-        vec3 x = VectorClipPoint(c, a), y = VectorClipPoint(c, b);
+        return VectorClipSpanAt(c, VectorClipPoint(c, a), VectorClipPoint(c, b), ca, cb, ta, tb);
+    }
+
+    // The same near cut from the span's clip points (VectorClipPoint), for callers that already hold them.
+    bool VectorClipSpanAt(CamSnap@ c, const vec3 &in x, const vec3 &in y, vec3 &out ca, vec3 &out cb,
+                          double &out ta, double &out tb) {
+        if (c is null || !c.ok) return false;
         if (!Finite(x) || !Finite(y) || !VectorNearRange(x.z, y.z, c.nearZ, ta, tb)) return false;
         ca = ta == 0.0 ? x : VectorNearClip(x, y, ta, c.nearZ);
         cb = tb == 1.0 ? y : VectorNearClip(x, y, tb, c.nearZ);
@@ -62,12 +68,20 @@ namespace Draw3D {
     }
 
     uint ClipPolygonInto(const array<vec3> &in poly, CamSnap@ c, array<vec3>@ outPoly) {
+        if (c is null || !c.ok || poly.IsEmpty()) return 0;
+        array<vec3> clip(poly.Length);
+        for (uint i = 0; i < poly.Length; i++) clip[i] = VectorClipPoint(c, poly[i]);
+        return ClipPolygonClipInto(clip, c, outPoly);
+    }
+
+    // The same near cut from the polygon's clip points (VectorClipPoint).
+    uint ClipPolygonClipInto(const array<vec3> &in poly, CamSnap@ c, array<vec3>@ outPoly) {
         uint n = 0;
         if (c is null || !c.ok || poly.IsEmpty()) return 0;
-        vec3 a = VectorClipPoint(c, poly[poly.Length - 1]);
+        vec3 a = poly[poly.Length - 1];
         float wa = a.z;
         for (uint i = 0; i < poly.Length; i++) {
-            vec3 b = VectorClipPoint(c, poly[i]);
+            vec3 b = poly[i];
             float wb = b.z;
             if (!Finite(a) || !Finite(b)) return 0;
             bool ina = wa <= -c.nearZ, inb = wb <= -c.nearZ;
@@ -134,6 +148,9 @@ namespace Draw3D {
     class VectorStrokePath {
         vec2 last;
         bool open;
+        // AddClip: the previous span's unclipped end and its pixel, reused when the next span starts there.
+        vec3 lastClip;
+        bool haveLastClip;
 
         void Add(const vec2 &in a, const vec2 &in b, bool join = true) {
             if ((b - a).LengthSquared() < 1e-8f) return;
@@ -144,10 +161,24 @@ namespace Draw3D {
         }
 
         void Add(CamSnap@ c, const vec3 &in a, const vec3 &in b, bool join = true) {
-            vec2 x, y;
-            if (!VectorProjectSegment(c, a, b, x, y)) { open = false; return; }
-            Add(x, y, join && VectorW(c, a) <= -c.nearZ);
-            if (VectorW(c, b) > -c.nearZ) open = false;
+            if (c is null || !c.ok) { open = false; return; }
+            AddClip(c, VectorClipPoint(c, a), VectorClipPoint(c, b), join);
+        }
+
+        // From the span's clip points: each vertex is transformed once (T14b, R76).
+        void AddClip(CamSnap@ c, const vec3 &in x, const vec3 &in y, bool join = true) {
+            vec3 ca, cb;
+            double ta, tb;
+            vec2 p, q;
+            bool reuse = haveLastClip && x.x == lastClip.x && x.y == lastClip.y && x.z == lastClip.z;
+            haveLastClip = false;
+            if (!VectorClipSpanAt(c, x, y, ca, cb, ta, tb)) { open = false; return; }
+            if (reuse && ta == 0.0) p = last;
+            else if (!VectorProjectClip(c, ca, p)) { open = false; return; }
+            if (!VectorProjectClip(c, cb, q)) { open = false; return; }
+            Add(p, q, join && x.z <= -c.nearZ);
+            if (y.z > -c.nearZ) open = false;
+            else { lastClip = y; haveLastClip = last == q; }
         }
     }
 
@@ -204,11 +235,13 @@ namespace Draw3D {
         return phase + FloorD((s - phase) / period) * period;
     }
 
-    void VectorDashLine(VectorStrokePath@ path, CamSnap@ c, const vec3 &in a, const vec3 &in b,
-                        double s0, double s1, Dash@ dash, double phase, float width, bool join = true) {
+    // From the span's clip points (VectorClipPoint): each vertex is transformed once by the caller (T14b, R76).
+    void VectorDashLineClip(VectorStrokePath@ path, CamSnap@ c, const vec3 &in x, const vec3 &in y,
+                            double s0, double s1, Dash@ dash, double phase, float width, bool join = true) {
         vec3 ca, cb;
         double ta, tb, head, tail;
-        if (!VectorClipSpan(c, a, b, ca, cb, ta, tb) || !VectorDashBounds(c, ca, cb, width, head, tail)) {
+        path.haveLastClip = false;
+        if (!VectorClipSpanAt(c, x, y, ca, cb, ta, tb) || !VectorDashBounds(c, ca, cb, width, head, tail)) {
             path.open = false;
             return;
         }
@@ -271,12 +304,13 @@ namespace Draw3D {
     const array<uint> kVectorBoxFaces = {0,4,6,2, 1,3,7,5, 0,1,5,4, 2,6,7,3, 0,2,3,1, 4,5,7,6};
 
     // Render is serial and does not yield; one scratch set serves every box and face.
-    array<vec3> g_vectorCorners(8), g_vectorFace(4), g_vectorClipped(5);
+    // g_vectorCornerClip: each corner transformed once (VectorClipPoint) for every face and edge (T14b, R76).
+    array<vec3> g_vectorCorners(8), g_vectorCornerClip(8), g_vectorFace(4), g_vectorClipped(5);
     array<float> g_vectorFaceDepths(6);
     array<uint> g_vectorFaceOrder(6);
 
     bool VectorBoxFace(CamSnap@ c, const vec4 &in color) {
-        uint count = ClipPolygonInto(g_vectorFace, c, g_vectorClipped);
+        uint count = ClipPolygonClipInto(g_vectorFace, c, g_vectorClipped);
         if (count < 3) return false;
         nvg::BeginPath();
         for (uint j = 0; j < count; j++) {
@@ -306,6 +340,7 @@ namespace Draw3D {
             vec3 p = size * vec3((i & 1) != 0 ? 0.5f : -0.5f, (i & 2) != 0 ? 0.5f : -0.5f, (i & 4) != 0 ? 0.5f : -0.5f);
             if (o.oriented) p = VectorDirection(rot, p);
             corners[i] = e.center + p;
+            g_vectorCornerClip[i] = VectorClipPoint(c, corners[i]);
         }
         if (o.fill && o.fillOpacity > 0) {
             // Select the front shell (the inner shell when enclosed); four coplanar vertices per face.
@@ -332,7 +367,7 @@ namespace Draw3D {
             }
             for (uint i = 0; i < faceCount; i++) {
                 uint f = faces[i] * 4;
-                for (uint j = 0; j < 4; j++) g_vectorFace[j] = corners[kVectorBoxFaces[f + j]];
+                for (uint j = 0; j < 4; j++) g_vectorFace[j] = g_vectorCornerClip[kVectorBoxFaces[f + j]];
                 VectorBoxFace(c, VectorAlpha(color, o.fillOpacity));
             }
         }
@@ -343,9 +378,10 @@ namespace Draw3D {
         for (uint i = 0; i < 8; i++) {
             for (uint bit = 1; bit <= 4; bit *= 2) {
                 if ((i & bit) != 0) continue;
-                vec3 a = corners[i], b = corners[i | bit];
-                if (o.outlineDash is null) edges.Add(c, a, b, false);
-                else VectorDashLine(edges, c, a, b, 0, PathEdgeLength(a, b), o.outlineDash, e.dashPhase, width, false);
+                vec3 x = g_vectorCornerClip[i], y = g_vectorCornerClip[i | bit];
+                if (o.outlineDash is null) edges.AddClip(c, x, y, false);
+                else VectorDashLineClip(edges, c, x, y, 0, PathEdgeLength(corners[i], corners[i | bit]), o.outlineDash,
+                    e.dashPhase, width, false);
             }
         }
         VectorStroke(width, VectorAlpha(color, 0.95f));
@@ -563,11 +599,17 @@ namespace Draw3D {
             VectorStrokePath route;
             if (!tube) nvg::BeginPath();
             bool uncut = loop && !dashed;
+            // Each span vertex is transformed once: a span starting on a vertex reuses the previous span's end.
+            vec3 next;
+            bool haveNext = false;
             for (uint i = SpanAt(coreLo); coreLo < coreHi && i + 1 < g.cum.Length && g.cum[i] < coreHi; i++) {
                 double from, to;
                 vec3 a, b;
                 RouteSpan(i, coreLo, coreHi, from, to, a, b);
-                float wa = VectorW(cam, a), wb = VectorW(cam, b);
+                vec3 x = haveNext && from == g.cum[i] ? next : VectorClipPoint(cam, a), y = VectorClipPoint(cam, b);
+                haveNext = to == g.cum[i + 1];
+                next = y;
+                float wa = x.z, wb = y.z;
                 uncut = uncut && wa <= -cam.nearZ && wb <= -cam.nearZ;
                 if (wa > -cam.nearZ && wb > -cam.nearZ) { route.open = false; continue; }
                 if (tube) {
@@ -575,8 +617,8 @@ namespace Draw3D {
                     nvg::BeginPath();
                     route.open = false;
                 }
-                if (dashed) VectorDashLine(route, cam, a, b, from, to, o.dash, phase, width);
-                else route.Add(cam, a, b);
+                if (dashed) VectorDashLineClip(route, cam, x, y, from, to, o.dash, phase, width);
+                else route.AddClip(cam, x, y);
                 if (tube) {
                     VectorStroke(width, color);
                     // Varying-width strokes are submitted separately; join only at actual vertices.

@@ -4,155 +4,208 @@
   "title": "World layer, fast pan: occlusion edge vs the pillar, frame by frame",
   "shows": "Magenta box just behind the StructureBase pillar (so the pillar cuts a hole in it); the editor camera target pans +/-12 m sideways at a 2.5 s period (camera updates every ~0.1 s: sudden world jumps).",
   "expected": "The occlusion hole's edges stay on the pillar's silhouette in every frame (same-frame depth).",
-  "observed": "Over 21 moving frame pairs (pillar shifts up to 75.5 px/frame), the occlusion edge stayed on the pillar silhouette: |hole edge - pillar edge| median 1.0 px, p90 2.5 px, max 3.0 px; slope of edge offset vs world shift [0.002, -0.002] (stale depth: ~1); frames where the world moved and the hole did not: 0.",
+  "observed": "G9 metric (lossless): moving {'n': 29, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6} (world shifts up to 43.8 px/frame); within-clip low-motion frames {'n': 57, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6}; offset-vs-shift slope [-0.004, 0.006] (stale: ~1); frames where the world moved and the hole did not: 0. G9 motion bound (<= 2 px max): pass.",
   "surprise": false,
   "measurements": {
-    "distinctFramesAnalysed": 180,
-    "framesMeasured": 180,
-    "pairs": 179,
-    "movingPairs": 21,
+    "source": "lag-pan.lossless.mkv",
+    "distinctFramesAnalysed": 87,
+    "framesMeasured": 87,
+    "still": {
+      "n": 57,
+      "medianPx": 1.0,
+      "p95Px": 1.57,
+      "maxPx": 1.6
+    },
+    "moving": {
+      "n": 29,
+      "medianPx": 1.0,
+      "p95Px": 1.57,
+      "maxPx": 1.6
+    },
     "pairsDetail": [
       {
-        "worldShiftPx": -66.0,
-        "holeShiftPx": -65.0,
-        "offL": -1.5,
-        "offR": -0.5
+        "worldShiftPx": -32.75,
+        "holeShiftPx": -32.5,
+        "offL": 1.48,
+        "offR": -1.0
       },
       {
-        "worldShiftPx": -37.5,
-        "holeShiftPx": -37.0,
-        "offL": -0.5,
-        "offR": -0.5
+        "worldShiftPx": -41.25,
+        "holeShiftPx": -41.0,
+        "offL": -0.0,
+        "offR": 0.42
       },
       {
-        "worldShiftPx": -40.25,
-        "holeShiftPx": -40.0,
-        "offL": -0.5,
-        "offR": 0.0
+        "worldShiftPx": -43.75,
+        "holeShiftPx": -42.5,
+        "offL": -0.0,
+        "offR": -0.0
       },
       {
-        "worldShiftPx": -74.25,
-        "holeShiftPx": -74.0,
-        "offL": -0.5,
-        "offR": 0.5
+        "worldShiftPx": -39.5,
+        "holeShiftPx": -39.5,
+        "offL": 1.0,
+        "offR": -0.0
       },
       {
-        "worldShiftPx": -51.5,
-        "holeShiftPx": -51.0,
-        "offL": 0.0,
+        "worldShiftPx": -35.5,
+        "holeShiftPx": -36.0,
+        "offL": -0.0,
         "offR": 1.0
       },
       {
-        "worldShiftPx": 18.25,
-        "holeShiftPx": 18.0,
-        "offL": -0.5,
+        "worldShiftPx": -30.5,
+        "holeShiftPx": -30.5,
+        "offL": 0.14,
+        "offR": -1.57
+      },
+      {
+        "worldShiftPx": -24.5,
+        "holeShiftPx": -24.5,
+        "offL": -0.74,
+        "offR": -1.32
+      },
+      {
+        "worldShiftPx": -15.75,
+        "holeShiftPx": -16.0,
+        "offL": 1.0,
+        "offR": -1.39
+      },
+      {
+        "worldShiftPx": -4.75,
+        "holeShiftPx": -4.5,
+        "offL": 1.0,
+        "offR": 0.58
+      },
+      {
+        "worldShiftPx": 5.5,
+        "holeShiftPx": 5.0,
+        "offL": -0.6,
         "offR": 1.0
       },
       {
-        "worldShiftPx": 28.0,
-        "holeShiftPx": 28.0,
-        "offL": -1.0,
-        "offR": 1.5
+        "worldShiftPx": 17.25,
+        "holeShiftPx": 17.5,
+        "offL": 0.22,
+        "offR": -1.6
       },
       {
-        "worldShiftPx": 75.5,
-        "holeShiftPx": 75.0,
-        "offL": 0.0,
-        "offR": -0.5
+        "worldShiftPx": 28.62,
+        "holeShiftPx": 28.5,
+        "offL": -1.31,
+        "offR": 1.0
       },
       {
-        "worldShiftPx": 41.75,
-        "holeShiftPx": 42.0,
-        "offL": 0.0,
-        "offR": 0.0
+        "worldShiftPx": 34.12,
+        "holeShiftPx": 34.0,
+        "offL": 0.45,
+        "offR": 1.0
       },
       {
-        "worldShiftPx": 45.0,
-        "holeShiftPx": 45.0,
-        "offL": 0.0,
-        "offR": 0.0
+        "worldShiftPx": 36.5,
+        "holeShiftPx": 37.0,
+        "offL": -0.45,
+        "offR": -0.0
+      },
+      {
+        "worldShiftPx": 40.5,
+        "holeShiftPx": 40.0,
+        "offL": -0.0,
+        "offR": -0.0
       },
       {
         "worldShiftPx": 39.25,
-        "holeShiftPx": 39.0,
-        "offL": -1.5,
-        "offR": 1.0
-      },
-      {
-        "worldShiftPx": 27.25,
-        "holeShiftPx": 27.0,
-        "offL": -2.0,
-        "offR": 1.0
-      },
-      {
-        "worldShiftPx": 19.25,
-        "holeShiftPx": 18.0,
-        "offL": -3.0,
-        "offR": -0.5
-      },
-      {
-        "worldShiftPx": 9.0,
-        "holeShiftPx": 10.0,
+        "holeShiftPx": 39.5,
         "offL": -1.0,
-        "offR": -0.5
+        "offR": 1.57
       },
       {
-        "worldShiftPx": -9.75,
-        "holeShiftPx": -9.0,
-        "offL": -1.5,
-        "offR": 1.5
+        "worldShiftPx": 36.75,
+        "holeShiftPx": 36.0,
+        "offL": 0.45,
+        "offR": -1.0
       },
       {
-        "worldShiftPx": -18.75,
-        "holeShiftPx": -19.0,
+        "worldShiftPx": 31.5,
+        "holeShiftPx": 31.0,
+        "offL": 1.09,
+        "offR": 0.8
+      },
+      {
+        "worldShiftPx": 24.0,
+        "holeShiftPx": 25.0,
+        "offL": 0.36,
+        "offR": -1.0
+      },
+      {
+        "worldShiftPx": 14.25,
+        "holeShiftPx": 15.0,
+        "offL": 1.48,
+        "offR": -1.0
+      },
+      {
+        "worldShiftPx": 5.5,
+        "holeShiftPx": 5.5,
         "offL": -1.0,
-        "offR": 0.5
+        "offR": -1.0
       },
       {
-        "worldShiftPx": -25.75,
-        "holeShiftPx": -27.0,
-        "offL": -3.0,
-        "offR": 0.0
+        "worldShiftPx": -4.5,
+        "holeShiftPx": -4.5,
+        "offL": 1.09,
+        "offR": -0.58
       },
       {
-        "worldShiftPx": -34.75,
-        "holeShiftPx": -34.0,
-        "offL": -2.5,
-        "offR": 1.0
+        "worldShiftPx": -13.75,
+        "holeShiftPx": -14.0,
+        "offL": 1.57,
+        "offR": 0.47
       },
       {
-        "worldShiftPx": -37.75,
+        "worldShiftPx": -24.0,
+        "holeShiftPx": -25.5,
+        "offL": -0.0,
+        "offR": -1.0
+      },
+      {
+        "worldShiftPx": -31.5,
+        "holeShiftPx": -30.5,
+        "offL": 1.3,
+        "offR": -1.0
+      },
+      {
+        "worldShiftPx": -36.0,
+        "holeShiftPx": -36.0,
+        "offL": -1.0,
+        "offR": -0.45
+      },
+      {
+        "worldShiftPx": -43.0,
+        "holeShiftPx": -42.5,
+        "offL": -0.0,
+        "offR": -0.0
+      },
+      {
+        "worldShiftPx": -40.25,
+        "holeShiftPx": -39.5,
+        "offL": -0.0,
+        "offR": -0.0
+      },
+      {
+        "worldShiftPx": -36.75,
         "holeShiftPx": -37.0,
-        "offL": -1.0,
-        "offR": 1.0
-      },
-      {
-        "worldShiftPx": -39.75,
-        "holeShiftPx": -40.0,
-        "offL": -1.5,
-        "offR": 1.0
-      },
-      {
-        "worldShiftPx": -38.75,
-        "holeShiftPx": -38.0,
-        "offL": 0.0,
-        "offR": 1.0
+        "offL": 0.45,
+        "offR": -0.03
       }
     ],
-    "edgeOffsetMedianPx": 1.0,
-    "edgeOffsetP90Px": 2.5,
-    "edgeOffsetMaxPx": 3.0,
-    "worldShiftMaxPx": 75.5,
+    "worldShiftMaxPx": 43.8,
     "framesWorldMovedHoleDidNot": 0,
     "offsetVsShiftSlope": [
-      0.002,
-      -0.002
+      -0.004,
+      0.006
     ],
-    "allFramesOffsetMedianPx": [
-      -1.0,
-      0.5
-    ],
-    "method": "Per distinct frame: occlusion-hole edges (magenta gap) minus pillar edges (grey run above and below the box, averaged); per consecutive pair the world (pillar) shift vs the hole shift. Same-frame depth keeps the edge offset at ~0 px at any world shift (slope of offset vs shift ~0); one-frame-stale depth offsets it by the shift (slope ~ -1 on the trailing/leading edges)."
+    "method": "G9 metric on the LOSSLESS capture (an H.264 4:2:0 encode alone moves a magenta edge by up to ~2 px: measured,",
+    "g9Motion": "pass"
   },
   "video": {
     "codec": "h264",
@@ -162,20 +215,20 @@
     "containerFps": 60.0,
     "frames": 300,
     "durationS": 5.0,
-    "bytes": 2308573
+    "bytes": 2492460
   },
-  "distinctFrames": 148,
-  "decodedFrames": 228,
-  "distinctFps": 29.6,
+  "distinctFrames": 135,
+  "decodedFrames": 243,
+  "distinctFps": 27.0,
   "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
-  "ffmpegStderr": "[x11grab @ 0x5b21e44a7100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+  "ffmpegStderr": "[x11grab @ 0x5d372d5bf1c0] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
   "rendererBefore": {
     "renderer": {
       "mode": "native"
     },
-    "framesDrawn": 12863,
-    "drawOpportunities": 16579,
-    "packetsAccepted": 12865,
+    "framesDrawn": 23908,
+    "drawOpportunities": 32960,
+    "packetsAccepted": 24078,
     "solidVerts": 36,
     "translucentVerts": 0,
     "strokeSegs": 12,
@@ -183,15 +236,15 @@
       "available": true,
       "context": "editor"
     },
-    "gameFrame": 650599
+    "gameFrame": 695377
   },
   "rendererAfter": {
     "renderer": {
       "mode": "native"
     },
-    "framesDrawn": 13125,
-    "drawOpportunities": 16841,
-    "packetsAccepted": 13127,
+    "framesDrawn": 24314,
+    "drawOpportunities": 33366,
+    "packetsAccepted": 24484,
     "solidVerts": 36,
     "translucentVerts": 0,
     "strokeSegs": 12,
@@ -199,9 +252,9 @@
       "available": true,
       "context": "editor"
     },
-    "gameFrame": 650861
+    "gameFrame": 695783
   },
-  "time": "2026-11-20 23:59:35 +1100",
+  "time": "2026-11-21 00:19:10 +1100",
   "display": ":105",
   "windowId": 62914563,
   "gamePid": 240959,
@@ -214,237 +267,368 @@
   "driveLog": [
     [
       0.001,
-      784.02
+      784.03
     ],
     [
-      0.087,
-      786.6
+      0.122,
+      787.62
     ],
     [
-      0.187,
-      789.43
+      0.222,
+      790.35
     ],
     [
-      0.287,
-      791.92
+      0.322,
+      792.69
     ],
     [
-      0.387,
-      793.91
+      0.422,
+      794.47
     ],
     [
-      0.487,
-      795.28
+      0.543,
+      795.75
     ],
     [
-      0.587,
-      795.95
+      0.643,
+      795.99
     ],
     [
-      0.695,
-      795.82
+      0.743,
+      795.48
     ],
     [
-      0.803,
-      794.83
+      0.843,
+      794.25
     ],
     [
-      0.903,
-      793.19
+      0.943,
+      792.37
     ],
     [
-      1.003,
-      790.99
+      1.045,
+      789.9
     ],
     [
-      1.106,
-      788.24
+      1.157,
+      786.79
     ],
     [
-      1.204,
-      785.39
+      1.266,
+      783.53
     ],
     [
-      1.304,
-      782.38
+      1.367,
+      780.52
     ],
     [
-      1.412,
-      779.25
+      1.467,
+      777.78
     ],
     [
-      1.512,
-      776.66
+      1.567,
+      775.43
     ],
     [
-      1.612,
-      774.53
+      1.668,
+      773.58
     ],
     [
-      1.712,
-      772.99
+      1.776,
+      772.37
     ],
     [
-      1.812,
-      772.15
-    ],
-    [
-      1.915,
-      772.06
-    ],
-    [
-      2.015,
-      772.74
-    ],
-    [
-      2.115,
-      774.13
-    ],
-    [
-      2.222,
-      776.28
-    ],
-    [
-      2.323,
-      778.82
-    ],
-    [
-      2.436,
-      782.06
-    ],
-    [
-      2.54,
-      785.21
-    ],
-    [
-      2.658,
-      788.65
-    ],
-    [
-      2.773,
-      791.6
-    ],
-    [
-      2.874,
-      793.69
-    ],
-    [
-      2.974,
-      795.15
-    ],
-    [
-      3.074,
-      795.9
-    ],
-    [
-      3.174,
-      795.91
-    ],
-    [
-      3.274,
-      795.16
-    ],
-    [
-      3.374,
-      793.72
-    ],
-    [
-      3.474,
-      791.67
-    ],
-    [
-      3.577,
-      789.06
-    ],
-    [
-      3.677,
-      786.2
-    ],
-    [
-      3.777,
-      783.2
-    ],
-    [
-      3.877,
-      780.24
-    ],
-    [
-      3.977,
-      777.53
-    ],
-    [
-      4.077,
-      775.22
-    ],
-    [
-      4.177,
-      773.46
-    ],
-    [
-      4.277,
-      772.36
-    ],
-    [
-      4.378,
+      1.879,
       772.0
     ],
     [
-      4.479,
-      772.4
+      1.979,
+      772.41
     ],
     [
-      4.578,
-      773.53
+      2.092,
+      773.74
     ],
     [
-      4.678,
-      775.32
+      2.207,
+      775.93
     ],
     [
-      4.779,
-      777.66
+      2.312,
+      778.55
     ],
     [
-      4.878,
-      780.38
+      2.411,
+      781.35
     ],
     [
-      4.978,
-      783.35
+      2.514,
+      784.41
     ],
     [
-      5.078,
-      786.34
+      2.614,
+      787.38
     ],
     [
-      5.18,
-      789.26
+      2.714,
+      790.14
     ],
     [
-      5.28,
-      791.77
+      2.813,
+      792.51
     ],
     [
-      5.38,
-      793.8
+      2.917,
+      794.4
+    ],
+    [
+      3.018,
+      795.56
+    ],
+    [
+      3.117,
+      796.0
+    ],
+    [
+      3.222,
+      795.65
+    ],
+    [
+      3.322,
+      794.56
+    ],
+    [
+      3.431,
+      792.63
+    ],
+    [
+      3.531,
+      790.28
+    ],
+    [
+      3.631,
+      787.54
+    ],
+    [
+      3.74,
+      784.31
+    ],
+    [
+      3.841,
+      781.29
+    ],
+    [
+      3.94,
+      778.48
+    ],
+    [
+      4.04,
+      776.0
+    ],
+    [
+      4.14,
+      774.03
+    ],
+    [
+      4.24,
+      772.68
+    ],
+    [
+      4.341,
+      772.04
+    ],
+    [
+      4.441,
+      772.17
+    ],
+    [
+      4.541,
+      773.03
+    ],
+    [
+      4.641,
+      774.59
+    ],
+    [
+      4.742,
+      776.74
+    ],
+    [
+      4.841,
+      779.34
+    ],
+    [
+      4.942,
+      782.25
+    ],
+    [
+      5.041,
+      785.24
+    ],
+    [
+      5.141,
+      788.18
+    ],
+    [
+      5.243,
+      790.89
+    ],
+    [
+      5.343,
+      793.12
+    ],
+    [
+      5.443,
+      794.77
+    ],
+    [
+      5.543,
+      795.75
+    ],
+    [
+      5.643,
+      795.99
+    ],
+    [
+      5.743,
+      795.47
+    ],
+    [
+      5.843,
+      794.24
+    ],
+    [
+      5.943,
+      792.36
+    ],
+    [
+      6.043,
+      789.96
+    ],
+    [
+      6.143,
+      787.18
+    ],
+    [
+      6.245,
+      784.15
+    ],
+    [
+      6.345,
+      781.16
+    ],
+    [
+      6.445,
+      778.35
+    ],
+    [
+      6.545,
+      775.89
+    ],
+    [
+      6.645,
+      773.95
+    ],
+    [
+      6.746,
+      772.63
+    ],
+    [
+      6.846,
+      772.03
+    ],
+    [
+      6.949,
+      772.21
+    ],
+    [
+      7.049,
+      773.13
+    ],
+    [
+      7.149,
+      774.73
+    ],
+    [
+      7.249,
+      776.92
+    ],
+    [
+      7.349,
+      779.55
+    ],
+    [
+      7.449,
+      782.46
+    ],
+    [
+      7.549,
+      785.47
+    ],
+    [
+      7.651,
+      788.44
+    ],
+    [
+      7.751,
+      791.07
+    ],
+    [
+      7.851,
+      793.26
+    ],
+    [
+      7.998,
+      795.39
+    ],
+    [
+      8.098,
+      795.97
+    ],
+    [
+      8.198,
+      795.8
+    ],
+    [
+      8.298,
+      794.88
+    ],
+    [
+      8.398,
+      793.28
+    ],
+    [
+      8.498,
+      791.1
+    ],
+    [
+      8.6,
+      788.42
+    ],
+    [
+      8.701,
+      785.46
+    ],
+    [
+      8.801,
+      782.45
+    ],
+    [
+      8.902,
+      779.54
+    ],
+    [
+      9.001,
+      776.91
     ]
   ],
   "overlayHidden": true,
   "probe": {
     "dll": "draw3d_0100_0336bea5.dll (DRAW3D_DEV_PROBE build)",
-    "texture": "CDx11Viewport+0x1640 CPlugBitmap -> +0xA8 renderInfo -> +0x258 ID3D11Texture2D",
-    "desc": {
-      "w": 1920,
-      "h": 1058,
-      "format": "DXGI_FORMAT_R32G8X24_TYPELESS (19)",
-      "samples": 1,
-      "bindFlags": "0x48 DEPTH_STENCIL|SHADER_RESOURCE"
-    },
-    "srv": "R32_FLOAT_X8X24_TYPELESS (21)",
-    "reversedZ": true,
-    "clearValue": 0.0,
-    "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000 (camera NearZ/FarZ)",
-    "occlusionTest": "discard if w_scene*(1+0.002)+0.1 m < w_mark; Load at floor(SV_Position.xy) (same size, scale 1)",
-    "mode": 1
+    "texture": "CDx11Viewport+0x1640 -> +0xA8 -> +0x258",
+    "mode": 1,
+    "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000",
+    "occlusionTest": "discard if w_scene*(1+0.002)+0.1 m < w_mark; Load at floor(SV_Position.xy)",
+    "capture": "analysis on a lossless RGB 4:4:4 second output (libx264rgb crf 0); the MP4 is for viewing"
   }
 }

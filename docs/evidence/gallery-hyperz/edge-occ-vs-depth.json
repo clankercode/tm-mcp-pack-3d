@@ -1,0 +1,60 @@
+{
+  "id": "edge-occ-vs-depth",
+  "kind": "still",
+  "title": "Occlusion edge vs the pillar's DEPTH edge (lossless grab, 8x)",
+  "shows": "Left: occlusion on (magenta box behind the pillar, cut by the scene depth). Right: the same pose with the probe's depth visualiser (grey = linear view depth, far 200 m), the box drawn on top. 80x80 px around the pillar at the box's top edge, nearest-neighbour 8x.",
+  "crop": [
+    1112,
+    402,
+    1192,
+    482
+  ],
+  "pose": "editor camera target (784,24,754), hAngle 40, vAngle 15, distance 70",
+  "measurements": {
+    "note": "Lossless still grabs, 8 scanlines at the box's top edge; edges as 50% boundaries",
+    "holeVsDepthEdgePx": {
+      "pan": [
+        0.0,
+        0.0
+      ],
+      "orbit+40": [
+        0.47,
+        0.6
+      ],
+      "orbit-40": [
+        -0.6,
+        -0.47
+      ]
+    },
+    "depthEdgeVsColourEdgePx": {
+      "pan": [
+        0.0,
+        0.0
+      ],
+      "orbit+40": [
+        0.0,
+        0.0
+      ],
+      "orbit-40": [
+        0.0,
+        0.0
+      ]
+    },
+    "sameStillAfterH264yuv420Px": {
+      "pan": [
+        0.0,
+        0.0
+      ],
+      "orbit+40": [
+        1.5,
+        2.38
+      ],
+      "orbit-40": [
+        -2.38,
+        -0.47
+      ]
+    }
+  },
+  "observed": "The occlusion edge sits on the pillar's depth edge within 0.6 px; the depth edge coincides with the colour silhouette (0.0 px). Re-encoding the same still as H.264 4:2:0 alone moves the measured magenta edge by up to 2.4 px: the 3-5 px clip maxima were the lossy chroma, not the depth.",
+  "time": "2026-11-21 00:20:28 +1100"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "texture-debug",
+  "kind": "still",
+  "title": "Texture debug: the game's scene depth drawn full screen (HzProbe + D3_DevDepthProbe)",
+  "shows": "Probe mode 2: the composite pass shows the held texture (viewport +0x1640, R32G8X24 1920x1058) as linear view depth (log grey, far 200 m here), 8 m contours, blue = cleared (sky); Draw3D marks (the magenta box) on top.",
+  "pose": "editor camera target (784,24,754), hAngle 40, vAngle 15, distance 70",
+  "time": "2026-11-21 00:20:28 +1100"
+}

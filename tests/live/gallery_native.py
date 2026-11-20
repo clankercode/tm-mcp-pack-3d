@@ -138,7 +138,8 @@ def probe(path):
             "durationS": float(s["duration"]), "bytes": Path(path).stat().st_size}
 
 
-def clip(b, asset_id, title, shows, expected, seconds, drive=None, settle_s=2.0, hide_overlay=True, analyse=None):
+def clip(b, asset_id, title, shows, expected, seconds, drive=None, settle_s=2.0, hide_overlay=True, analyse=None,
+         lossless=False):
     """x11grab of the lease window at 60 fps (H.264 yuv420p, +faststart) while `drive(stop_event, t0)` runs in a
     thread; a poster JPG at the middle; real fps from ffprobe plus the distinct-frame rate."""
     time.sleep(settle_s)
@@ -165,6 +166,9 @@ def clip(b, asset_id, title, shows, expected, seconds, drive=None, settle_s=2.0,
                "-map", "0:v", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                "-pix_fmt", "yuv420p", "-r", "60", "-fps_mode", "cfr", "-t", str(seconds), "-movflags", "+faststart",
                str(mp4), "-map", "0:v", "-f", "framemd5", str(rawmd5)]
+        if lossless:  # RGB 4:4:4, crf 0, for edge measurements (4:2:0 chroma smears a magenta edge by ~2 px)
+            cmd += ["-map", "0:v", "-c:v", "libx264rgb", "-preset", "ultrafast", "-crf", "0", "-t", str(seconds),
+                    str(RAW / f"{asset_id}.lossless.mkv")]
         t0 = time.monotonic()
         proc = subprocess.Popen(cmd, env=env, stderr=subprocess.PIPE, text=True)
         th = None
@@ -185,7 +189,7 @@ def clip(b, asset_id, title, shows, expected, seconds, drive=None, settle_s=2.0,
     poster = OUT / f"{asset_id}.jpg"
     subprocess.run([*FFMPEG, "-ss", f"{meta_v['durationS'] / 2:.3f}", "-i", str(mp4), "-frames:v", "1", "-q:v", "2",
                     str(poster)], check=True)
-    observed = analyse(mp4, log) if analyse else {}
+    observed = analyse(RAW / f"{asset_id}.lossless.mkv" if lossless else mp4, log) if analyse else {}
     meta = {"id": asset_id, "kind": "clip", "title": title, "shows": shows, "expected": expected,
             "observed": observed.get("observed", ""), "surprise": observed.get("surprise", False),
             "measurements": {k: v for k, v in observed.items() if k not in ("observed", "surprise")},

@@ -412,7 +412,10 @@ A `world` scene's geometry is hidden wherever the game's own world is nearer. It
 `D3_DrawNow` pass as everything else, at Present, with one extra test: each world-layer fragment is compared
 with the game's **finished scene depth** for that pixel and discarded when the game's surface is nearer.
 No hook is installed and nothing is copied from inside the game's frame. The world layer replaces the
-reserved `visibility: "terrain"` field, which is removed (`04-scene-model.md` § Objects).
+reserved `visibility: "terrain"` field, which is removed as redundant (`04-scene-model.md` § Objects). The
+test is epp-3d's present-pass occlusion (a depth `Load` at `floor(SV_Position.xy)` with the reversed-Z
+mapping; `epp-3d/src/depth_sample.cpp`, `README.md` *The two passes*), applied to the game's own depth
+instead of a hooked copy.
 
 ### Why at Present, without hooks (R78)
 
@@ -420,14 +423,22 @@ reserved `visibility: "terrain"` field, which is removed (`04-scene-model.md` §
 |---|---|---|---|
 | **A. Sample the scene depth at Present** (chosen) | v1 | No hook, so the image lifetime, reload, unload and EppLines coexistence rules stay exactly as they are (§ Draw path, `07-packaging-lifecycle.md`). The pass keeps this frame's snapshot camera, so occlusion has no lag if the depth is this frame's (Gate G9). | The scene depth may be stale, cleared or reused by the time Present runs. Then G8/G9 fail, world scenes are skipped and reported, and the layer API still lands (R78). |
 | B. Own vtable hooks (epp-3d scene pass: slots 8, 33, 34, 53) | v2 | Process-lifetime hooks make the DLL effectively unloadable. They chain with EppLines' and XppRender's slot patches (XppRender's slot-8 hook stays installed after its plugin unloads, T14 I6). D3D11 on Windows rewrites slot 53 on the heap vtable. The scene pass draws with the previous frame's camera (about 10 px at 27.8 m/s, 30 m abeam, 60 fps; epp-3d README). | Marks stay over the UI in v1 (below). |
-| C. Delegate to EppLines' installed hooks | rejected | `epp_lines.dll` exports no draw callback: its headers (`epp_lines.h`, `epp_mesh.h`, `epp_fx.h`, `epp_perf.h` at `68a60a9`) declare only setters, loaders and stats. It would also be a runtime dependency on EppLines, which the plan's constraints forbid. | — |
-| D. Native game objects (items, blocks, ghosts) | rejected | No filled translucent volumes, screen-width strokes or per-frame animation; it mutates the map. | — |
+| C. Delegate to `epp_lines.dll`'s scene pass through its owner mesh API (`EppMesh_OwnerAcquire`, `OwnerCreateRaw`/`OwnerUpdateRaw`, `OwnerAddInstance`, `OwnerSetFlags` with `EPP_MESH_PASS_SCENE`; `epp-3d/include/epp_mesh.h` at `68a60a9`) | deferred | Feasible in shape: raw vertices carry linear RGBA colour (36-byte vertex: position, normal, uv, colour) and there is `EPP_MESH_BLEND_ADD`. But that blend is additive only: there is no premultiplied source-over, so translucent box fills and halos can't match the overlay. Animated geometry is a per-tick `OwnerUpdateRaw` of whole meshes. The world layer would exist only while EppLines/XppRender has loaded and hooked that DLL, whose lifetime and hook chain we don't own. Draw3D would need a runtime dependency the plan forbids. It inherits B's one-frame camera lag. | — |
+| D. Native game objects (items, blocks, ghosts) | deferred | No filled translucent volumes, screen-width strokes or per-frame animation; it mutates the map. | — |
 
-**What option A does not give:** world marks still draw **over** the game's UI (editor toolbars,
-manialinks, the pause menu) and over Openplanet's overlay, exactly like `overlay` marks, because the pass
-still runs at Present. This is a documented v1 limitation, stated in Status and in the tool descriptions.
+**What option A does not give: being under the UI.** Both layers draw **over** the game's UI (editor
+toolbars and inventory, manialinks such as the HUD and the pause menu) and over Openplanet's own UI. This
+is a documented v1 limitation, stated in Status (`layers.world.overUi`) and in the tool descriptions.
+Without hooks there is nothing to mask with:
+- Openplanet has no callback earlier in the frame: `RenderEarly` is `Render` called before the other
+  plugins, still at Present (Openplanet docs, *Plugin callbacks*).
+- The game draws its UI straight into the LDR chain and the backbuffer (trace b194–b201,
+  `research/tm2020/dx11-render/06-frame-graph-draw-order.md`). There is no separate UI texture or coverage
+  mask in the trace, and none reflected in `OpenplanetNext.json`.
+
+The G-native captures (c30512a) recorded the order: world < game UI < Draw3D marks < Openplanet windows.
 Drawing under the UI needs the scene pass (option B), recorded as v2. Since the pass is after
-post-processing, world marks are not graded and do not bloom, as for the overlay.
+post-processing, world marks are not graded and do not bloom, the same as the overlay.
 
 ### Finding the scene depth
 
@@ -439,9 +450,23 @@ in reversed-Z (`research/tm2020/dx11-render/06-frame-graph-draw-order.md`).
 
 - **Reading the pointer.** The pointer chain from `CDx11Viewport` to the `ID3D11Texture2D` is private. Like
   the device offsets, it is part of the **build profile** (`sceneDepth` chain, § Binding step 1), and Task 17
-  probe P1 decides it. Candidates are `viewport+0x1170` → `CVisionResourceFile` → `BitmapHyperZ` →
-  the bitmap's GPU texture, and `viewport+0x15C8`. An unknown build reads nothing, and its world layer is
+  probe P1 confirms it. The E++ structs (`tm-editor-plus-plus/src/DevStructs/Game/Viewport.as`,
+  `codegen/Game/Viewport.xtoml`, `codegen/Plug/CPlugBitmap.xtoml`) give this candidate:
+  - `viewport + 0x1620` → `CPlugBitmap` (HyperZ). `DepthBufferBitmap` at `+0x16C0` is the alternative.
+    Openplanet also reflects the nod as `CVisionResourceFile.BitmapHyperZ` (`viewport + 0x1170`), which
+    is a typed cross-check that the raw read found the same nod.
+  - bitmap `+ 0xA8` → the render info (E++ `DRenderInfo`, about 0x280 bytes);
+  - render info `+ 0x258` → `ID3D11Texture2D`.
+
+  E++'s `viewport + 0x15C8` ("ReShade identifies this as the depth buffer, ptr matches") is the second
+  candidate. The dx11 research gives a third route, `CPlugBitmap + 0x178` → the GPU descriptor, whose
+  typed SRV is at `+0xD8` and DSV at `+0x118` (`dx11-render/02-textures.md`). Only the texture pointer
+  crosses the ABI; the DLL makes its own view. An unknown build reads nothing, and its world layer is
   unavailable. Each hop uses `Dev::SafeReadUInt64` and must be non-null and 8-byte aligned.
+- **No FID route.** Max recalled a `HyperZ.Texture.gbx`-like FID. The FID would give the `CPlugBitmap` nod
+  that the viewport already points at, not its GPU texture, so the private hops from the bitmap are needed
+  either way. P1 logs whether `Fids::GetGame`/`GetFake` resolve such a FID (a typed cross-check of the
+  bitmap nod only).
 - **Sampling.** `Render()` reads the chain on every frame that has world content, then calls
   `D3_SetSceneDepth(ptr, token)` and `D3_DrawNow(token)` in the same callback, with no yield between them.
   This is the binding rule (§ Binding step 0): inside Present the game cannot free or replace a texture it
@@ -487,7 +512,7 @@ slack(z) = worldSlackM + worldSlackPerM × z       # header fields; producer def
 ```
 
 - **Linearising.** Reversed-Z with the snapshot's near and far planes: `z = n·f / (n + d·(f − n))`. With no
-  far plane, `z = n / d` (the reference's infinite-far row, `mesh_depth_row`). Probe P3 decides which one
+  far plane, `z = n / d` (the reference's infinite-far row, `mesh_depth_row`). Probe P2 decides which one
   the game uses and whether its planes are the `CHmsCamera` planes the snapshot already carries. If it can't
   decide, the infinite-far form is used: it is exact near the camera, and the slack absorbs its error at
   distance.
@@ -549,7 +574,9 @@ Overlay and world marks share one pass, one snapshot and one camera. The snapsho
 the presented frame (G1: ≤ 1.43 px worst offset under a 90°/s orbit). World occlusion therefore lags only
 if the scene depth read at Present belongs to another frame. Gate G9 measures this directly, under orbit,
 car and pan motion: the offset between the occluder's silhouette in the game's image and the edge where
-the world mark is cut must be ≤ 2 px at 1080p, per frame. As a scale: one frame of stale depth under a
+the world mark is cut must be ≤ 1 px with a still camera and ≤ 2 px in motion at 1080p, per frame. The
+still bound is one depth texel at render scale 100 %. The motion bound matches G1's camera-alignment
+budget, and it covers MSAA edge coverage on both images. As a scale: one frame of stale depth under a
 90°/s orbit at 60 fps is 1.5° of view, about 20 px at a 70° vertical field of view on 1080 px
 (`f = 540 / tan 35° ≈ 771 px`). G9 can't miss that. There is no extrapolation, because there is no lag to
 correct. If G9 fails, the world layer is unavailable with `gate_failed:G9`; it does not ship with lagged

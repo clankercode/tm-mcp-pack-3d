@@ -1,0 +1,73 @@
+{
+ "id": "world-depth-behind",
+ "kind": "still",
+ "title": "A mark BEHIND solid map geometry (native)",
+ "shows": "Magenta box at z 780-800 behind a 2-block DecoWallBase wall at z 832-864; camera at [784, 49.5202, 1047.42] looking -z.",
+ "expected": "v1: the box draws OVER the wall (private depth buffer; no world occlusion).",
+ "observed": "The magenta box is drawn fully over the opaque wall that is between it and the camera: no world occlusion.",
+ "surprise": false,
+ "measurements": {
+  "magentaPx": 9096,
+  "magentaBox": [
+   907,
+   434,
+   1019,
+   514
+  ],
+  "cameraPosition": [
+   784,
+   49.5202,
+   1047.42
+  ]
+ },
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 50307,
+  "drawOpportunities": 74374,
+  "packetsAccepted": 51299,
+  "solidVerts": 72,
+  "translucentVerts": 0,
+  "strokeSegs": 24,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 460971
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 50513,
+  "drawOpportunities": 74580,
+  "packetsAccepted": 51505,
+  "solidVerts": 72,
+  "translucentVerts": 0,
+  "strokeSegs": 24,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 461177
+ },
+ "time": "2026-11-20 22:38:35 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/world-depth-behind.png",
+ "pixelMd5": "c9746b509f088f51ca6c5f10d2f5e8ed",
+ "overlayHidden": true
+}

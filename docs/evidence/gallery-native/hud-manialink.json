@@ -1,0 +1,74 @@
+{
+ "id": "hud-manialink",
+ "kind": "still",
+ "title": "Render order: native marks vs the race HUD (manialinks)",
+ "shows": "Test drive on a straight road: an opaque magenta band placed in front of the car camera across the lower screen, where the race HUD manialinks (chrono, speed) draw; a ring and callout anchored to the car.",
+ "expected": "v1 draws over the HUD (Present-time composite).",
+ "observed": "The opaque native band hides the race chrono: marks over the HUD.",
+ "surprise": false,
+ "measurements": {
+  "magentaPx": 931413,
+  "magentaBox": [
+   0,
+   562,
+   1915,
+   1049
+  ],
+  "cameraContext": {
+   "available": true,
+   "context": "playground"
+  },
+  "chronoWhitePxInsideBandRows": 0,
+  "chronoCrop": "hud-manialink-chrono.png"
+ },
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 82313,
+  "drawOpportunities": 130813,
+  "packetsAccepted": 84801,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 60,
+  "camera": {
+   "available": true,
+   "context": "playground"
+  },
+  "gameFrame": 517335
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 82471,
+  "drawOpportunities": 130971,
+  "packetsAccepted": 84959,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 60,
+  "camera": {
+   "available": true,
+   "context": "playground"
+  },
+  "gameFrame": 517493
+ },
+ "time": "2026-11-20 23:02:39 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/hud-manialink.png",
+ "pixelMd5": "fb010df1cf50fd0754088afdf14cd260",
+ "overlayHidden": true
+}

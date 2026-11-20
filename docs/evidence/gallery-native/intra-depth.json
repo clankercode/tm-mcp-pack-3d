@@ -1,0 +1,60 @@
+{
+ "id": "intra-depth",
+ "kind": "still",
+ "title": "Native marks occlude each other (private depth buffer)",
+ "shows": "An opaque box, a sphere intersecting it and a tube passing through both.",
+ "expected": "Correct mutual occlusion along the intersection curves: the private depth buffer resolves marks against marks (not against the world).",
+ "observed": "Box, sphere and tube interpenetrate with correct mutual occlusion along their intersection curves (private depth buffer): marks occlude marks. The pillar and wall (map geometry) behind them are overdrawn regardless.",
+ "surprise": false,
+ "measurements": {},
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 54377,
+  "drawOpportunities": 78588,
+  "packetsAccepted": 55372,
+  "solidVerts": 2148,
+  "translucentVerts": 0,
+  "strokeSegs": 60,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 465185
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 54585,
+  "drawOpportunities": 78796,
+  "packetsAccepted": 55580,
+  "solidVerts": 2148,
+  "translucentVerts": 0,
+  "strokeSegs": 60,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 465393
+ },
+ "time": "2026-11-20 22:40:21 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/intra-depth.png",
+ "pixelMd5": "9e6847152ac872d9d943ec4a92c3ec1c",
+ "overlayHidden": true
+}

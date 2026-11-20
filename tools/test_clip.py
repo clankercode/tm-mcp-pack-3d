@@ -689,3 +689,28 @@ assert signal.getsignal(signal.SIGINT) == original_handler
                              str(tmp_path), str(clip.LOCK_DIR)], capture_output=True, text=True, timeout=4)
     assert result.returncode == 0, result.stderr
     assert result.stderr.count("clip: interrupted") == 1
+
+
+def test_instance_display_reads_the_game_pid_environment(clip, monkeypatch, tmp_path):
+    """A lease on a nested Xwayland: the capture display is the game's own DISPLAY when that X socket exists; the
+    desktop :0 otherwise (unknown pid, no DISPLAY, or a dead display)."""
+    real_path = clip.Path
+
+    class FakePath(type(real_path())):
+        def read_bytes(self):
+            if str(self) == "/proc/4242/environ":
+                return b"HOME=/x\0DISPLAY=:105\0TM_INSTANCE=5\0"
+            if str(self) == "/proc/4343/environ":
+                return b"DISPLAY=:107\0"
+            raise FileNotFoundError(str(self))
+
+        def exists(self):
+            return str(self) == "/tmp/.X11-unix/X105"
+
+    monkeypatch.setattr(clip, "Path", FakePath)
+    assert clip.instance_display([4242]) == ":105"
+    assert clip.instance_display([4343]) == ":0"  # its display is not live
+    assert clip.instance_display([1]) == ":0"
+    assert clip.instance_display(None) == ":0"
+    env = clip.capture_env(":105")
+    assert env["DISPLAY"] == ":105" and "XAUTHORITY" not in env

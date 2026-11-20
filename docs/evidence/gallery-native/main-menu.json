@@ -1,0 +1,49 @@
+{
+ "id": "main-menu",
+ "kind": "still",
+ "title": "Main menu: are marks drawn?",
+ "shows": "After BackToMainMenu from the editor with a magenta box scene open: the main menu and Draw3D.Status.",
+ "expected": "No marks (scenes are map-scoped; the map epoch ends with the map).",
+ "status": {
+  "renderer": {
+   "mode": "native"
+  },
+  "camera": {
+   "available": true,
+   "context": "menu"
+  },
+  "scenes": {
+   "mcp": 1
+  },
+  "native": {
+   "framesDrawn": 81278,
+   "drawOpportunities": 128661,
+   "lastPacketBytes": 160
+  }
+ },
+ "magentaPx": 0,
+ "listScenes": {
+  "scenes": [
+   {
+    "ttlRemainingSec": 1780.82,
+    "objectCount": 1,
+    "scene": "gn",
+    "revision": 1,
+    "scope": "session",
+    "visible": true
+   }
+  ]
+ },
+ "time": "2026-11-20 23:01:40 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "mode": {
+  "calculatingShadows": false,
+  "mode": "Menu",
+  "curGameModeStr": "",
+  "loading": false
+ },
+ "observed": "No magenta on screen (0 px).",
+ "surprise": false,
+ "contentNote": "The lease's main menu shows the account's own car skin, a community event banner and character model, and the player name/rank: review before publishing this image outside the team."
+}

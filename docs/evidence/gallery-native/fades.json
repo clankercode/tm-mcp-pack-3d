@@ -1,0 +1,107 @@
+{
+ "id": "fades",
+ "kind": "clip",
+ "title": "Scene fade in and out (150 ms)",
+ "shows": "The canonical scene is created at 0.8 s and closed at 3.2 s with the default fade.",
+ "expected": "A short fade-in and fade-out rather than a pop.",
+ "observed": "Frames at 1.0 / 2.5 / 4.0 s: nothing, the full canonical scene, nothing (create called at 0.8 s, close at 3.2 s). The fade-in is visible frame by frame: the box's cyan coverage in a fixed region rises 0 -> 0.016 -> 0.033 -> 0.058 -> 0.134 -> 0.253 -> 0.286 between 1.117 s and 1.30 s (about 180 ms of partial-alpha frames, starting ~0.3 s after the create call, which is the bridge round trip).",
+ "surprise": false,
+ "measurements": {
+  "fadeInCoverage": [
+   [
+    1.117,
+    0.0158
+   ],
+   [
+    1.15,
+    0.0331
+   ],
+   [
+    1.2,
+    0.0584
+   ],
+   [
+    1.217,
+    0.1342
+   ],
+   [
+    1.25,
+    0.2531
+   ],
+   [
+    1.3,
+    0.2864
+   ]
+  ]
+ },
+ "video": {
+  "codec": "h264",
+  "pixFmt": "yuv420p",
+  "width": 1920,
+  "height": 1058,
+  "containerFps": 60.0,
+  "frames": 300,
+  "durationS": 5.0,
+  "bytes": 935414
+ },
+ "distinctFrames": 197,
+ "decodedFrames": 300,
+ "distinctFps": 39.4,
+ "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+ "ffmpegStderr": "[x11grab @ 0x611b0cbcb100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 74100,
+  "drawOpportunities": 107590,
+  "packetsAccepted": 75282,
+  "solidVerts": 0,
+  "translucentVerts": 0,
+  "strokeSegs": 0,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 494203
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 74202,
+  "drawOpportunities": 107861,
+  "packetsAccepted": 75386,
+  "solidVerts": 0,
+  "translucentVerts": 0,
+  "strokeSegs": 0,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 494475
+ },
+ "time": "2026-11-20 22:52:42 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "driveLog": [
+  [
+   1.134,
+   "create",
+   true
+  ],
+  [
+   3.527,
+   "close",
+   true
+  ]
+ ],
+ "overlayHidden": true
+}

@@ -1,0 +1,73 @@
+{
+ "id": "world-depth-front",
+ "kind": "still",
+ "title": "The same mark IN FRONT of the geometry (control)",
+ "shows": "Magenta box at z 900-920, between the camera and the wall.",
+ "expected": "Drawn over the wall (correctly, it is in front).",
+ "observed": "Drawn over the wall; looks the same as the behind case apart from its projected size, so a viewer cannot tell front from behind.",
+ "surprise": false,
+ "measurements": {
+  "magentaPx": 39340,
+  "magentaBox": [
+   859,
+   434,
+   1074,
+   645
+  ],
+  "cameraPosition": [
+   784,
+   49.5202,
+   1047.42
+  ]
+ },
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 50663,
+  "drawOpportunities": 74730,
+  "packetsAccepted": 51655,
+  "solidVerts": 72,
+  "translucentVerts": 0,
+  "strokeSegs": 24,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 461327
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 50871,
+  "drawOpportunities": 74938,
+  "packetsAccepted": 51863,
+  "solidVerts": 72,
+  "translucentVerts": 0,
+  "strokeSegs": 24,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 461535
+ },
+ "time": "2026-11-20 22:38:45 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/world-depth-front.png",
+ "pixelMd5": "604d827b346eebd9361d77a2c4868ef2",
+ "overlayHidden": true
+}

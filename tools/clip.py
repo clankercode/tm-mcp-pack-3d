@@ -32,7 +32,7 @@ CATALOG = ROOT / "tools" / "clips.json"
 BRIDGE = "../tm-control-mcp/tools/call.py"
 TMC = Path("~/src/tm-ci-lease/tmc")
 WINDOW_SCRIPT = Path("~/.claude-api/skills/running-trackmania-on-x-boss/scripts/capture-instance-window.sh")
-DISPLAY = ":0"
+DISPLAY = ":0"  # the desktop; a lease on a nested KWin/Xwayland uses its own display (instance_display)
 FPS = 60
 DEFAULT_PORT = 30500
 DEFAULT_INSTANCE = 5
@@ -237,9 +237,34 @@ def resolve_window(instance):
     return int(output)
 
 
-def capture_command(window_id, duration, out):
+def instance_display(game_pids):
+    """The X display of the instance's game (tmc instance_x_env): the DISPLAY in the game process's environment
+    when it is a live non-desktop display (a lease's nested :100+N, no cookie), else the desktop DISPLAY. The game
+    pid comes from verify_identity (tmc); no subprocess is spawned here."""
+    for pid in game_pids or ():
+        try:
+            env = Path(f"/proc/{int(pid)}/environ").read_bytes().split(b"\0")
+        except (OSError, TypeError, ValueError):
+            continue
+        for kv in env:
+            if kv.startswith(b"DISPLAY="):
+                d = kv[8:].decode(errors="replace")
+                num = d[1:].split(".")[0] if d.startswith(":") else ""
+                if num.isdigit() and d != DISPLAY and Path(f"/tmp/.X11-unix/X{num}").exists():
+                    return f":{num}"
+    return DISPLAY
+
+
+def capture_env(display):
+    env = {**os.environ, "DISPLAY": display}
+    if display != DISPLAY:
+        env.pop("XAUTHORITY", None)  # a nested Xwayland started without auth
+    return env
+
+
+def capture_command(window_id, duration, out, display=DISPLAY):
     return [*FFMPEG, "-f", "x11grab", "-window_id", str(window_id), "-framerate", str(FPS),
-            "-draw_mouse", "0", "-t", str(duration), "-i", DISPLAY, "-c:v", "libx264",
+            "-draw_mouse", "0", "-t", str(duration), "-i", display, "-c:v", "libx264",
             "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(FPS),
             "-fps_mode", "cfr", "-t", str(duration), "-movflags", "+faststart", str(out)]
 
@@ -280,6 +305,7 @@ def drive_camera(schedule, start, duration, stop, invoke, warnings, stats):
 
 def capture_video(spec, window_id, path, invoke, state, settle_s):
     duration = spec["durationS"]
+    display = getattr(state, "display", DISPLAY)  # set by record_clip from the instance (instance_display)
     schedule = camera_schedule(spec)
     stop = threading.Event()
     warnings = state.camera_warnings
@@ -291,8 +317,8 @@ def capture_video(spec, window_id, path, invoke, state, settle_s):
             start = time.monotonic()
             deadline = start + duration + 15
             if not state.interrupted:
-                process = subprocess.Popen(capture_command(window_id, duration, path), stderr=stderr,
-                                           env={**os.environ, "DISPLAY": DISPLAY}, start_new_session=True)
+                process = subprocess.Popen(capture_command(window_id, duration, path, display), stderr=stderr,
+                                           env=capture_env(display), start_new_session=True)
             if schedule and not state.interrupted:
                 driver = threading.Thread(target=drive_camera,
                                           args=(schedule, start, duration, stop, invoke, warnings, stats))
@@ -489,6 +515,7 @@ def record_clip(spec, port, instance, out, identity_check, camera_timeout, settl
         if not state.interrupted:
             try:
                 evidence["windowId"] = resolve_window(instance)
+                evidence["display"] = state.display = instance_display(evidence["identity"].get("gamePids"))
                 for call in spec["setup"]:
                     if state.interrupted:
                         break
@@ -631,7 +658,7 @@ def main(argv=None):
                 if args.dry_run:
                     command = capture_command("<window-id>", spec["durationS"], out / f"{args.clip_id}.mp4")
                     print(json.dumps({**spec, "instance": args.instance, "port": args.port,
-                                      "capture": f"DISPLAY={DISPLAY} {shlex.join(command)}",
+                                      "capture": f"DISPLAY=<instance display, else {DISPLAY}> {shlex.join(command)}",
                                       "schedule": camera_schedule(spec)}, indent=2))
                 else:
                     return record(spec, args.port, args.instance, out,

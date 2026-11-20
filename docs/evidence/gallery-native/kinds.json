@@ -1,0 +1,60 @@
+{
+ "id": "kinds",
+ "kind": "still",
+ "title": "Every object kind (native)",
+ "shows": "Translucent, opaque yawed and dashed-outline boxes; opaque and translucent spheres; a ring; screen-style path with halo, round start cap and arrow end; tube path; static dashed and chevron paths; two callouts.",
+ "expected": "Boxes, spheres, rings and paths drawn natively; callouts by NanoVG.",
+ "observed": "All kinds drawn natively; callouts by NanoVG. Notes from review: the translucent box (fill 0.35) reads mostly as its outline at this distance; the opaque yawed box (bad colour) shows flat shading that makes its silhouette read as an irregular hexagon; dashed outlines, sphere shading/outline, ring, halo, round cap, arrow caps, static dashes and chevrons all render.",
+ "surprise": false,
+ "measurements": {},
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 54001,
+  "drawOpportunities": 78196,
+  "packetsAccepted": 54995,
+  "solidVerts": 3300,
+  "translucentVerts": 708,
+  "strokeSegs": 304,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 464793
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 54225,
+  "drawOpportunities": 78420,
+  "packetsAccepted": 55219,
+  "solidVerts": 3300,
+  "translucentVerts": 708,
+  "strokeSegs": 304,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 465017
+ },
+ "time": "2026-11-20 22:40:12 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/kinds.png",
+ "pixelMd5": "ea1e622bad946604f9d7c4aae46d7154",
+ "overlayHidden": true
+}

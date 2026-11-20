@@ -1,0 +1,62 @@
+{
+ "id": "op-overlay",
+ "kind": "still",
+ "title": "Render order: Openplanet overlay (ImGui) vs native marks",
+ "shows": "The Openplanet overlay (F3 menu bar) and the Draw3D status window shown over the magenta slab.",
+ "expected": "Openplanet's own ImGui overlay is on top of the native marks.",
+ "observed": "The Openplanet menu bar and the Draw3D status window (ImGui) are drawn over the magenta slab; Editor++ panels too. The status window itself warns that EppFxDev is loaded and that draw order between the two is not guaranteed.",
+ "surprise": false,
+ "measurements": {
+  "magentaPx": 900186
+ },
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 75707,
+  "drawOpportunities": 113586,
+  "packetsAccepted": 76894,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 12,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 500183
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 75893,
+  "drawOpportunities": 113772,
+  "packetsAccepted": 77080,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 12,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 500369
+ },
+ "time": "2026-11-20 22:55:08 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/op-overlay.png",
+ "pixelMd5": "00e4b7ec0e623c2ace23b4a3e0422edf",
+ "overlayHidden": false
+}

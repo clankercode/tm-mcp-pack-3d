@@ -1,0 +1,70 @@
+{
+ "id": "editor-ui-top",
+ "kind": "still",
+ "title": "Render order: game UI vs plugin windows over a full-width mark",
+ "shows": "An opaque magenta wall filling the top half of the view, overlapping the game's map-info card and top bar, an Editor++ tool column (left) and the Editor++ Cursor window (right).",
+ "expected": "v1 draws at Present: over all game UI (manialinks); Openplanet plugin windows (ImGui/NVG, drawn later in the frame) stay on top.",
+ "observed": "The magenta wall hides the game's own UI (the map-info card and the top bar with the clock): game UI is UNDER the marks. Still on top of the wall: the left tool column and the right 'Cursor' panel, which are Editor++ (Openplanet plugin) windows drawn after Draw3D.",
+ "surprise": false,
+ "measurements": {
+  "uiRegion": "game map-info card (top-left)",
+  "uiBox": [
+   0,
+   48,
+   285,
+   152
+  ],
+  "magentaPxInUiBox": 29640,
+  "uiBoxPx": 29640
+ },
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 79201,
+  "drawOpportunities": 118830,
+  "packetsAccepted": 80389,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 12,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 505427
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 79371,
+  "drawOpportunities": 119000,
+  "packetsAccepted": 80559,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 12,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 505597
+ },
+ "time": "2026-11-20 22:57:19 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/editor-ui-top.png",
+ "pixelMd5": "463188ba5e495e8c6f1df6d66784d30b",
+ "overlayHidden": true
+}

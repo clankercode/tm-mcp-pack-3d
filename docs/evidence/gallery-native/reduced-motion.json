@@ -1,0 +1,69 @@
+{
+ "id": "reduced-motion",
+ "kind": "clip",
+ "title": "Motion: reduced (left on screen) vs normal (right on screen)",
+ "shows": "Two identical scenes, each a ring pulsing (2 s, scale 1-2) and a dash scrolling at 4 m/s. Scene motion=normal at world x 752 (screen right, px ~1142) and motion=reduced at world x 786 (screen left, px ~755): with editor hAngle 0 the world x axis runs right-to-left on screen.",
+ "expected": "Left pulses and scrolls; right holds still (spec: reduced motion disables pulses and dash scrolling).",
+ "observed": "Right ring (normal) pulses in size and alpha; left ring (reduced) holds still at its base size. The dashes: the normal half scrolls, the reduced half is static (frames 1 s apart).",
+ "surprise": false,
+ "measurements": {},
+ "video": {
+  "codec": "h264",
+  "pixFmt": "yuv420p",
+  "width": 1920,
+  "height": 1058,
+  "containerFps": 60.0,
+  "frames": 360,
+  "durationS": 6.0,
+  "bytes": 1273922
+ },
+ "distinctFrames": 229,
+ "decodedFrames": 360,
+ "distinctFps": 38.2,
+ "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+ "ffmpegStderr": "[x11grab @ 0x62cf818d0100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 73265,
+  "drawOpportunities": 106656,
+  "packetsAccepted": 74445,
+  "solidVerts": 0,
+  "translucentVerts": 0,
+  "strokeSegs": 100,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 493253
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 73565,
+  "drawOpportunities": 106956,
+  "packetsAccepted": 74745,
+  "solidVerts": 0,
+  "translucentVerts": 0,
+  "strokeSegs": 100,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 493553
+ },
+ "time": "2026-11-20 22:52:18 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "driveLog": [],
+ "overlayHidden": true
+}

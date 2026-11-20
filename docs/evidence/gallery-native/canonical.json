@@ -1,0 +1,60 @@
+{
+ "id": "canonical",
+ "kind": "still",
+ "title": "Canonical example (native)",
+ "shows": "Box zone, catmull route with an arrow end cap, the follow sphere (paused at t=1.6 s) and its pinned callout, drawn by the native DirectX renderer.",
+ "expected": "All four objects drawn natively; the callout is drawn by Openplanet NanoVG on top (callouts are not native).",
+ "observed": "All four objects drawn natively over the editor view; the callout ('Shortcut: 1.2 s faster') by NanoVG; the route crosses the editor inventory, drawn over it.",
+ "surprise": false,
+ "measurements": {},
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 53621,
+  "drawOpportunities": 77800,
+  "packetsAccepted": 54614,
+  "solidVerts": 672,
+  "translucentVerts": 36,
+  "strokeSegs": 178,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 464397
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 53849,
+  "drawOpportunities": 78028,
+  "packetsAccepted": 54842,
+  "solidVerts": 672,
+  "translucentVerts": 36,
+  "strokeSegs": 178,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 464625
+ },
+ "time": "2026-11-20 22:40:02 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/canonical.png",
+ "pixelMd5": "d81adba869044b8b81ec54bf03faffe6",
+ "overlayHidden": true
+}

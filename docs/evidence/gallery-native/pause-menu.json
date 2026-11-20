@@ -1,0 +1,74 @@
+{
+ "id": "pause-menu",
+ "kind": "pending",
+ "title": "Render order: native marks vs the in-game pause menu",
+ "shows": "Escape pressed during the test drive (the pause menu manialink); an opaque magenta band across the screen centre where the menu draws; the car ring and callout still in the scene.",
+ "expected": "v1 draws over the pause menu too.",
+ "observed": "Pause menu not shown (see reason).",
+ "surprise": false,
+ "measurements": {
+  "magentaPx": 45069,
+  "pauseMenuProbe": {
+   "mode": {
+    "calculatingShadows": false,
+    "mapUid": "8op0p2mGeZz8U93JCazcIMR2Kl3",
+    "mode": "MapEditor_Test",
+    "mapName": "gn-gallery",
+    "curGameModeStr": "",
+    "loading": false
+   },
+   "pages": "== playground:5 UIModule_Race_Chrono\nlabel#label-chrono .text-number \"00:43.96\""
+  }
+ },
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 83803,
+  "drawOpportunities": 132303,
+  "packetsAccepted": 86291,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 60,
+  "camera": {
+   "available": true,
+   "context": "playground"
+  },
+  "gameFrame": 518825
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 83995,
+  "drawOpportunities": 132495,
+  "packetsAccepted": 86483,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 60,
+  "camera": {
+   "available": true,
+   "context": "playground"
+  },
+  "gameFrame": 519017
+ },
+ "time": "2026-11-20 23:03:17 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/pause-menu.png",
+ "pixelMd5": "2675dde5282784c54c279da854455eaa",
+ "overlayHidden": true,
+ "reason": "The pause menu did not open: Escape sent with `xdotool key --window <lease game window>` on the lease's own display left the mode MapEditor_Test with only UIModule_Race_Chrono visible (probe in measurements). No bridge tool opens the in-game menu (tm-control-mcp can only close it), and a synthetic X key may not reach the unfocused Wine window. The still (pause-menu.jpg) shows the test drive after the key, kept as evidence. To fill later: a tool that sets the in-game menu (e.g. via PlaygroundInterfaceScriptHandler) or a focused key press."
+}

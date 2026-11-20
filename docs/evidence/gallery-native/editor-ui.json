@@ -1,0 +1,70 @@
+{
+ "id": "editor-ui",
+ "kind": "still",
+ "title": "Render order: native marks vs the map editor UI",
+ "shows": "A large opaque magenta slab on the ground, framed so it projects under the inventory folder rows and the bottom toolbar.",
+ "expected": "v1 draws at Present after the game's UI: the slab covers the editor inventory and toolbar.",
+ "observed": "The magenta slab covers the game's editor inventory folders, MODES panel and bottom toolbar (game UI is UNDER the marks). The left tool column and the right 'Cursor' panel stay on top: they are Editor++ (Openplanet plugin) windows, drawn after Draw3D in the frame. See editor-ui-top for the game's top-left card.",
+ "surprise": false,
+ "measurements": {
+  "uiRegion": "editor inventory folders",
+  "uiBox": [
+   790,
+   620,
+   1640,
+   790
+  ],
+  "magentaPxInUiBox": 144500,
+  "uiBoxPx": 144500
+ },
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 75309,
+  "drawOpportunities": 113170,
+  "packetsAccepted": 76495,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 12,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 499767
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 75531,
+  "drawOpportunities": 113392,
+  "packetsAccepted": 76717,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 12,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 499989
+ },
+ "time": "2026-11-20 22:54:59 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/editor-ui.png",
+ "pixelMd5": "33ae83e1662b7d1ec412d9d22107c923",
+ "overlayHidden": true
+}

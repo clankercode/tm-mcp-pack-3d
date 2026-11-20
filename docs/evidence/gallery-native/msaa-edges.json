@@ -1,0 +1,48 @@
+{
+ "id": "msaa-edges",
+ "kind": "still",
+ "title": "Anti-aliased edges (crop, 2x nearest-neighbour)",
+ "shows": "A 160x120 crop of the intra-depth frame where the red sphere's silhouette, its intersection with the cyan box and the box edge meet, scaled 4x nearest-neighbour (pixels as rendered).",
+ "expected": "MSAA-resolved edges (intermediate coverage pixels) on mark silhouettes and intersections.",
+ "observed": "Silhouette edges against the world and the dark sphere outline are anti-aliased (intermediate coverage pixels). The sphere/box INTERSECTION curve is a hard stair-step: MSAA does not smooth depth-test intersections between marks (expected for MSAA without alpha-to-coverage or analytic edges).",
+ "source": "intra-depth",
+ "crop": [
+  760,
+  370,
+  920,
+  490
+ ],
+ "time": "2026-11-20 22:40:22 +1100",
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 54377,
+  "drawOpportunities": 78588,
+  "packetsAccepted": 55372,
+  "solidVerts": 2148,
+  "translucentVerts": 0,
+  "strokeSegs": 60,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 465185
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 54585,
+  "drawOpportunities": 78796,
+  "packetsAccepted": 55580,
+  "solidVerts": 2148,
+  "translucentVerts": 0,
+  "strokeSegs": 60,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 465393
+ }
+}

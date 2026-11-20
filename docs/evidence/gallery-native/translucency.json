@@ -1,0 +1,60 @@
+{
+ "id": "translucency",
+ "kind": "still",
+ "title": "Overlapping translucent boxes (coverage map)",
+ "shows": "Twelve translucent boxes overlapping in x/z, four colours at 0x60 alpha.",
+ "expected": "Order-correct blending where cells overlap (sorted translucent pass); the world shows through.",
+ "observed": "The twelve boxes read mainly as coloured outlines; the fill is nearly invisible. The colour alpha (0x60, ~0.38) multiplies the default fill opacity (0.16): ~6 % fill. Faithful to the spec's defaults, but a coverage map needs an explicit fill.opacity (or opaque colours) to read as filled.",
+ "surprise": true,
+ "measurements": {},
+ "rendererBefore": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 54737,
+  "drawOpportunities": 78964,
+  "packetsAccepted": 55733,
+  "solidVerts": 0,
+  "translucentVerts": 432,
+  "strokeSegs": 144,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 465561
+ },
+ "rendererAfter": {
+  "renderer": {
+   "mode": "native"
+  },
+  "framesDrawn": 54971,
+  "drawOpportunities": 79198,
+  "packetsAccepted": 55967,
+  "solidVerts": 0,
+  "translucentVerts": 432,
+  "strokeSegs": 144,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 465795
+ },
+ "time": "2026-11-20 22:40:32 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "grabSize": [
+  1916,
+  1050
+ ],
+ "crop": null,
+ "rawPng": "docs/evidence/raw/gallery-native/translucency.png",
+ "pixelMd5": "1626c6658dfe8537dc29c79addd08c5f",
+ "overlayHidden": true
+}

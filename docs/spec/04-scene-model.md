@@ -5,7 +5,23 @@ plugin.
 
 ## Scenes
 
-A scene is `{name, owner, revision, objects, playback, ttl, epoch, createdSeq, visible, motion, fade}`.
+A scene is `{name, owner, revision, layer, objects, playback, ttl, epoch, createdSeq, visible, motion, fade}`.
+
+- **`layer`** (R77): `"world"` or `"overlay"`. It has **no default**: `CreateScene` without it is rejected
+  with `layer_required`, and any other value with `bad_value` at `layer`. `Draw3D.SetLayer` changes it
+  (`05-tools.md`); it is a revisioned write like any other. `ApplyScene set` does **not** accept it, so
+  changing a layer is always a call whose name says so. Every object in a scene is drawn on the scene's
+  layer. There is no per-object override in v1: callouts are NanoVG and already sit above both layers, so
+  they have no use for one, and a composition that needs both layers uses two scenes. Cost if wrong: a
+  consumer splits one composition into two scenes, and a per-object field could be added later
+  without breaking anything.
+  - `world`: hidden behind the game's world (blocks, items, terrain, cars), drawn only in `native` mode
+    while the scene depth is available; otherwise skipped and reported, never x-ray
+    (`02-renderer.md` § World layer). Still drawn over the game's UI in v1.
+  - `overlay`: drawn over everything, in every renderer mode (the v1.0 behaviour).
+  - Why required: the two layers differ in what a viewer sees (honest occlusion versus always visible)
+    and in where they work (native only versus everywhere). A silent default would hide that choice from
+    every caller, and there is only one consumer to migrate (`consumer-migration-r77.md`).
 
 - **`name`**: 1–48 characters from `[A-Za-z0-9_.-]`, starting with a letter or digit. It is unique within
   its owner's namespace, so MCP's `"tour"` and `plugin:foo`'s `"tour"` are different scenes.
@@ -14,7 +30,7 @@ A scene is `{name, owner, revision, objects, playback, ttl, epoch, createdSeq, v
   function seeing the *caller* as the executing plugin (`tm-control-mcp/src/PluginManager.as`). **Gate G4**
   re-verifies it for this pack, for every scene operation and for owner-loss cleanup.
 - **If G4 fails**, plugin-owned scenes are not offered. This list is authoritative: `CreateScene`,
-  `ApplyScene`, `SetPlayback`, `GetScene`, `ListScenes`, `CloseScene`, `Inspect`, and `SamplePath` in its
+  `ApplyScene`, `SetPlayback`, `SetLayer`, `GetScene`, `ListScenes`, `CloseScene`, `Inspect`, and `SamplePath` in its
   scene form return `code: "owner_unavailable"`. `Status` (both forms), `Project`, inline `SamplePath`,
   `ApiVersion` and `SchemaVersion` keep working. `Call` applies the rule of the operation it dispatches. The typed builders run inside the consumer and are
   unaffected. MCP tools are unaffected. There is no caller-supplied owner hint, because a hint would let a
@@ -93,7 +109,7 @@ Common fields for every object:
 | `opacity` | 0..1 | 1 | Multiplies every alpha the object uses. |
 | `visible` | bool | true | Hidden objects keep their state and their place in playback. |
 | `emphasis` | `primary` \| `secondary` | `primary` | `secondary` multiplies alpha by 0.6 and turns off decorative motion only (§ Playback, *Motion rules*). |
-| `visibility` | `always` \| `terrain` | `always` | `terrain` is rejected in v1 (`unsupported_visibility`). |
+| — | — | — | `visibility` is **removed** (R77). Occlusion is the scene's `layer`. An object that sends `visibility` gets `bad_request` (unknown key) with a hint naming `layer`. |
 
 Kind-specific fields, schemas and examples are in `05-tools.md` § Object schemas. Summary:
 
@@ -124,7 +140,7 @@ order each frame, so a chain always reads this frame's positions.
 
 ## Transactions
 
-Every write (`CreateScene`, `ApplyScene`, `SetPlayback`, `CloseScene`) is **all or nothing**:
+Every write (`CreateScene`, `ApplyScene`, `SetPlayback`, `SetLayer`, `CloseScene`) is **all or nothing**:
 
 1. Parse and validate the whole request into a detached candidate: types, ranges, finite numbers, unknown
    keys, id uniqueness, and references against the candidate state.
@@ -283,7 +299,7 @@ are never subject to those layers.
 | `bad_reference` | Missing, wrong-kind or cyclic reference, or a removed dependency. |
 | `duplicate_id` | Two objects with the same id. |
 | `degenerate_geometry` | Zero-length path, zero-size box, or zero radius. |
-| `unsupported_visibility` | `visibility:"terrain"` in v1. |
+| `layer_required` | `CreateScene` without `layer` (R77). `path: "layer"`, hint: `"layer is required: \"world\" (hidden behind the game's world; native only) or \"overlay\" (always on top; every mode)"`. |
 | `scene_exists` | `CreateScene` with an existing name and without `replace:true`. |
 | `no_such_scene` / `no_such_object` | Not found in the caller's namespace. |
 | `revision_conflict` | `expectRevision` didn't match (the error object carries `currentRevision` at its top level, next to `code`). |

@@ -13,6 +13,15 @@ implementations behind one interface:
 `dll_missing`, `abi_mismatch`, `binding` (waiting for the stability window), `bind_failed:<detail>`,
 `device_lost`, `disabled_by_setting`, `signature_mode`, `bad_format:<fmt>`, or `gate_failed:G<n>`.
 
+Every scene is on one of two **layers** (R77/R78; `04-scene-model.md` § Scenes):
+
+| Layer | Drawn | Occluded by the game's world | Draws over the game's UI |
+|---|---|---|---|
+| `overlay` | in every mode | no (x-ray) | yes |
+| `world` | in `native` mode, only while the scene depth is available (§ World layer) | yes, by the game's finished scene depth | yes (v1 limitation; § World layer) |
+
+The renderer mode and the world layer's availability are separate: Status reports both (`05-tools.md` § Status).
+
 ## Native renderer
 
 ### What is copied, and what is new
@@ -31,7 +40,8 @@ Copied and adapted from `epp-3d` at `68a60a9`, with every file recorded in `nati
 
 Not copied: every vtable hook (Present, `OMSetRenderTargets`, `ClearDepthStencilView`) and the slot
 patching and restore code, the scene pass, the depth snapshots, the mesh registry and loaders, the effects
-module, textures, and the logging file writer. **v1 installs no hook of any kind.**
+module, textures, and the logging file writer. **v1 installs no hook of any kind.** The world layer keeps
+that rule: it samples the game's scene depth at Present instead of copying it from inside a hook (§ World layer).
 
 New in this DLL:
 
@@ -40,6 +50,8 @@ New in this DLL:
 - four pipelines: **solid** (lit triangles), **translucent** (unlit, premultiplied alpha), **stroke**
   (screen-space quads with caps), and **composite**;
 - one-shot, sequence-ordered packet consumption (§ Frame freshness);
+- the **world-layer depth test**: a read-only view of the game's scene depth, sampled in every pipeline's
+  pixel shader for world-layer fragments (§ World layer);
 - a per-process registry of Draw3D images (`03-native-abi.md` § Process registry).
 
 ### Binding: acquiring the device safely
@@ -63,7 +75,8 @@ fails closed in this order:
 1. **Build profile first.** `Native.as` contains a table of verified profiles keyed by the exact game
    build string `GetApp().SystemPlatform.ExeVersion`. Each profile lists the offsets (today: viewport
    `+0x6E0` → `+0xF0` device, `+0xF8` immediate context, `+0x110` swapchain, as in
-   `tm-epp-lines/src/Helpers.as`). An **unknown build performs no private read** and stays in `vector`
+   `tm-epp-lines/src/Helpers.as`), and the `sceneDepth` chain for the world layer (§ World layer; a
+   profile without it makes the world layer `unsupported_build`). An **unknown build performs no private read** and stays in `vector`
    mode with `unsupported_build:<exe>`, even when the setting asks for `native`. The setting
    `Trust unverified build offsets` (default off, for the owner's testing) tries the newest profile on an
    unknown build. Status always shows the build string and the profile used.
@@ -104,6 +117,9 @@ as a table; nothing is measured at runtime. Until they have been observed, nativ
 `DEV` builds, so the gates can be run. Otherwise the renderer runs in `vector` with `gate_failed:G<n>`
 (the first failing gate). G0 also confirms the call-chain premise above on the current Openplanet build
 (the thread of `Render()` equals the thread that calls Present, and `Render()` is nested inside it).
+The **world layer** is a separate eligibility on top of native: G8–G10 (`08-validation.md`), in its own
+gate table. Until they pass it is available only in `DEV` builds; otherwise world scenes are skipped with
+`gate_failed:G<n>`, while overlay scenes keep drawing.
 
 **Not in v1: a Present hook.** A Present hook would have to sit above Openplanet's own slot-8 hook, which
 is generated code in anonymous memory, not in `Openplanet.dll`, and above any other hook already in the
@@ -121,6 +137,8 @@ take the swapchain's current backbuffer and create its render-target view
 save context state (full)
 ensure overlay targets match the backbuffer size and format (recreate on change)
 clear overlay colour to (0,0,0,0), depth to 1, stencil to 0
+if the packet has world-layer records: bind the scene-depth view (PS slot t0) when it is valid
+                               and in band; otherwise skip every world record (§ World layer)
 1. solid batch                 depth test LESS + write; opaque
 2. stroke cores (opaque only)  depth test LESS + write; stencil single-coverage per layer
 2b. chevrons on opaque cores   depth test LESS_EQUAL, no write; own stencil layer
@@ -129,6 +147,8 @@ clear overlay colour to (0,0,0,0), depth to 1, stencil to 0
 4. stroke halos, then translucent cores, then their chevrons
                                depth test LESS (LESS_EQUAL for chevrons), no write;
                                stencil single-coverage per layer
+                               (in steps 1–4, world-layer fragments run the scene-depth test first)
+unbind the scene-depth view
 resolve overlay MSAA → resolved colour
 composite onto the backbuffer RTV (no depth-stencil view bound), RGB write mask
 restore context state
@@ -365,7 +385,8 @@ is mirrored.
 | callout | Identical in both modes. |
 
 The vector fallback has no depth between objects; it draws whole objects back to front. It is a degraded
-mode, so it is labelled in Status and in every write tool's `render` output.
+mode, so it is labelled in Status and in every write tool's `render` output. It draws `overlay` scenes
+only. `world` scenes are skipped and reported, never drawn x-ray (§ World layer).
 
 ## Callouts (both modes)
 
@@ -385,10 +406,151 @@ once. The display rules are normative in `05-tools.md` § Callout display. Techn
   screen pixels; Openplanet's UI scale does not apply. Callout sizes use `pxScale` like every other
   reference-pixel size.
 
-## Reserved: terrain visibility
+## World layer (R77, R78)
 
-`visibility: "terrain"` is parsed and rejected in v1 with `code: "unsupported_visibility"`. A later version
-can add it by copying the scene depth once per frame at the last scene-depth bind and sampling it in the
-overlay pixel shader with the reference's reversed-Z mapping. It has to be proven against frame,
-render-scale and MSAA provenance first. When depth is unavailable, an object that asks for `terrain` is
-**skipped** and reported; it is never drawn x-ray instead.
+A `world` scene's geometry is hidden wherever the game's own world is nearer. It is drawn in the same
+`D3_DrawNow` pass as everything else, at Present, with one extra test: each world-layer fragment is compared
+with the game's **finished scene depth** for that pixel and discarded when the game's surface is nearer.
+No hook is installed and nothing is copied from inside the game's frame. The world layer replaces the
+reserved `visibility: "terrain"` field, which is removed (`04-scene-model.md` § Objects).
+
+### Why at Present, without hooks (R78)
+
+| Option | Verdict | Reason | Cost if wrong |
+|---|---|---|---|
+| **A. Sample the scene depth at Present** (chosen) | v1 | No hook, so the image lifetime, reload, unload and EppLines coexistence rules stay exactly as they are (§ Draw path, `07-packaging-lifecycle.md`). The pass keeps this frame's snapshot camera, so occlusion has no lag if the depth is this frame's (Gate G9). | The scene depth may be stale, cleared or reused by the time Present runs. Then G8/G9 fail, world scenes are skipped and reported, and the layer API still lands (R78). |
+| B. Own vtable hooks (epp-3d scene pass: slots 8, 33, 34, 53) | v2 | Process-lifetime hooks make the DLL effectively unloadable. They chain with EppLines' and XppRender's slot patches (XppRender's slot-8 hook stays installed after its plugin unloads, T14 I6). D3D11 on Windows rewrites slot 53 on the heap vtable. The scene pass draws with the previous frame's camera (about 10 px at 27.8 m/s, 30 m abeam, 60 fps; epp-3d README). | Marks stay over the UI in v1 (below). |
+| C. Delegate to EppLines' installed hooks | rejected | `epp_lines.dll` exports no draw callback: its headers (`epp_lines.h`, `epp_mesh.h`, `epp_fx.h`, `epp_perf.h` at `68a60a9`) declare only setters, loaders and stats. It would also be a runtime dependency on EppLines, which the plan's constraints forbid. | — |
+| D. Native game objects (items, blocks, ghosts) | rejected | No filled translucent volumes, screen-width strokes or per-frame animation; it mutates the map. | — |
+
+**What option A does not give:** world marks still draw **over** the game's UI (editor toolbars,
+manialinks, the pause menu) and over Openplanet's overlay, exactly like `overlay` marks, because the pass
+still runs at Present. This is a documented v1 limitation, stated in Status and in the tool descriptions.
+Drawing under the UI needs the scene pass (option B), recorded as v2. Since the pass is after
+post-processing, world marks are not graded and do not bloom, as for the overlay.
+
+### Finding the scene depth
+
+The game's main-view depth is a `CPlugBitmap` in the viewport's vision resources. Openplanet reflects it as
+`CVisionResourceFile.BitmapHyperZ`. E++ recorded the resource behind it: `R32G8X24_TYPELESS`, bind flags
+`DEPTH_STENCIL | SHADER_RESOURCE` (0x48), 4× MSAA at 3440×1440 (`tm-editor-plus-plus/codegen/Game/
+Viewport_notes.txt`). The dx11 frame trace measured the scene depth as a D32S8 resource of the scene size,
+in reversed-Z (`research/tm2020/dx11-render/06-frame-graph-draw-order.md`).
+
+- **Reading the pointer.** The pointer chain from `CDx11Viewport` to the `ID3D11Texture2D` is private. Like
+  the device offsets, it is part of the **build profile** (`sceneDepth` chain, § Binding step 1), and Task 17
+  probe P1 decides it. Candidates are `viewport+0x1170` → `CVisionResourceFile` → `BitmapHyperZ` →
+  the bitmap's GPU texture, and `viewport+0x15C8`. An unknown build reads nothing, and its world layer is
+  unavailable. Each hop uses `Dev::SafeReadUInt64` and must be non-null and 8-byte aligned.
+- **Sampling.** `Render()` reads the chain on every frame that has world content, then calls
+  `D3_SetSceneDepth(ptr, token)` and `D3_DrawNow(token)` in the same callback, with no yield between them.
+  This is the binding rule (§ Binding step 0): inside Present the game cannot free or replace a texture it
+  has just rendered with. A render-scale change or a resize therefore shows up as a new pointer on the next
+  frame. The publish tick doesn't sample it, because a pointer sampled there could be freed before
+  `Render()` uses it. A null pointer clears the depth view.
+- **Lifetime.** The DLL caches the view, keyed by the texture pointer and its description. A view holds a
+  reference to its texture, so a cached address can't be reused by another resource. The view is released
+  when the pointer changes, on `D3_SetSceneDepth(0)`, on detach and on device loss. After a render-scale
+  change, the old scene depth stays alive for one frame longer than the game needs it.
+- **Checks in the DLL** (`03-native-abi.md`), all before the texture is used:
+  - the same structural checks as binding: committed memory, a readable vtable, and entries in the D3D11
+    runtime module that holds the device;
+  - `QueryInterface` for `ID3D11Texture2D`, and `GetDevice` equal to the bound device;
+  - `GetDesc`: a typeless depth format the DLL can view (`R32G8X24_TYPELESS`, `R24G8_TYPELESS`,
+    `R32_TYPELESS`); `BindFlags` including `DEPTH_STENCIL` and `SHADER_RESOURCE`; `ArraySize` 1; and the
+    **scene band**: the aspect ratio within 1 % of the snapshot viewport's, and a linear scale in
+    `[0.5, 2.0]`. The band is epp-3d's `main_scaled` rule (`README.md`, *Finding the main view*): render
+    scale makes the scene smaller or larger than the backbuffer.
+
+  The DLL then creates its own shader-resource view (`R32_FLOAT_X8X24_TYPELESS`,
+  `R24_UNORM_X8_TYPELESS` or `R32_FLOAT`; `TEXTURE2DMS` when `SampleDesc.Count > 1`). It never binds the
+  texture as a render target or depth-stencil view and never writes it. The pass binds its own targets
+  before it binds the view, so the scene depth is never bound for output while it is read, even if the
+  game left it bound.
+- **Risk.** If the game reuses or clears this resource between the end of the world render and Present,
+  the depth read is wrong. Examples would be a 3D UI camera (`m_IsOverlay3d`), the editor's helpers, or
+  a menu preview. G8 checks this in the editor, playground, replay and pause menu.
+
+### The depth test
+
+World-layer records carry a layer bit (`03-native-abi.md` § Frame packet). Their pixel shaders run the
+test below **before** colour output, in every pipeline (solid, translucent, stroke and chevron). Overlay
+records skip it.
+
+```
+p      = floor((SV_Position.xy − viewport.xy) × depthSize / viewport.wh)   # scene-depth texel
+dScene = for each sample s of the texel: the game's reversed-Z value; take the smallest (farthest)
+zScene = linearise(dScene)                       # metres along the view axis (below)
+zFrag  = the fragment's view depth, from its clip w
+discard when zScene < zFrag − slack(zFrag)        # the game's surface is nearer
+slack(z) = worldSlackM + worldSlackPerM × z       # header fields; producer defaults 0.10 m and 0.002
+```
+
+- **Linearising.** Reversed-Z with the snapshot's near and far planes: `z = n·f / (n + d·(f − n))`. With no
+  far plane, `z = n / d` (the reference's infinite-far row, `mesh_depth_row`). Probe P3 decides which one
+  the game uses and whether its planes are the `CHmsCamera` planes the snapshot already carries. If it can't
+  decide, the infinite-far form is used: it is exact near the camera, and the slack absorbs its error at
+  distance.
+- **`d = 0`** (cleared, the sky) is "infinitely far": nothing hides the fragment.
+- **MSAA.** The scene's sample count is independent of the overlay's. A fragment is hidden only when
+  **every** scene sample of its texel is nearer (the smallest `d` is the farthest sample). So at a
+  silhouette a mark may overdraw the occluder's edge by up to one scene texel, but it never loses pixels
+  that are visible. The overlay's own 4× MSAA still smooths edges between marks. Edges against the world
+  are as sharp as the scene depth's texels.
+- **Slack.** Marks are often placed on or just above game surfaces: a route on the road, a box around a
+  block. Without slack they would flicker against the surface (z-fighting). The defaults hide a mark only
+  when the surface is more than 10 cm, plus 0.2 % of the distance, in front of it (2 m at 1 km). Cost if
+  wrong: marks poke through thin geometry (lower it) or flicker on surfaces (raise it). It is two header
+  floats, so tuning needs no DLL rebuild.
+- **Writing depth.** World-layer solids and opaque cores still write the **private** overlay depth. A
+  discarded fragment writes nothing, so the visible part of a half-buried sphere still hides marks behind
+  it. Both layers share the private depth buffer, so marks hide each other by real distance whatever their
+  layer. The layer decides only whether the **game's** depth can hide a fragment.
+- **What hides marks.** Only depth-writing game geometry: blocks, items, terrain, cars. Water, glass and
+  other translucent game surfaces normally don't write depth, so marks show through them. EppLines' and
+  epp-3d's meshes depth-write into their own copy, not into the game's buffer, so they don't hide world
+  marks either.
+- **Unbinding.** The depth view is unbound before the state restore, so the game's own bindings come back
+  exactly as they were (G2 sentinels).
+
+### When the scene depth is unavailable
+
+The world layer never falls back to x-ray. When there is no usable scene depth, world scenes are
+**skipped and reported**. This covers: `vector` or `off` mode; an unknown build; a failed check; the scene
+band missed; G8–G10 not passed; or a `D3_SetSceneDepth` error. A skipped scene's callouts are skipped too,
+so a scene is never half drawn. It is reported in:
+- Status `layers.world: {available: false, reason}` (`05-tools.md` § Status);
+- every write tool's `render.world`;
+- Inspect: object state `layerUnavailable`.
+
+The DLL enforces the same rule on its own side: it draws no world-layer record without a valid depth view,
+and counts the frame in `D3Stats.worldSkipped`.
+
+Reasons: `not_native`, `unsupported_build:<exe>`, `gate_failed:G<n>`, `not_found` (the chain read null),
+`bad_texture:<detail>`, `out_of_band:<w>x<h>`, `device_lost`. The setting `World layer: auto | off` turns
+it off (`disabled_by_setting`).
+
+**Vector mode.** The vector renderer has no depth, so in `vector` mode world scenes are skipped (R77:
+"never silently x-ray"). A caller that wants such a scene visible in every mode sets its layer to `overlay`
+(`Draw3D.SetLayer`). This matters in release builds: native needs Openplanet's developer access (`Dev::`
+and `Import::`), so on a game without it every world scene is skipped. The consumer migration note says so
+(`consumer-migration-r77.md`).
+
+### Callouts on world scenes
+
+Callouts are NanoVG, drawn after the pass, so they stay on top in both layers. A world scene's callout is
+drawn even when its anchor is behind terrain; `Inspect` reports `occlusion: "unknown"`, as before.
+Occlusion-aware callouts (hiding the label or showing a hollow dot when the anchor is hidden) need a CPU
+readback of the scene depth with 1–2 frames of latency. They are backlog item 11, not v1.
+
+### Frame alignment (the lag question)
+
+Overlay and world marks share one pass, one snapshot and one camera. The snapshot camera is aligned with
+the presented frame (G1: ≤ 1.43 px worst offset under a 90°/s orbit). World occlusion therefore lags only
+if the scene depth read at Present belongs to another frame. Gate G9 measures this directly, under orbit,
+car and pan motion: the offset between the occluder's silhouette in the game's image and the edge where
+the world mark is cut must be ≤ 2 px at 1080p, per frame. As a scale: one frame of stale depth under a
+90°/s orbit at 60 fps is 1.5° of view, about 20 px at a 70° vertical field of view on 1080 px
+(`f = 540 / tan 35° ≈ 771 px`). G9 can't miss that. There is no extrapolation, because there is no lag to
+correct. If G9 fails, the world layer is unavailable with `gate_failed:G9`; it does not ship with lagged
+occlusion.

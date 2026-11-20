@@ -40,7 +40,8 @@ named no existing scene creates none. Because the published schemas are loose, n
 | Tool | Kind | Purpose |
 |---|---|---|
 | `Status` | read, or request | Renderer mode and reason, ABI, native stats, build profile, camera context, map epoch, scene counts per owner, warnings, the capture note. `{rebind:true}` queues a renderer request. |
-| `CreateScene` | write | Create a scene with initial objects; `replace:true` replaces an existing scene of the same name. |
+| `CreateScene` | write | Create a scene on a `layer` (required) with initial objects; `replace:true` replaces an existing scene of the same name. |
+| `SetLayer` | write | Move a scene to the `world` or `overlay` layer. |
 | `ApplyScene` | write | Atomic object ops (`put`, `patch`, `remove`, `removeWhere`) and scene-level settings. |
 | `SetPlayback` | write | `play`, `pause`, `seek`, `rate`, `manual`. |
 | `GetScene` | read | A scene's full canonical state (normalised objects, revision, clock, TTL remaining). |
@@ -53,7 +54,7 @@ named no existing scene creates none. Because the published schemas are loose, n
 
 Annotations: `GetScene`, `ListScenes`, `Inspect`, `SamplePath` and `Project` carry `readOnlyHint: true`.
 `Status` doesn't, because it can queue a renderer request. `CloseScene` carries `destructiveHint: true`;
-`Status`, `CreateScene`, `ApplyScene`, `SetPlayback` and `Demo` carry `destructiveHint: false` explicitly
+`Status`, `CreateScene`, `ApplyScene`, `SetPlayback`, `SetLayer` and `Demo` carry `destructiveHint: false` explicitly
 (MCP defaults `destructiveHint` to true for any tool without `readOnlyHint`). Every tool carries
 `openWorldHint: false`.
 
@@ -62,8 +63,9 @@ Annotations: `GetScene`, `ListScenes`, `Inspect`, `SamplePath` and `Project` car
 | Field | Tools | Meaning |
 |---|---|---|
 | `scene` | every scene tool | Scene name (`04-scene-model.md`). |
-| `expectRevision` | `ApplyScene`, `SetPlayback`, `CloseScene` | Optional optimistic-concurrency check. |
-| `schema` | write tools | Optional request-format version, currently `1`. A higher version is rejected with `bad_request` and a hint naming the supported version. |
+| `expectRevision` | `ApplyScene`, `SetPlayback`, `SetLayer`, `CloseScene` | Optional optimistic-concurrency check. |
+| `layer` | `CreateScene` (required), `SetLayer` (required) | `"world"` or `"overlay"` (`04-scene-model.md` § Scenes). The published schemas list it in `required` for both tools, so a missing `layer` over MCP is an adapter `invalid_input`; through an export it is the pack's `layer_required`. |
+| `schema` | write tools | Optional request-format version, currently `2` (R77; `06-exports.md`). A higher version is rejected with `bad_request` and a hint naming the supported version. |
 
 ## `Status`
 
@@ -80,8 +82,12 @@ immediately:
  "mapEpoch": 7,
  "frame": {"evalUs": 41, "evalMeanUs": 38.5, "publishUs": 120, "publishMeanUs": 117.2,
            "renderUs": 15, "renderMeanUs": 14.1, "budgetSkipped": 0},
+ "layers": {"overlay": {"available": true},
+            "world": {"available": false, "reason": "not_native", "overUi": true,
+                      "depth": {"w": 0, "h": 0, "format": 0, "samples": 0}}},
  "scenes": {"mcp": 2, "plugin:tm-mcp-pack-presentations": 1},
- "warnings": ["mcp scene 'tour' has no TTL"],
+ "sceneLayers": {"world": 1, "overlay": 2},
+ "warnings": ["mcp scene 'tour' has no TTL", "1 world scene skipped: not_native"],
  "capture": {"nativeScreenshot": false, "recommended": "window grab"}}
 ```
 
@@ -89,6 +95,11 @@ immediately:
 `eval` (building the frame snapshot), `publish` (tessellation, encoding and `D3_SubmitFrame`) and `render`
 (`Render()`: `D3_DrawNow` or the vector renderer, plus callouts), and `budgetSkipped`, the objects the last
 packet left out under the per-frame limits (`04-scene-model.md` § Limits). They are volatile, like `native`.
+
+`layers` says whether each layer is drawing now. `world.reason` is one of the reasons in `02-renderer.md`
+§ World layer. `world.overUi: true` states the v1 limitation: world marks are hidden behind the game's
+world but still drawn over the game's UI. `world.depth` is the scene depth in use (from `D3Stats`).
+`sceneLayers` counts the caller's scenes per layer. While any world scene is skipped, `warnings` says so.
 
 The renderer's own coroutine processes the request at the next publish tick, subject to the binding and
 binding rules (`02-renderer.md` § Binding). Later `Status` calls report `request.state` as `queued`,
@@ -98,12 +109,13 @@ binding rules (`02-renderer.md` § Binding). Later `Status` calls report `reques
 ## `CreateScene`
 
 ```json
-{"scene": "tour", "objects": [ /* objects, below */ ], "replace": false, "ttlSec": 600,
+{"scene": "tour", "layer": "world", "objects": [ /* objects, below */ ], "replace": false, "ttlSec": 600,
  "scope": "map", "startPaused": false, "motion": "normal", "fade": 0.2, "visible": true}
 ```
 
 | Field | Type | Default |
 |---|---|---|
+| `layer` | `world` \| `overlay` | **required**, no default (`layer_required`) |
 | `objects` | array, 0–512 | `[]` |
 | `replace` | bool | false |
 | `ttlSec` | 0 (until closed) or 1–86400 | 600 |
@@ -116,10 +128,16 @@ binding rules (`02-renderer.md` § Binding). Later `Status` calls report `reques
 immediately (a new scene can reuse the name at once), and its last evaluated state keeps drawing for `fade`
 seconds while its alpha falls to 0. TTL expiry, map-epoch changes and owner loss remove marks at once.
 
-Output: `{scene, owner, revision, objectCount, motion, render, warnings[]}`, where `motion` is the scene's
-effective value. Warnings flag accepted inputs that are
+Output: `{scene, owner, revision, layer, objectCount, motion, render, warnings[]}`, where `motion` is the
+scene's effective value. Warnings flag accepted inputs that are
 probably mistakes: a very large box, `ttlSec: 0` for an MCP scene, a path whose points are more than 5 km
-apart, or a callout whose `maxDistanceM` is shorter than its anchor's distance from the current camera.
+apart, a callout whose `maxDistanceM` is shorter than its anchor's distance from the current camera, or a
+`world` scene that will not draw now (`"world layer unavailable (<reason>): this scene is skipped until it
+is available, or use layer \"overlay\""`).
+
+Every write output's `render` carries the layer state: `render: {mode, reason?, world: {available,
+reason?}}`. A `world` scene is accepted in every renderer mode, as every scene is ("accepted is not
+rendered", `04-scene-model.md`).
 
 ## `ApplyScene`
 
@@ -131,7 +149,20 @@ apart, or a callout whose `maxDistanceM` is shorter than its anchor's distance f
 ```
 
 `ops` holds up to 256 operations; `set` holds scene-level fields (`ttlSec`, `visible`, `motion`, `fade`,
-`scope`). Output: `{scene, revision, objectCount, motion, render, warnings[]}`.
+`scope`). `set.layer` is rejected with `bad_request` at `set.layer` and the hint `"use Draw3D.SetLayer"`.
+Output: `{scene, revision, layer, objectCount, motion, render, warnings[]}`.
+
+## `SetLayer`
+
+```json
+{"scene": "tour", "layer": "overlay", "expectRevision": 4}
+```
+
+Sets the scene's layer. It takes effect on the next publish tick, with no fade, and it bumps the revision
+even when the layer is unchanged, so that `expectRevision` chains stay simple. The playback clock, TTL
+and objects are untouched. Errors: `layer_required`, `bad_value` at `layer`, `no_such_scene`,
+`revision_conflict`. Output: `{scene, revision, layer, render, warnings[]}`, with the same
+world-unavailable warning as `CreateScene`.
 
 ## `SetPlayback`
 
@@ -148,13 +179,13 @@ durationSec, motion}`, where `durationSec` is the scene's horizon.
 
 ## `GetScene`, `ListScenes`, `CloseScene`
 
-- `GetScene {scene}` → `{scene, owner, revision, scope, ttlRemainingSec, playback, visible, motion,
+- `GetScene {scene}` → `{scene, owner, revision, layer, scope, ttlRemainingSec, playback, visible, motion,
   objects: [<canonical object>]}`. Canonical objects have every default filled in, so an agent can learn
   the defaults from them. A sibling map, `defaultedById: {<id>: [field paths]}`, lists the fields that were
   defaulted rather than sent, so every entry in `objects` can be passed unchanged to `put`. Every field in
   a `put` is explicit, even if it equals the default, so a round trip through `put` fixes the derived
   values.
-- `ListScenes {}` → `{scenes: [{scene, revision, objectCount, ttlRemainingSec, scope, visible}]}`.
+- `ListScenes {}` → `{scenes: [{scene, revision, layer, objectCount, ttlRemainingSec, scope, visible}]}`.
 - `CloseScene {scene}` or `{all: true}` → `{closed: [names]}`. Closing a missing scene succeeds with
   `closed: []` and `warnings: ["no_such_scene"]`, so cleanup can be repeated safely.
 
@@ -173,14 +204,17 @@ durationSec, motion}`, where `durationSec` is the scene's horizon.
  "warnings": ["callout 'note' would be hidden by maxDistanceM at the suggested view"]}
 ```
 
+- The output also carries the scene's `layer` and `layerAvailable` (with `layerReason` when false).
 - Object states: `onscreen`, `partial`, `offscreen`, `behind`, `tooSmall`, `hidden`, `anchorUnavailable`,
-  `noCamera`. `screenBox` is normalised.
+  `noCamera`, `layerUnavailable` (a `world` scene that is being skipped; § Status `layers`). `screenBox`
+  is normalised.
 - Callouts also report their display state from the same snapshot (§ Callout display).
 - `suggestedView` uses exactly `Visual.LookAt`'s field names and shapes (`target: {x,y,z}`,
   `targetDistance`), so it can be passed to `Visual.LookAt` unchanged. It frames the scene's evaluated
   bounding sphere with a 15% margin, at the current field of view, fitting both viewport axes. A live test
   feeds it to `Visual.LookAt` and asserts success.
-- `occlusion` is always `"unknown"` in v1.
+- `occlusion` is always `"unknown"` in v1. On a `world` scene, occlusion happens per pixel on the GPU and
+  is not read back, so an `onscreen` world object may still be fully hidden behind terrain.
 
 ## `SamplePath`
 
@@ -198,8 +232,9 @@ marks on screen, unlike a separate Camera call made at another moment.
 
 ## `Demo`
 
-`{name: "tour" | "region" | "route" | "callout", scene?, distanceM?: 60}`. Demo scenes are ordinary MCP
-scenes: owned by `mcp`, created through the normal `CreateScene` transaction, with a 120 s TTL. The scene
+`{name: "tour" | "region" | "route" | "callout", layer: "world" | "overlay", scene?, distanceM?: 60}`.
+`layer` is required, as for `CreateScene`, and is copied into the returned `input`. Demo scenes are ordinary
+MCP scenes: owned by `mcp`, created through the normal `CreateScene` transaction, with a 120 s TTL. The scene
 is named `demo-<name>` unless `scene` is given. An existing scene with that name is replaced only if it was
 created by `Demo`; otherwise `Demo` returns `scene_exists`.
 
@@ -355,8 +390,14 @@ Layout, all sizes in reference pixels:
 ## Tool descriptions (agent-facing)
 
 Each description is at most 400 characters, states the tool's effect and its main fields, and names the
-next tool to use. Two facts appear in both `CreateScene` and `Status`, because agents need them most:
+next tool to use. Every description of a tool that creates or changes a scene (`CreateScene`, `SetLayer`,
+`Demo`) names the layer and the choice it makes, and every example in a description passes `layer`. These
+facts appear in `CreateScene`, `SetLayer` and `Status`, because agents need them most:
 
-1. *"Marks draw over terrain in v1, so frame shots to avoid misleading x-ray marks."*
+1. *"layer is required. \"world\": hidden behind blocks and terrain; native renderer only, skipped (not
+   x-ray) otherwise. \"overlay\": always on top, every renderer. Both draw over the game's UI in v1."*
 2. *"The game's TakeScreenshot does not include these marks; capture the window instead (see Draw3D.Status
    `capture`)."*
+
+Item 1 replaces v1.0's *"Marks draw over terrain in v1, so frame shots to avoid misleading x-ray marks"*;
+that warning now applies only to `overlay` scenes, and the `overlay` description keeps it.

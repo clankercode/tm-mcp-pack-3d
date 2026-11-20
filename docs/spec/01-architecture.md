@@ -24,8 +24,9 @@
                                                                           ▼
                                                            ┌──────────── draw3d_<abi>_<hash>.dll ────────────┐
                                                            │ device/swapchain binding, D3_DrawNow pass,      │
-                                                           │ overlay target, pipelines, composite, process   │
-                                                           │ registry, stats (no hooks)                      │
+                                                           │ overlay target, pipelines, composite, scene-    │
+                                                           │ depth view (world layer), process registry,     │
+                                                           │ stats (no hooks)                                │
                                                            └─────────────────────────────────────────────────┘
 ```
 
@@ -60,7 +61,7 @@ before `D3_SubmitFrame` returns. The DLL never keeps a pointer into AngelScript 
 | Tool dispatch / export call | reconcile the map epoch → validate → commit to the scene store → return; queue renderer requests | yield, touch the DLL, draw |
 | `Update(dt)` | convert `dt` from milliseconds to seconds; advance scene clocks; expire TTLs; check owners; reconcile registration (once per second) | allocate per object per frame |
 | `UpdateSceneEngine` coroutine (`Meta::StartWithRunContext`) | reconcile the map epoch; read the camera; build the `FrameSnapshot`; tessellate; submit the packet; sample the device pointers and bind when stable; process a queued renderer request | yield in the middle of building a snapshot |
-| `Render()` | `D3_Bind` when the stability window completes; `D3_DrawNow` in native mode; callouts; the vector fallback when it is active | change scenes |
+| `Render()` | `D3_Bind` when the stability window completes; in native mode, read the scene-depth pointer and `D3_SetSceneDepth` (when the packet has world records), then `D3_DrawNow`, with no yield between; callouts; the vector fallback (overlay scenes only) when it is active | change scenes |
 | `RenderInterface()` | the status window | draw world marks |
 | `OnDisabled` / `OnDestroyed` | clear scenes; `D3_Detach` (non-blocking); unregister the pack | yield, throw |
 
@@ -103,7 +104,10 @@ the first scene with native content exists.
 | | Whole-scene replace only | Small edits resend everything, and concurrent callers overwrite each other. |
 | Own DLL, end-of-frame pass from `Render()` (`D3_DrawNow`) | Script-only NanoVG | No filled 3D volumes, no correct overlap between objects, poor tubes and spheres. Kept as the fallback. |
 | | Copy the whole `epp-3d` renderer | Brings the mesh loaders, scene-pass timing, and a large untested surface for features v1 doesn't need. |
-| | Scene pass (draw before post-processing) | One frame of lag during camera motion; multiple dispatches per frame can over-blend translucent content. |
+| | Scene pass (draw before post-processing) | One frame of lag during camera motion; multiple dispatches per frame can over-blend translucent content. **Revisited by R77/R78 and still deferred (v2):** it is the only way to draw *under* the game's UI, but it needs process-lifetime vtable hooks (slots 8, 33, 34, 53) chained with EppLines' and XppRender's. XppRender's hook stays installed after unload (T14 I6), and Windows rewrites slot 53. The world layer gets depth from option A instead (next row). |
+| `world` layer: sample the game's finished scene depth at Present (R78) | Copy the depth from a scene-pass hook (epp-3d `snap`/`occ`) | No hook, no lag (the same snapshot camera as the overlay), and no new lifetime. Cost: marks stay over the UI, and the depth must be proven to still be this frame's at Present (G8, G9). |
+| | Delegate to EppLines' hooks | `epp_lines.dll` exports no draw callback (`epp-3d/include/*.h` at `68a60a9`), and it would be a runtime dependency the plan forbids. |
+| Required `layer` per scene, `SetLayer` tool (R77) | A default layer, or a per-object `visibility` | A silent default hides a choice with visible consequences (occlusion, and world scenes being skipped in vector mode). A per-object field has no v1 use, because callouts sit above both layers. |
 | Private overlay target, composited | Draw straight onto the backbuffer | Without a depth buffer, our own spheres and boxes overlap in submission order, and pairing the backbuffer with an offscreen DSV fails under Proton. |
 | JSON across plugin boundaries | `shared_exports` classes | Shared-class reload bugs (the "shared class definition changed" errors that force a game restart). `tm-epp-lines` disabled its shared exports for this reason. |
 | Required `tm-control-mcp` dependency | Optional MCP | Simpler; every target user has the bridge. Revisit if a non-MCP consumer appears. |

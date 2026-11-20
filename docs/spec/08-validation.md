@@ -38,6 +38,16 @@ rendering is eligible only when G0–G3 pass (`02-renderer.md` § Draw path).
 | G6 | Can a `.op` install load its bundled DLL? | Zip install on a clean data folder; Status shows `native`. | Folder installs only; document it. |
 | G7 | Do we coexist with EppLines? | Both load orders; both unload orders; EppLines' native retirement while Draw3D is bound; 5 minutes of play after each step; no crash; G2 sentinels intact; both sets of marks visible; the observed draw order recorded. | Refuse to bind while an EppLines image is resident; Status explains why. |
 
+**World-layer gates (R77/R78).** The world layer is eligible only when G8–G10 pass (`02-renderer.md`
+§ World layer). Its gate table is separate from the native one, so a failure here leaves overlay native
+rendering untouched. Each check below is decided from window grabs plus `D3Stats`.
+
+| Gate | Question | Decisive check | If it fails |
+|---|---|---|---|
+| G8 | Is the scene depth read at Present this frame's finished main-view depth, in every context? | A world box half inside a block, with a static camera, in: the stadium editor, playground/test-drive, replay, solo play, and solo play with the pause menu open. Render scale 50 %, 100 % and 200 % (or the nearest the settings offer). Game anti-aliasing off and on (MSAA if offered). In each: `sceneDepthState` 1, its size in band, and the box cut exactly at the block face. Measured from a grab: the cut edge within 2 px of the block's silhouette edge along the same scanline, and the part outside the block fully drawn. With no block, a world box equals the overlay box pixel for pixel (≤ 1 LSB outside MSAA edges). | Contexts that fail are listed in the profile: world skipped there with `gate_failed:G8`. If every context fails, the world layer is unavailable and stays reserved; the layer API stays. |
+| G9 | Is world occlusion frame-aligned under motion? | The G8 setup with the camera (a) orbiting at 90°/s around a box behind a block edge, (b) chasing a driven car past a world ring partly behind a wall (if a car can be driven safely), (c) panning at 60°/s. 600 frames each at 60 fps capture, grabs paired with `gameFrame`. Per grab: the offset between the occluder's silhouette and the mark's cut edge ≤ 2 px at 1080p, and no frame shows the mark drawn over the occluder's face by more than 2 px. Report median, p95 and max. | `gate_failed:G9`: the world layer is not eligible. It never ships with lagged occlusion. |
+| G10 | Does the world layer coexist and survive the lifecycle? | G7's sequence with one world scene and one overlay scene; Draw3D reload and disable with a world scene visible; a render-scale change and a window resize while drawing; device loss when reachable. Each step: no crash, G2 sentinels intact, `D3_Images` idle after disable, zero COM references in `native-lifecheck` after the scene-depth view (fake device), a 5-minute soak in play with `worldSkipped` 0 and steady frame time. | Not eligible until fixed. |
+
 ## Acceptance matrix (v1)
 
 | # | Scenario | Expected | Evidence |
@@ -59,6 +69,24 @@ rendering is eligible only when G0–G3 pass (`02-renderer.md` § Draw path).
 | A15 | Each `Demo` at `distanceM` 10, 60 and 1000 | in front of the camera, within 70% of the view, callouts shown, no clamping warning at 10 m; capture the demo at a fixed time (`SetPlayback manual`), close it and wait until its marks are gone, send the returned `input` to `CreateScene`, set the same manual time: the two captures match after fade-ins settle | capture + output |
 | A16 | Unknown build (dev define with an empty profile table) | `vector` with `unsupported_build:<exe>`; no DLL load and no private reads; tools and exports keep working | Status + log |
 | A17 | Playback: `seek` by `t` and by `timeSec`, `rate` 0.25 and 4, `manual`, `motion: reduced`, and `follow` with `startT: 0.5` in `once`, `loop` and `pingpong` | positions match the follow evaluator and `SamplePath` at the expected time; `once` arrives at scene time `delaySec + (1 − E⁻¹(startT)) × D` (also tested with `delaySec: 1`); `loop` with `startT: 1` and a delay holds the end pose through the delay; reduced motion follows the motion rules table, and an explicit `motion: "normal"` still shows the exact pose | `Inspect` + capture |
+
+### World-layer acceptance (R77)
+
+Each row passes or fails on a window grab, with a pixel test stated in the row. The colours are pure, as
+in A3 (a magenta mark mask). "Cut" means the mark's mask pixels inside the occluder's screen region,
+taken from a grab of the same frame with the mark's scene closed.
+
+| # | Scenario | Pass criterion (from the grab) | Evidence |
+|---|---|---|---|
+| A18 | World box **behind** a block, partly visible around it | Mask pixels inside the block's silhouette (taken from the same frame without the mark) ≤ 0.5 % of the box's projected area; mask pixels outside it ≥ 95 % of the box's projected area outside it. | grab pair + Status `layers` |
+| A19 | World box **in front of** a block | ≥ 99 % of the box's projected area is mask, including over the block. | grab |
+| A20 | The same scene with `SetLayer overlay`, then back to `world` | The overlay grab shows the hidden part (≥ 99 % of projected area); the world grab matches A18 again; revisions +1 each. | grab ×3 + outputs |
+| A21 | World route on a road, from a low camera | The route is continuous where the road is visible: no mask gaps over 2 px along its length (no z-fighting), across 120 frames of a slow orbit. | grab sequence |
+| A22 | World scene under the editor UI (v1 limitation) | The mark **over** the bottom toolbar (mask pixels inside the toolbar rectangle > 0) and Status `world.overUi: true`. This row documents the limitation, and a later version that draws under the UI flips the criterion. | grab + Status |
+| A23 | World scene and the HUD manialinks in play, and the pause menu | As A22: marks over the HUD and the pause menu, still cut by the world behind the menu backdrop. Recorded, not failed. | grab ×2 |
+| A24 | Overlay scene still on top | An overlay box behind a block: ≥ 99 % of its projected area is mask (x-ray), next to a world box that A18 cuts in the same frame. | grab |
+| A25 | `Renderer: vector` with one world and one overlay scene | The overlay mask is present; world-mask pixels = 0; Status `world.available: false, reason: not_native`; Inspect `layerUnavailable`; the write warning present. | grab + Status + Inspect |
+| A26 | Layer API: no layer, a bad layer, `ApplyScene set.layer`, an export with no layer, `schema: 1` | `invalid_input` (MCP adapter) / `layer_required` (export), `bad_value` at `layer`, `bad_request` at `set.layer`, `bad_request` at `schema`; revisions unchanged | validation corpus |
 
 ## Performance budgets
 
@@ -93,6 +121,10 @@ v2 (recorded, not built), needed for the v2 targets:
 - tessellation in the DLL from object descriptors;
 - a per-object transform, so an animated object is moved, not re-encoded;
 - AngelScript evaluation of ≤ ~5 µs per object.
+
+The world layer adds one per-fragment texture load (4 for 4× MSAA scene depth) to world-layer fragments, and
+no CPU work besides one `D3_SetSceneDepth` per frame. Its budget is "no measurable change" against the same
+scene on `overlay`, within the run's noise (`perf.py`, canonical example, both layers).
 
 The DLL reports `cpuUsLast` and, when timestamp queries are available, `gpuMsLast`. `gpuMsLast` is 0 in v1, so the
 GPU share is not measured and the v1 budgets are CPU only. The AngelScript side times evaluation and tessellation

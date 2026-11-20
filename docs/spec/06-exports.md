@@ -25,6 +25,7 @@ namespace Draw3D {
     import Json::Value@ CreateScene(Json::Value@ input) from "Draw3D";
     import Json::Value@ ApplyScene(Json::Value@ input) from "Draw3D";
     import Json::Value@ SetPlayback(Json::Value@ input) from "Draw3D";
+    import Json::Value@ SetLayer(Json::Value@ input) from "Draw3D";      // ApiVersion 2 (R77)
     import Json::Value@ GetScene(Json::Value@ input) from "Draw3D";
     import Json::Value@ ListScenes(Json::Value@ input) from "Draw3D";
     import Json::Value@ CloseScene(Json::Value@ input) from "Draw3D";
@@ -37,10 +38,18 @@ namespace Draw3D {
     import Json::Value@ Call(const string &in tool, Json::Value@ input) from "Draw3D";
 
     // Contract versions, for feature checks.
-    import int ApiVersion() from "Draw3D";        // export contract version, starts at 1
-    import int SchemaVersion() from "Draw3D";     // request format version (the "schema" field)
+    import int ApiVersion() from "Draw3D";        // export contract version: 2 since R77 (1 before)
+    import int SchemaVersion() from "Draw3D";     // request format version (the "schema" field): 2 since R77
 }
 ```
+
+**R77 contract change (breaking, deliberate).** `ApiVersion()` and `SchemaVersion()` become **2**:
+`CreateScene` requires `layer`, `SetLayer` is new, and object `visibility` is removed. A consumer written
+for 1 must see 2 and refuse, which `tm-mcp-pack-presentations` already does (`g_MarksApiVersion != 1` →
+`api_version_unsupported`, then its screen-chip fallback). That is better than its first `CreateScene`
+failing with `layer_required`. A request that declares `schema: 1` is rejected with `bad_request` at
+`schema`, with the hint `"schema 2: CreateScene needs layer; see consumer-migration-r77.md"`. Max owns the
+plugin version; these are contract numbers, not the plugin version.
 
 Rules:
 
@@ -88,7 +97,8 @@ namespace Draw3D {
     Json::Value@ CalloutOn(const string &in id, const string &in objectId, const string &in text, const string &in target = "auto");
 
     // Request helpers
-    Json::Value@ Scene(const string &in name, Json::Value@ objects);          // {scene, objects}
+    Json::Value@ Scene(const string &in name, const string &in layer, Json::Value@ objects); // {scene, layer, objects}
+    Json::Value@ Layer(const string &in name, const string &in layer);        // SetLayer input {scene, layer}
     Json::Value@ OpPut(Json::Value@ object);
     Json::Value@ OpPatch(const string &in id, Json::Value@ fields); // the op's "set"; `set` is a keyword
     Json::Value@ OpRemove(const string &in id);
@@ -129,10 +139,19 @@ optional_dependencies = ["tm-mcp-pack-3d"]
 
 ```angelscript
 #if DEPENDENCY_TM_MCP_PACK_3D
-    auto r = Draw3D::CreateScene(Draw3D::Scene("intro", objs));
-    if (!Draw3D::Ok(r)) warn("Draw3D: " + Draw3D::Code(r));
+    if (Draw3D::ApiVersion() == 2) {
+        // "world": hidden behind blocks/terrain, native only (skipped otherwise);
+        // "overlay": always on top, every renderer.
+        auto r = Draw3D::CreateScene(Draw3D::Scene("intro", "world", objs));
+        if (!Draw3D::Ok(r)) warn("Draw3D: " + Draw3D::Code(r));
+    }
 #endif
 ```
+
+- Choose the layer for each scene and say why in your code. Read `render.world.available` in the
+  output: a `world` scene in `vector` mode, or on a game without Openplanet's developer access, is
+  accepted but skipped. If your viewer must see the marks anyway, use `overlay` or call `SetLayer`.
+- Migration from ApiVersion 1: `consumer-migration-r77.md`.
 
 - Close your scenes when your take ends; they also end when your plugin unloads.
 - Expect `no_such_scene` after a map change (default `scope:"map"`) or after this pack reloads.

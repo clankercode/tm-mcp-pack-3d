@@ -109,8 +109,10 @@ Native rendering then starts only when a frame has visible native content:
 
 ### What a reload does to the DLL
 
-- `D3_Detach` clears the pending packet and releases every COM reference and D3D object. The image stays
-  pinned and idle; it has no hook, so nothing calls into it.
+- `D3_Detach` clears the pending packet and releases every COM reference and D3D object, including the
+  cached scene-depth view and its reference to the game's depth texture. The image stays pinned and idle;
+  it has no hook, so nothing calls into it. The world layer adds no hook, so reload and unload are unchanged
+  (R78).
 - The next generation releases leftovers at start, loads the same path, gets the same image, and binds it
   again with the full checks (§ Loading the DLL).
 - With a **new build**, the new image's `D3_Bind` releases the old image's binding if one is still held,
@@ -163,6 +165,11 @@ hook installed or removed by EppLines cannot reach Draw3D code. The two meet onl
   not guaranteed, and G7 records what was observed.
 - Both save and restore the full context state around their passes, so neither sees the other's state.
 - `Status` warns when EppLines or EppFxDev is loaded.
+- **World layer.** Draw3D only reads the game's scene depth, at Present, through its own view; EppLines'
+  hooks and Draw3D's view never share a binding. EppLines' scene-pass meshes depth-test against EppLines'
+  own copy of the depth and are drawn into the scene colour before post-processing. They therefore appear
+  in the game's image under Draw3D's marks but do **not** hide world-layer marks, because they never reach
+  the game's depth buffer. G7 is re-run with a `world` scene (G10).
 - **Gate G7** covers both load orders, both unload orders, and EppLines' own native retirement while
   Draw3D is bound, with 5 minutes of play after each step: no crash, no state leak (G2 sentinels), and
   both sets of marks visible.
@@ -174,6 +181,7 @@ hook installed or removed by EppLines cannot reach Draw3D code. The two meet onl
 | Reload this plugin, same DLL | Scenes are gone; registration returns; the same pinned image is bound again with the full checks; drawing resumes on the first new scene. |
 | Reload this plugin with a new DLL build | The new image's `D3_Bind` releases the old binding (if still held) and binds. The old image stays mapped and idle. |
 | Swapchain or device recreated (for example a fullscreen toggle) | `D3_Detach`, then a bind to the new pointers after the stability window. |
+| Render scale or resolution changed | The scene-depth pointer read in `Render()` changes; `D3_SetSceneDepth` replaces the cached view on that frame (`sceneDepthChanges` steps). World scenes keep drawing if the new size is in band, else they are skipped with `out_of_band`. |
 | Device lost | The image releases everything and is idle; `vector` with `device_lost`; a bind after the pointers settle, or on `Status {rebind:true}`. |
 | Old script generation died without `OnDisabled` | The next generation's start-up `D3_ReleaseAll` releases the leftover binding, even if the new generation then stays in `vector`. |
 | Reload tm-control-mcp (managed) | This plugin unloads and is restored; scenes are gone; registration returns once this plugin has loaded. |

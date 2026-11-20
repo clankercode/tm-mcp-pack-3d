@@ -197,9 +197,11 @@ namespace Draw3D {
         return first < last;
     }
 
+    // The start of the "on" interval containing s: on-intervals start at phase + k·period, as in the native
+    // shader and the producer (coverage of s − phaseM), so a growing phase scrolls the dashes forward.
     double VectorOnStart(double s, Dash@ dash, double phase) {
         double period = double(dash.onM) + double(dash.offM);
-        return FloorD((s + phase) / period) * period - phase;
+        return phase + FloorD((s - phase) / period) * period;
     }
 
     void VectorDashLine(VectorStrokePath@ path, CamSnap@ c, const vec3 &in a, const vec3 &in b,

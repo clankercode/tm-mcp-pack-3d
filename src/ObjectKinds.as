@@ -166,7 +166,7 @@ namespace Draw3D {
         } else {
             const array<string> tubeKeys = {"style", "diameterM"};
             v.NoUnknownKeys(stroke, tubeKeys, sp);
-            o.diameterM = v.Num(stroke, "diameterM", 0.6f, 0.02f, 50, sp);
+            o.diameterM = SizeNum(stroke, "diameterM", 0.6f, 0.02f, 50, v, sp);
             c.Fill(cs, stroke, "diameterM", Json::Value(0.6), "stroke");
         }
         c.root["stroke"] = cs;
@@ -213,6 +213,16 @@ namespace Draw3D {
         }
     }
 
+    // A size of exactly 0 is degenerate geometry, not an out-of-range number (spec 04 § Errors: "zero radius").
+    // Checked before the range read so the code names the real problem.
+    float SizeNum(Json::Value@ obj, const string &in key, float def, float lo, float hi, V@ v, const string &in path) {
+        if (v.ok() && obj !is null && obj.GetType() == Json::Type::Object && obj.HasKey(key)
+            && obj[key].GetType() == Json::Type::Number && double(obj[key]) == 0)
+            v.Fail("degenerate_geometry", JoinPath(path, key), "A size of 0 has nothing to draw.",
+                "Use " + lo + " to " + hi + ".");
+        return v.Num(obj, key, def, lo, hi, path);
+    }
+
     void NormalizeSphere(SphereObj@ o, Json::Value@ s, V@ v, const string &in path, Canon@ c) {
         const array<string> keys = {"center", "follow", "anchor", "radiusM", "minRadiusPx", "outlinePx"};
         CheckKeys(s, keys, v, path);
@@ -233,7 +243,7 @@ namespace Draw3D {
         } else {
             @o.anchor = NormalizeAnchor(s, v, path, c);
         }
-        o.radiusM = v.Num(s, "radiusM", 0.6f, 0.02f, 100, path);
+        o.radiusM = SizeNum(s, "radiusM", 0.6f, 0.02f, 100, v, path);
         o.minRadiusPx = v.Num(s, "minRadiusPx", 4, 0, 32, path);
         o.outlinePx = v.Num(s, "outlinePx", 2, 0, 8, path);
         c.Fill(c.root, s, "radiusM", Json::Value(0.6), "");
@@ -290,7 +300,7 @@ namespace Draw3D {
         } else {
             @o.anchor = NormalizeAnchor(s, v, path, c);
         }
-        o.radiusM = v.Num(s, "radiusM", 2, 0.05f, 500, path);
+        o.radiusM = SizeNum(s, "radiusM", 2, 0.05f, 500, v, path);
         c.Fill(c.root, s, "radiusM", Json::Value(2), "");
         if (v.ok() && s.HasKey("normal")) {
             o.normal = v.Vec3(s, "normal", path, true);

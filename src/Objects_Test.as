@@ -75,6 +75,20 @@ namespace Tests {
         ExpectNormError("{'id':'b','kind':'box','min':[0,0,0],'max':[1,0,1]}", "degenerate_geometry", "o.max");
     }
 
+    // T13 batch item 1: a zero size is degenerate_geometry, reported before the range check.
+    [Test]
+    void ZeroSize_IsDegenerate(Tests::Context@ ctx) {
+        ExpectNormError("{'id':'s','kind':'sphere','center':[0,0,0],'radiusM':0}", "degenerate_geometry", "o.radiusM");
+        ExpectNormError("{'id':'r','kind':'ring','center':[0,0,0],'radiusM':0}", "degenerate_geometry", "o.radiusM");
+        ExpectNormError("{'id':'p','kind':'path'," + kTwoPoints + ",'stroke':{'style':'tube','diameterM':0}}",
+            "degenerate_geometry", "o.stroke.diameterM");
+        // Non-zero values outside the range stay bad_value.
+        ExpectNormError("{'id':'s','kind':'sphere','center':[0,0,0],'radiusM':0.01}", "bad_value", "o.radiusM");
+        ExpectNormError("{'id':'s','kind':'sphere','center':[0,0,0],'radiusM':-1}", "bad_value", "o.radiusM");
+        ExpectNormError("{'id':'p','kind':'path'," + kTwoPoints + ",'stroke':{'style':'tube','diameterM':0.01}}",
+            "bad_value", "o.stroke.diameterM");
+    }
+
     [Test]
     void Path_ChevronOnTubeRejected(Tests::Context@ ctx) {
         ExpectNormError("{'id':'p','kind':'path'," + kTwoPoints + ",'stroke':{'style':'tube'},'dash':{'kind':'chevron'}}",

@@ -80,6 +80,30 @@ namespace Tests {
         ExpectErr(store.Create("mcp", SceneReq("s257")), "limit_scenes", "scene", "scene 257 in total");
     }
 
+    // {"p":"xxx..."} serialised to exactly `bytes` bytes (the 8 bytes of {"p":""} plus the filler).
+    Json::Value@ SizedRequest(uint bytes) {
+        auto r = Json::Object();
+        r["p"] = Text::Repeat("x", int(bytes - 8));
+        uint got = uint(Json::Write(r).Length);
+        if (got != bytes) throw("Sized request is " + got + " bytes, wanted " + bytes);
+        return r;
+    }
+
+    // T13 batch item 4: the limit is inclusive. Exactly 1 MiB reaches the handler; one byte more is
+    // request_too_large at the Api entry (both MCP and the exports pass through it).
+    [Test]
+    void RequestLimit_ExactBoundary(Tests::Context@ ctx) {
+        auto atLimit = SizedRequest(1048576);
+        if (!Draw3D::RequestFits(atLimit)) throw("1048576 bytes must fit");
+        auto echo = OkOut(Draw3D::Api::Guarded("mcp", "Probe", atLimit, EchoHandler, false), "exactly 1 MiB");
+        if (string(echo["input"]["p"]).Length != 1048568) throw("The handler must see the whole 1 MiB input");
+        auto over = SizedRequest(1048577);
+        if (Draw3D::RequestFits(over)) throw("1048577 bytes must not fit");
+        auto r = Draw3D::Api::Guarded("mcp", "Probe", over, EchoHandler, false);
+        if (bool(r["success"]) || string(r["code"]) != "request_too_large" || string(r["error"]).IndexOf("1048577 bytes") < 0)
+            throw("Expected request_too_large naming 1048577 bytes: " + Json::Write(r));
+    }
+
     [Test]
     void RequestTooLarge(Tests::Context@ ctx) {
         if (Draw3D::kMaxRequestBytes != 1048576) throw("Expected a 1 MiB request limit");

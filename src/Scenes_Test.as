@@ -284,6 +284,30 @@ namespace Tests {
         ExpectErr(store.Create("mcp", SceneReq("bad", "'ttlSec':86401")), "bad_value", "ttlSec", "TTL above a day");
     }
 
+    // T13 batch items 2 and 3: SetNow alone ends an expired scene (no Tick, so no clock advance), and a
+    // scene copy carries its whole clock.
+    [Test]
+    void Ttl_SetNowExpires_CopyKeepsClock(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        store.SetNow(1000);
+        OkOut(store.Create("mcp", SceneReq("short", "'ttlSec':1")), "create");
+        store.SetNow(1999);
+        GetQ(store, "mcp", "short");
+        store.SetNow(2000);
+        ExpectNoScene(store, "mcp", "short", "expired by SetNow alone");
+        if (store.expired != 1) throw("Expected 1 expired scene, got " + store.expired);
+
+        auto sc = Draw3D::Scene();
+        sc.clock.state = "manual";
+        sc.clock.timeSec = 12.5;
+        sc.clock.rate = 3;
+        auto copy = sc.Copy();
+        if (copy.clock.state != "manual" || copy.clock.timeSec != 12.5 || copy.clock.rate != 3)
+            throw("Copy lost the clock: " + copy.clock.state + " " + copy.clock.timeSec + " " + copy.clock.rate);
+        copy.clock.timeSec = 1;
+        if (sc.clock.timeSec != 12.5) throw("The copy's clock must be its own");
+    }
+
     [Test]
     void Ttl0_McpWarns(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();

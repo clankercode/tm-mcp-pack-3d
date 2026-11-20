@@ -259,6 +259,47 @@ namespace Tests {
         p.writer.Release();
     }
 
+    // T13 batch item 7a (R56): for the same phase, the vector renderer's on-intervals start where the
+    // producer cuts its dashed tube (phase + k·period), so both draw the same dashes and a growing phase
+    // scrolls them forward in both.
+    [Test]
+    void DashPhase_VectorMatchesProducer(Tests::Context@ ctx) {
+        PacketProbe p;
+        try {
+            auto s = PacketScene("{'id':'tube','kind':'path','points':[[0,0,20],[9,0,20]],'stroke':{'style':'tube'},"
+                "'opacity':0.6,'startCap':'none','endCap':'none','dash':{'onM':2,'offM':1,'speedMps':1}}");
+            auto dash = cast<Draw3D::PathObj>(s.objs[0].o).dash;
+            const array<float> phases = {0.0f, 0.5f, 1.0f, 2.25f};
+            for (uint k = 0; k < phases.Length; k++) {
+                float phase = phases[k];
+                s.objs[0].dashPhase = phase;
+                p.Write(s);
+                // Producer: the x of every flat cut disc (all three vertices at one x) is an on-start or on-end.
+                array<float> cuts;
+                for (uint i = p.at[1]; i < p.at[2]; i += 48) {
+                    float a = p.F(i), b = p.F(i + 16), c = p.F(i + 32);
+                    if (a == b && a == c && a > 1e-3f && a < 9 - 1e-3f && cuts.Find(a) < 0) cuts.InsertLast(a);
+                }
+                for (int j = -1; j < 4; j++) {
+                    double on = double(phase) + 3.0 * j;
+                    // Vector: the on-interval containing a point just inside it starts exactly there.
+                    double inside = Draw3D::VectorOnStart(on + 0.25, dash, phase);
+                    if (Math::Abs(inside - on) > 1e-6) throw("phase " + phase + ": vector on-start " + inside + ", producer " + on);
+                    if (on <= 1e-3 || on >= 9 - 1e-3) continue;
+                    bool found = false;
+                    for (uint c = 0; c < cuts.Length; c++) found = found || Math::Abs(cuts[c] - float(on)) < 1e-4f;
+                    if (!found) throw("phase " + phase + ": no producer cut at on-start " + on);
+                }
+            }
+            // Scrolling: one more metre of phase moves the vector's interval start one metre forward.
+            double a = Draw3D::VectorOnStart(4.5, dash, 0.5), b = Draw3D::VectorOnStart(4.5, dash, 1.5);
+            if (Math::Abs((b - a) - 1.0) > 1e-9) throw("Expected the dash to move forward by 1 m, moved " + (b - a));
+        } catch {
+            p.Fail(getExceptionInfo());
+        }
+        p.writer.Release();
+    }
+
     const string kChevronNear = "{'id':'near','kind':'path','points':[[0,0,20],[10,0,20]],'dash':{'kind':'chevron','onM':4,'offM':1}}";
     const string kChevronFar = "{'id':'far','kind':'path','points':[[0,0,2000],[10,0,2000]],'dash':{'kind':'chevron','onM':4,'offM':1}}";
     // One "on" interval [0, 5.9] that doubles back: its chord is about 4 px, its projected length about 230 px.

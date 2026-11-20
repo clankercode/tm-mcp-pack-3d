@@ -27,9 +27,7 @@ namespace Draw3D {
             s.owner = owner;
             s.revision = revision;
             s.objects = objects;
-            s.clock.state = clock.state;
-            s.clock.timeSec = clock.timeSec;
-            s.clock.rate = clock.rate;
+            s.clock = clock; // the whole clock, so a new Clock field cannot be left behind
             s.createdSeq = createdSeq;
             s.ttlSec = ttlSec;
             s.expiresAtMs = expiresAtMs;
@@ -252,8 +250,11 @@ namespace Draw3D {
 
         // ---- References and budgets -----------------------------------------------------------
 
-        // Checks every reference in the candidate (spec 04 § References). Objects written by this
-        // request are checked first: any new cycle or over-long chain passes through one of them.
+        // Checks every reference in the candidate (spec 04 § References), every object, in two passes. Pass 1
+        // walks the chains that start at objects written by this request, so most errors are reported where
+        // the request made them. It is not enough on its own: writing an object can lengthen a chain that
+        // starts at an unwritten object further up (r5 → s4 → ... → the written s0), so pass 2 walks the
+        // rest, and CheckReference then reports the path of the first written object on that chain.
         StoreErr@ CheckReferences(Scene@ s, TxPaths@ tx) {
             for (uint pass = 0; pass < 2; pass++) {
                 for (uint i = 0; i < s.objects.Length; i++) {
@@ -797,25 +798,30 @@ namespace Draw3D {
 
         // ---- Lifetimes ------------------------------------------------------------------------
 
-        // Records real time without advancing clocks, for writes made before the first Tick.
+        // Records real time without advancing clocks, and ends every scene whose TTL has passed, so an expired
+        // scene is unreachable from the moment real time says so (not only after the next Tick).
         void SetNow(double nowMs) {
             this.nowMs = nowMs;
             hasNow = true;
+            Expire();
         }
 
-        // nowMs is real time and drives TTLs; deltaSec is the frame time in seconds and drives playback.
-        void Tick(double nowMs, double deltaSec) {
-            SetNow(nowMs);
+        // The TTL sweep (spec 04 § Lifetimes). A TTL set before real time was known starts now.
+        void Expire() {
             for (int i = int(scenes.Length) - 1; i >= 0; i--) {
                 auto s = scenes[i];
                 if (s.ttlSec > 0 && s.expiresAtMs < 0) s.expiresAtMs = nowMs + double(s.ttlSec) * 1000.0;
                 if (s.ttlSec > 0 && nowMs >= s.expiresAtMs) {
                     scenes.RemoveAt(uint(i));
                     expired++;
-                    continue;
                 }
-                s.clock.Advance(deltaSec);
             }
+        }
+
+        // nowMs is real time and drives TTLs; deltaSec is the frame time in seconds and drives playback.
+        void Tick(double nowMs, double deltaSec) {
+            SetNow(nowMs);
+            for (uint i = 0; i < scenes.Length; i++) scenes[i].clock.Advance(deltaSec);
         }
 
         void DropOwner(const string &in owner) {

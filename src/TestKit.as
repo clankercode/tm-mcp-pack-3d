@@ -64,6 +64,7 @@ namespace Tests {
         Reg("SpacedS_FloatNoisySeam", SpacedS_FloatNoisySeam);
         Reg("SpacedS_4096", SpacedS_4096);
         Reg("Box_ExactlyOneForm", Box_ExactlyOneForm);
+        Reg("ZeroSize_IsDegenerate", ZeroSize_IsDegenerate);
         Reg("Path_ChevronOnTubeRejected", Path_ChevronOnTubeRejected);
         Reg("Sphere_ExactlyOneOfCenterFollowAnchor", Sphere_ExactlyOneOfCenterFollowAnchor);
         Reg("Bad_PathDefaultsToStaticDash", Bad_PathDefaultsToStaticDash);
@@ -86,6 +87,7 @@ namespace Tests {
         Reg("IntegerFields_RejectFractions", IntegerFields_RejectFractions);
         Reg("CloseMissing_SucceedsWithWarning", CloseMissing_SucceedsWithWarning);
         Reg("Ttl_Expires", Ttl_Expires);
+        Reg("Ttl_SetNowExpires_CopyKeepsClock", Ttl_SetNowExpires_CopyKeepsClock);
         Reg("Ttl0_McpWarns", Ttl0_McpWarns);
         Reg("Epoch_ClearsMapScope_KeepsSession", Epoch_ClearsMapScope_KeepsSession);
         Reg("DropOwner_RemovesOnlyThatOwner", DropOwner_RemovesOnlyThatOwner);
@@ -114,6 +116,7 @@ namespace Tests {
         Reg("Limits_ExactBoundaries", Limits_ExactBoundaries);
         Reg("Limits_TotalBudgets", Limits_TotalBudgets);
         Reg("RequestTooLarge", RequestTooLarge);
+        Reg("RequestLimit_ExactBoundary", RequestLimit_ExactBoundary);
         Reg("WrapText_GreedyAtSpaces", WrapText_GreedyAtSpaces);
         Reg("WrapText_FourLineLimit", WrapText_FourLineLimit);
         Reg("EditorToTestToEditor_Keeps", EditorToTestToEditor_Keeps);
@@ -164,6 +167,7 @@ namespace Tests {
         Reg("Box_OutsideCullsBack_InsideCullsFront", Box_OutsideCullsBack_InsideCullsFront);
         Reg("Sphere_TranslucentBakesLighting", Sphere_TranslucentBakesLighting);
         Reg("TubeDash_CutsPieces", TubeDash_CutsPieces);
+        Reg("DashPhase_VectorMatchesProducer", DashPhase_VectorMatchesProducer);
         Reg("Chevron_OverlayFlag_SkipShort", Chevron_OverlayFlag_SkipShort);
         Reg("Chevron_NewLayerPerPath", Chevron_NewLayerPerPath);
         Reg("Bad_ColorDefaultsDashed", Bad_ColorDefaultsDashed);

@@ -201,23 +201,38 @@ namespace Tests {
     // reference, then logs the live CalloutAnim count right after Close and after each of 10 yields (frames, where
     // AngelScript's GC runs). Back to baseline after a yield => GC-deferred destruction of the GC-tracked
     // CalloutObj (the destructor-counter test assumption is wrong). Never back => something holds the object (leak).
+    uint ProbeVariant(const string &in variant) {
+        uint before = Draw3D::g_liveCalloutAnimations;
+        auto store = Draw3D::SceneStore();
+        store.SetNow(0);
+        OkOut(store.Create("mcp", SceneReq("probe", "'objects':[{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}]")), "probe create");
+        auto sc = store.scenes[0];
+        if (variant == "objects+byId" || variant == "objects") sc.objects.Resize(0);
+        if (variant == "objects+byId" || variant == "byId") sc.byId.DeleteAll();
+        @sc = null;
+        OkOut(store.Close("mcp", SceneReq("probe")), "probe close");
+        uint after = Draw3D::g_liveCalloutAnimations;
+        print("CALLOUT-ANIM-PROBE: variant " + variant + ": before " + before + ", right after Close " + after
+            + (after == before ? " (released)" : " (HELD)"));
+        return after - before;
+    }
+
     void CalloutAnimProbe() {
         uint baseline = Draw3D::g_liveCalloutAnimations;
-        {
-            auto store = Draw3D::SceneStore();
-            store.SetNow(0);
-            OkOut(store.Create("mcp", SceneReq("probe", "'objects':[{'id':'note','kind':'callout','text':'a','anchor':{'point':[0,0,0]}}]")), "probe create");
-            OkOut(store.Close("mcp", SceneReq("probe")), "probe close");
-            print("CALLOUT-ANIM-PROBE: baseline " + baseline + ", right after Close " + Draw3D::g_liveCalloutAnimations);
-        }
-        print("CALLOUT-ANIM-PROBE: store out of scope " + Draw3D::g_liveCalloutAnimations);
+        print("CALLOUT-ANIM-PROBE: baseline (leaked by earlier tests) " + baseline);
+        ProbeVariant("close-only");
+        ProbeVariant("byId");
+        ProbeVariant("objects");
+        ProbeVariant("objects+byId");
+        uint held = Draw3D::g_liveCalloutAnimations;
         for (uint i = 1; i <= 10; i++) {
             yield();
-            print("CALLOUT-ANIM-PROBE: after yield " + i + ": " + Draw3D::g_liveCalloutAnimations
-                + (Draw3D::g_liveCalloutAnimations == baseline ? " (baseline)" : ""));
-            if (Draw3D::g_liveCalloutAnimations == baseline) return;
+            if (Draw3D::g_liveCalloutAnimations != held) {
+                print("CALLOUT-ANIM-PROBE: changed after yield " + i + ": " + Draw3D::g_liveCalloutAnimations);
+                return;
+            }
         }
-        print("CALLOUT-ANIM-PROBE: still above baseline after 10 frames: a holder keeps the CalloutObj alive");
+        print("CALLOUT-ANIM-PROBE: unchanged after 10 frames: " + held);
     }
 
     [Test]

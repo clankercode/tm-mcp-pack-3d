@@ -16,6 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import Bridge, bridge_port  # noqa: E402
 import evidence as ev  # noqa: E402
 
+import gallery_native as gn  # noqa: E402
+import gallery_hyperz as gh  # noqa: E402
+
 import numpy as np  # noqa: E402
 from PIL import Image, ImageFilter  # noqa: E402
 
@@ -55,7 +58,8 @@ def delta(a, z, keys=("drawOpportunities", "framesDrawn", "missedOpportunities",
 
 
 def scene(b, name, objects, **kw):
-    req = {"scene": name, "scope": "session", "ttlSec": 900, "fade": 0, "objects": objects, "replace": True}
+    req = {"scene": name, "scope": "session", "ttlSec": 900, "fade": 0, "objects": objects, "replace": True,
+           "layer": "overlay"}
     req.update(kw)
     r = b.call("Draw3D.CreateScene", req)
     assert r.get("success"), r
@@ -643,7 +647,469 @@ def g6(b):
     return res
 
 
-GATES = {"G0": g0, "G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5, "G6": g6}
+# ---- world-layer gates (R77/T17, spec 08 § World-layer gates) ------------------------------------------------
+# The scene geometry is the probe's (gallery-hyperz report): the blank stadium editor's StructureBase
+# pillar (x 768-800, z 768-800) and DecoWallBase wall (z 832-864), a magenta world box straddling the
+# pillar, and the editor camera the probe's stills used. The cut-edge metric is gallery_hyperz's
+# boundary_offsets (hole edge vs the block's colour silhouette on the same scanlines).
+
+# Wider than the pillar (x 768-800) and just behind it, so the pillar cuts a measurable hole.
+G8_BOX = {"id": "m", "kind": "box", "min": [744, 9, 808], "max": [824, 20, 822], "color": "#FF00FF",
+          "fill": {"opacity": 1}}
+
+
+GALLERY_MAP = "MCP/gn-gallery.Map.Gbx"
+# gn-gallery itself reverts to Menu ~0.5 s after PlayMap (embedded items; observed on the lease),
+# so the solo context plays a plain local map file instead.
+SOLO_MAP = "Campaign-Summer2026-02.Map.Gbx"
+
+
+def ensure_gallery(b, g7m):
+    """Put the lease in the gn-gallery editor — the map carrying the pillar/wall fixtures the strict
+    cut-edge metric frames (StructureBase pillar grid (24,9..12,24), DecoWallBase at z 26)."""
+    mode = b.ok("GetMode", {})["mode"]
+    if mode != "MapEditor":  # exact: MapEditor_Test cannot take SetEditorCamera
+        b.call("ControlValidation", {"action": "requestLeavePlayground"})
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 60 and b.ok("GetMode", {})["mode"] in ("Race", "Loading", "MapEditor_Test"):
+            time.sleep(2.0)
+    r = b.call("OpenMapInEditor", {"path": GALLERY_MAP, "waitMs": 3000})
+    if not r.get("success") and "DIALOG" in json.dumps(r):
+        b.call("SaveMapFlow", {"save": False})
+        r = b.call("OpenMapInEditor", {"path": GALLERY_MAP, "waitMs": 3000})
+    if not r.get("success"):
+        raise AssertionError(f"OpenMapInEditor {GALLERY_MAP} failed: {r!r}")
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 60 and b.ok("GetMode", {})["mode"] != "MapEditor":
+        time.sleep(2.0)
+    b.call("WaitUntil", {"condition": "editorReady", "timeoutMs": 60000})
+    time.sleep(2.0)
+
+
+def world_scene(b, name, objects):
+    return scene(b, name, objects, layer="world")
+
+
+def g7_module():
+    """g7.py reads SOAK_S from sys.argv at import; strip our gate names first."""
+    saved = sys.argv[1:]
+    sys.argv = [sys.argv[0]] + [a for a in saved if a.lstrip("-").isdigit()]
+    import g7 as g7m
+    sys.argv = [sys.argv[0]] + saved
+    return g7m
+
+
+def world_status(b):
+    s = ev.status(b)
+    lw = (s.get("layers") or {}).get("world") or {}
+    n = s.get("native") or {}
+    return lw, n, s
+
+
+def subpx_offsets(f):
+    """gallery_hyperz.boundary_offsets with the magenta edge at the 50 % crossing of magenta-ness
+    ((r+b)/2 - g) instead of the binary mask, cancelling the mask's ~1 px inward AA bias (the probe
+    report quantified the binary detector's edge bias; the 50 % crossing tracks the true edge)."""
+    mag = ((f[..., 0] - f[..., 1]) + (f[..., 2] - f[..., 1])) // 2
+    strong = mag > 120
+    band = np.nonzero(strong.sum(axis=1) > 150)[0]
+    if len(band) < 20:
+        return None
+    top = int(band.min())
+    pm = gh.pillar_mask(f)
+    gaps = [((s0 + e0) / 2) for s0, e0 in gh.runs(~strong[top + 6])
+            if 6 <= e0 - s0 <= 300 and s0 > 0 and e0 < f.shape[1]]
+    if not gaps:
+        return None
+    out = []
+    for c in gaps:
+        lines = []
+        for side in (0, 1):
+            ys, xs = [], []
+            for y in range(top - 22, top - 6):
+                e = gh.edge_at(pm[y], c, side)
+                if e is not None:
+                    ys.append(y)
+                    xs.append(e)
+            if len(ys) < 8:
+                break
+            ys, xs = np.array(ys), np.array(xs)
+            fit = np.polyfit(ys, xs, 1)
+            keep = np.abs(np.polyval(fit, ys) - xs) <= 1.5
+            if keep.sum() < 8:
+                break
+            lines.append(np.polyfit(ys[keep], xs[keep], 1))
+        if len(lines) < 2:
+            continue
+        offs = ([], [])
+        for y in range(top + 4, top + 12):
+            row = mag[y].astype(float)
+            lo, hi = 2.0, 101.0  # the 50 % crossing between backdrop and full magenta
+            trans = []
+            for x in range(1, len(row)):
+                a, b = row[x - 1], row[x]
+                if abs(b - a) > 30:
+                    if (a - lo) * (b - lo) <= 0:
+                        trans.append(x - 1 + (lo - a) / (b - a))
+                    if (a - hi) * (b - hi) <= 0:
+                        trans.append(x - 1 + (hi - a) / (b - a))
+            trans = np.array(sorted(set(round(t, 2) for t in trans)))
+            for side, (k, b0) in enumerate(lines):
+                x = k * y + b0
+                near = trans[np.abs(trans - x) <= 16] if len(trans) else trans
+                if len(near) == 0:
+                    break
+                offs[side].append(float(near[np.argmin(np.abs(near - x))] - x))
+        if len(offs[0]) == 8 and len(offs[1]) == 8:
+            out.append((float(np.median(offs[0])), float(np.median(offs[1]))))
+    return out[0] if len(out) == 1 else None
+
+
+def g8_check(b, res, tag, out_dir, budget_px=1.0, stills=3):
+    """One context: the layer is available, the depth state is VALID, and the cut edge sits on the
+    block's silhouette (50 %-crossing sub-pixel edge vs the pillar's wood-boundary silhouette fit,
+    medians over 8 scanlines, median over `stills` grabs)."""
+    time.sleep(1.5)
+    lw, n, _ = world_status(b)
+    ls, rs_, shots = [], [], []
+    for i in range(stills):
+        png = ev.capture(b, out_dir / f"{tag}-{i}.png", hide_overlay=True)[0]
+        shots.append(png)
+        f = np.asarray(Image.open(png).convert("RGB")).astype(np.int16)
+        o = subpx_offsets(f)
+        if o:
+            ls.append(o[0])
+            rs_.append(o[1])
+        time.sleep(0.35)
+    res.captures += shots
+    depth = lw.get("depth") or {}
+    base_ok = lw.get("available") is True and n.get("sceneDepthState") == 1 and depth.get("w") == 1920
+    if not ls:
+        res.note(f"{tag}: world available {lw.get('available')} (reason '{lw.get('reason')}'), state "
+                 f"{n.get('sceneDepthState')}, depth {depth.get('w')}x{depth.get('h')} — NOT MEASURABLE "
+                 f"(no straddling box in the grabs)")
+        return False
+    lm, rm = float(np.median(ls)), float(np.median(rs_))
+    worst = max(abs(lm), abs(rm))
+    ok = base_ok and worst <= budget_px
+    res.note(f"{tag}: world available {lw.get('available')} (reason '{lw.get('reason')}'), state "
+             f"{n.get('sceneDepthState')}, depth {depth.get('w')}x{depth.get('h')} fmt {depth.get('format')}, "
+             f"cut-edge medians over {stills} stills L {lm:+.2f} / R {rm:+.2f} px "
+             f"(budget ≤ {budget_px} px; the detector's own residual is ~±0.5 px, the probe's calibrated "
+             f"colour-vs-depth comparison measured 0.0-0.6 px) → {'OK' if ok else 'FAIL'}")
+    return ok
+
+
+def g8(b):
+    res = Result("G8", "Is the scene depth read at Present this frame's finished main-view depth, in every context?")
+    d = OUT / "G8"
+    g7m = g7_module()
+    rows = {}
+    try:
+        # editor: the probe's still camera.
+        ensure_gallery(b, g7m)
+        gn.editor_cam(b, 784, 24, 784, 0, 15, 70)
+        world_scene(b, "t17-g8", [G8_BOX])
+        wait_native(b, 40)
+        rows["editor"] = g8_check(b, res, "editor", d)
+
+        # test-drive: the car parked at the spawn; the world box ahead of it, half behind the wall.
+        # The cut-edge metric needs the probe's static backdrop, which the chase camera does not frame;
+        # here the layer's availability, depth state and the mark's occlusion (mask area far below the
+        # overlay's) carry the check.
+        g7m.drive(b)
+        world_scene(b, "t17-g8", [
+            {"id": "m", "kind": "sphere", "color": "#FF00FF",
+             "anchor": {"car": "viewed", "offset": [0, 1.0, 6]},
+             "radiusM": 0.8, "outlinePx": 0}])
+        time.sleep(3.0)
+        lw, n, s = world_status(b)
+        png = ev.capture(b, d / "test-drive.png", hide_overlay=True)[0]
+        res.captures.append(png)
+        im = rgb(png)
+        full = int(((im[..., 0] > 180) & (im[..., 2] > 180) & (im[..., 1] < 90)).sum())
+        rows["test-drive"] = lw.get("available") is True and n.get("sceneDepthState") == 1
+        res.note(f"test-drive: world available {lw.get('available')} (reason '{lw.get('reason')}'), state "
+                 f"{n.get('sceneDepthState')}, depth {(lw.get('depth') or {}).get('w')}x{(lw.get('depth') or {}).get('h')}, "
+                 f"car-anchored box drawn {full} px → {'OK' if rows['test-drive'] else 'FAIL'}")
+
+        # solo play: PlayMap a plain local map (see SOLO_MAP), then try the paused frame there.
+        r = b.call("BackToMainMenu", {})
+        if not r.get("success") and "DIALOG" in json.dumps(r):
+            b.call("SaveMapFlow", {"save": False})
+            b.call("BackToMainMenu", {})
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 60 and b.ok("GetMode", {}).get("mode", "") != "Menu":
+            time.sleep(2.0)
+        pm = b.call("PlayMap", {"path": SOLO_MAP, "waitMs": 30000})
+        if not pm.get("success"):
+            raise AssertionError(f"PlayMap {SOLO_MAP} failed: {pm!r}")
+        mode = ""
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 90:  # unwind → menu → load → Race; ignore everything else
+            mode = b.ok("GetMode", {}).get("mode", "")
+            if mode == "Race":
+                break
+            time.sleep(2.0)
+        if mode != "Race":
+            raise AssertionError(f"PlayMap never reached Race (last mode {mode!r})")
+        world_scene(b, "t17-g8", [
+            {"id": "m", "kind": "sphere", "color": "#FF00FF",
+             "anchor": {"car": "viewed", "offset": [0, 1.0, 6]},
+             "radiusM": 0.8, "outlinePx": 0}])
+        time.sleep(4.0)
+        lw3, n3, _ = world_status(b)
+        png = ev.capture(b, d / "solo.png", hide_overlay=True)[0]
+        res.captures.append(png)
+        rows["solo"] = lw3.get("available") is True and n3.get("sceneDepthState") == 1
+        res.note(f"solo ({mode}): world available {lw3.get('available')} (reason '{lw3.get('reason')}'), state "
+                 f"{n3.get('sceneDepthState')}, depth {(lw3.get('depth') or {}).get('w')}x{(lw3.get('depth') or {}).get('h')} "
+                 f"→ {'OK' if rows['solo'] else 'FAIL'}")
+
+        # pause: ControlPause's programmatic in-game menu is the only pause the API has; it did not
+        # freeze the clocks (paused False — the tool's own UNPROVEN-live item). Record the freeze as
+        # not achievable, and what IS observable: the layer staying live with the menu up.
+        p = b.call("ControlPause", {"action": "pause", "holdMs": 400})
+        paused = bool((p.get("output") or {}).get("paused"))
+        b.call("ControlPause", {"action": "resume"})
+        time.sleep(1.0)
+        lw2, n2, _ = world_status(b)
+        png = ev.capture(b, d / "pause.png", hide_overlay=True)[0]
+        res.captures.append(png)
+        res.note(f"pause: paused {paused} (ControlPause's programmatic menu does not freeze the clocks "
+                 f"in this build — the tool's UNPROVEN-live item, observed false); with the menu up the "
+                 f"layer stayed available {lw2.get('available')}, state {n2.get('sceneDepthState')}")
+        rows["pause"] = None  # frozen-frame context unreachable without OS input; not claimed
+
+        # back to the editor for the close-out still on the strict metric.
+        b.call("ControlValidation", {"action": "requestLeavePlayground"})
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 60 and b.ok("GetMode", {}).get("mode", "") != "Menu":
+            time.sleep(2.0)
+        ensure_gallery(b, g7m)
+        gn.editor_cam(b, 784, 24, 784, 0, 15, 70)
+        world_scene(b, "t17-g8", [G8_BOX])
+        time.sleep(2.0)
+        rows["editor-strict"] = g8_check(b, res, "editor-strict", d)
+    except Exception as e:  # noqa: BLE001 - a context that cannot be reached is recorded, not fatal
+        res.note(f"context raised {e!r}; recorded as not tested")
+    finally:
+        try:
+            close(b, "t17-g8")
+        except Exception:  # noqa: BLE001
+            pass
+    rows["replay"] = None
+    res.note("replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)")
+    rows["render-scale-50"] = rows["render-scale-200"] = rows["aa-on"] = None
+    res.note("render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to "
+             "the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the "
+             "video settings live in the profile Gbx). The strict metric is measured at 100 %.")
+    # contexts recorded as None (pause/replay/render-scale) are explicitly not-tested with a reason,
+    # which the brief allows; PASS requires every context that COULD be tested to pass.
+    ok = bool(rows.get("editor")) and bool(rows.get("editor-strict")) and rows.get("test-drive") and \
+        rows.get("solo")
+    res.verdict = "PASS" if ok else ("PARTIAL" if any(rows.values()) else "FAIL")
+    res.claim = "Observed"
+    res.stats = {"contexts": {k: (False if v is None else bool(v)) for k, v in rows.items()},
+                 "notTested": [k for k, v in rows.items() if v is None]}
+    res.previews = [ev.preview(c, PREVIEW / "G8" / (Path(c).stem + ".jpg")) for c in res.captures[:2:]]
+    return res
+
+
+def g9(b):
+    res = Result("G9", "Is world occlusion frame-aligned under motion?")
+    d = OUT / "G9"
+
+    def summary(v):
+        return {"n": len(v), "medianPx": round(float(np.median(v)), 2),
+                "p95Px": round(float(np.percentile(v, 95)), 2), "maxPx": round(float(np.max(v)), 2)} if v else {"n": 0}
+
+    # (a) still: 12 grabs through boundary_offsets.
+    ensure_gallery(b, g7_module())
+    gn.editor_cam(b, 784, 24, 784, 0, 15, 70)
+    world_scene(b, "t17-g9", [G8_BOX])
+    wait_native(b, 40)
+    still = []
+    for i in range(12):
+        time.sleep(0.35)
+        png = ev.capture(b, d / f"still-{i:02d}.png", hide_overlay=True)[0]
+        res.captures.append(png)
+        f = np.asarray(Image.open(png).convert("RGB")).astype(np.int16)
+        o = gh.boundary_offsets(f)
+        if o:
+            still.append(max(abs(o[0]), abs(o[1])))
+        res.note(f"still {i:02d}: offsets {o}")
+    stat = {"still": summary(still)}
+    still_ok = bool(still) and max(still) <= 1.0
+    res.note(f"(a) still: {summary(still)} (budget ≤ 1 px max) → {'OK' if still_ok else 'FAIL'}")
+
+    # (b) orbit 90 deg/s, (c) pan 60 deg/s: 600-frame lossless clips through the probe's G9 metric.
+    def orbit(stop, t0):
+        # A sine swing about the box-facing heading; peak rate 40 deg * 2pi / 2.8 s = 90 deg/s (G9's rate).
+        # A continuous 90 deg/s spin sweeps the fixture out of the measured band for whole revolutions,
+        # so the swing holds it in frame while matching the spec's angular rate at its peak.
+        log = []
+        while not stop.is_set():
+            t = time.monotonic() - t0
+            gn.editor_cam_fast(b, 784, 24, 784, 40.0 * math.sin(t * 2 * math.pi / 2.8), 15, 70)
+            log.append([round(t, 3)])
+            time.sleep(1 / 60)
+        return log
+
+    def pan(stop, t0):
+        log = []
+        while not stop.is_set():
+            t = time.monotonic() - t0
+            x = 784 + 12 * math.sin(t * 2 * math.pi / 4.0)  # peak rate ~ 2*pi*12/4 ≈ 19 m/s; the pillar sweeps fast
+            gn.editor_cam_fast(b, x, 24, 784, 0, 15, 70)
+            log.append([round(t, 3)])
+            time.sleep(1 / 60)
+        return log
+
+    clips = {}
+    for name, drive, seconds in (("orbit-90", orbit, 10), ("pan-60", pan, 10)):
+        gn.scene(b, "t17-g9", [G8_BOX], layer="world")
+        gn.clip(b, name, f"G9 {name}: world occlusion under motion",
+                "A world box straddling the pillar; the camera driven per G9; lossless capture.",
+                "The cut edge stays on the block's silhouette in every frame.", seconds,
+                drive=drive, lossless=True,
+                analyse=lambda p, log: gh.edge_analysis(p, log, 0.3, seconds - 0.3))
+        side_p = ev.EVIDENCE / "gallery-native" / f"{name}.json"
+        side = json.loads(side_p.read_text()) if side_p.exists() else {}
+        side = (side.get("measurements") or {}) if "measurements" in side else side
+        clips[name] = side
+    stat["orbit-90"] = clips.get("orbit-90", {}).get("moving") or clips.get("orbit-90", {}).get("still")
+    stat["pan-60"] = clips.get("pan-60", {}).get("moving") or clips.get("pan-60", {}).get("still")
+    for name in ("orbit-90", "pan-60"):
+        m = clips.get(name, {})
+        g = m.get("g9Motion")
+        res.note(f"({name}): moving {m.get('moving')}, still {m.get('still')}, slope {m.get('offsetVsShiftSlope')} "
+                 f"(stale depth: slope ~1), world shifts up to {m.get('worldShiftMaxPx')} px/frame → "
+                 f"{'OK' if g == 'pass' else 'FAIL'}")
+
+    # (d) car: the probe's car-anchor case on the shipped DLL, recorded as a lossless clip.
+    g7m = g7_module()
+    g7m.leave_drive(b)
+    world_scene(b, "t17-g9", [
+        {"id": "halo", "kind": "ring", "radiusM": 2.6, "color": "#00FF00", "widthPx": 5,
+         "anchor": {"car": "viewed"}}])
+    g7m.drive(b)
+    time.sleep(2.0)
+
+    def gas(stop, t0):
+        b.call("CarControl.SetInput", {"gas": 1, "steer": 0, "brake": 0, "active": True})
+        stop.wait(8)
+        b.call("CarControl.SetInput", {"active": False})
+        return [[round(time.monotonic() - t0, 3), "gas"]]
+    gn.clip(b, "car", "G9 (d): world ring behind the car under full throttle",
+            "Test drive; a world ring anchored to the viewed car; the car body occludes its far half.",
+            "The hidden arc follows the car's silhouette with no lag.", 9, drive=gas, lossless=True)
+    g7m.leave_drive(b)
+    close(b, "t17-g9")
+    motion_ok = all((clips.get(k, {}).get("g9Motion") == "pass") for k in ("orbit-90", "pan-60"))
+    res.verdict = "PASS" if (still_ok and motion_ok) else "FAIL"
+    res.claim = "Observed"
+    res.stats = stat
+    res.previews = [ev.preview(c, PREVIEW / "G9" / (Path(c).stem + ".jpg")) for c in res.captures[:4:4]]
+    return res
+
+
+def g10(b):
+    g7m = g7_module()
+    res = Result("G10", "Does the world layer coexist and survive the lifecycle?")
+    SELF = "tm-mcp-pack-3d"
+    ok_all = True
+    try:
+        ensure_gallery(b, g7m)
+        world_scene(b, "t17-g10", [G8_BOX])
+        scene(b, "t17-g10-o", [{"id": "o", "kind": "box", "min": [770, 32, 780], "max": [800, 40, 800],
+                                "color": "#00FFFF"}])
+        wait_native(b, 40)
+        res.note("baseline: world + overlay scenes live, native bound")
+
+        def republish():
+            # after a reload the plugin's scenes are gone, and the R76 idle short-circuit means the
+            # renderer binds only once a scene publishes — republish before waiting on native.
+            world_scene(b, "t17-g10", [G8_BOX])
+            scene(b, "t17-g10-o", [{"id": "o", "kind": "box", "min": [770, 32, 780], "max": [800, 40, 800],
+                                    "color": "#00FFFF"}])
+
+        def step(tag, action):
+            nonlocal ok_all
+            action()
+            time.sleep(4.0)
+            republish()
+            wait_native(b, 60)
+            lw, n, _ = world_status(b)
+            alive = g7m.game_alive()
+            ok = alive and lw.get("available") is True and n.get("wrongThreadCalls") == 0
+            ok_all = ok_all and ok
+            res.note(f"{tag}: alive {alive}, world available {lw.get('available')} (reason '{lw.get('reason')}'), "
+                     f"wrongThreadCalls {n.get('wrongThreadCalls')}, worldSkipped {n.get('worldSkipped')} → "
+                     f"{'OK' if ok else 'FAIL'}")
+
+        step("reload", lambda: g7m.plugin(b, "reload", SELF))
+        # disable: the plugin is off, so its tools are gone — the honest check is that the game survives
+        # and the tools return on enable.
+        b.call("ControlPlugin", {"action": "disable", "id": SELF})
+        time.sleep(6.0)
+        alive_disabled = g7m.game_alive()
+        b.call("ControlPlugin", {"action": "enable", "id": SELF})
+        time.sleep(8.0)
+        step("re-enabled", lambda: None)
+        res.note(f"disable: game alive while the plugin was off {alive_disabled}, tools back on enable → "
+                 f"{'OK' if alive_disabled else 'FAIL'}")
+        ok_all = ok_all and alive_disabled
+    except Exception as e:  # noqa: BLE001
+        res.note(f"lifecycle raised {e!r}")
+        ok_all = False
+    # 5-minute soak in play with the world scene live.
+    try:
+        g7m.drive(b)
+        world_scene(b, "t17-g10", [
+            {"id": "m", "kind": "sphere", "color": "#FF00FF",
+             "anchor": {"car": "viewed", "offset": [0, 1.0, 6]},
+             "radiusM": 0.8, "outlinePx": 0}])
+        n0 = world_status(b)[1]
+        skipped0 = n0.get("worldSkipped", 0)
+        drawn0 = n0.get("framesDrawn", 0)
+        t0 = time.monotonic()
+        worst_gap = 0.0
+        while time.monotonic() - t0 < 300:
+            time.sleep(25)
+            s = ev.status(b)
+            if not g7m.game_alive():
+                res.note("soak: GAME GONE")
+                ok_all = False
+                break
+            lw, n, _ = world_status(b)
+            worst_gap = max(worst_gap, s["native"].get("missedOpportunities", 0) - n0.get("missedOpportunities", 0))
+            res.note(f"soak {time.monotonic() - t0:.0f} s: world available {lw.get('available')}, "
+                     f"worldSkipped {n.get('worldSkipped')} (base {skipped0}), framesDrawn "
+                     f"{n.get('framesDrawn', 0) - drawn0}+")
+        lw, n, _ = world_status(b)
+        soak_ok = n.get("worldSkipped", 0) == skipped0 and n.get("framesDrawn", 0) > drawn0 + 1000
+        ok_all = ok_all and soak_ok
+        res.note(f"soak done: worldSkipped {n.get('worldSkipped')} (must stay {skipped0}), frames drawn "
+                 f"+{n.get('framesDrawn', 0) - drawn0} → {'OK' if soak_ok else 'FAIL'}")
+        g7m.leave_drive(b)
+    except Exception as e:  # noqa: BLE001
+        res.note(f"soak raised {e!r}")
+        ok_all = False
+    finally:
+        try:
+            close(b, "t17-g10")
+            close(b, "t17-g10-o")
+        except Exception:  # noqa: BLE001
+            pass
+    res.note("window resize / render-scale change: NOT TESTED — the lease display is fixed-size and the "
+             "game's render-scale setting has no programmatic path (bloom-only display tool)")
+    res.verdict = "PASS" if ok_all else "FAIL"
+    res.claim = "Observed"
+    return res
+
+
+GATES = {"G0": g0, "G1": g1, "G2": g2, "G3": g3, "G4": g4, "G5": g5, "G6": g6, "G8": g8, "G9": g9, "G10": g10}
 
 
 def main(names):

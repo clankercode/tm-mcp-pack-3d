@@ -1,0 +1,106 @@
+{
+ "id": "car",
+ "kind": "clip",
+ "title": "G9 (d): world ring behind the car under full throttle",
+ "shows": "Test drive; a world ring anchored to the viewed car; the car body occludes its far half.",
+ "expected": "The hidden arc follows the car's silhouette with no lag.",
+ "observed": "",
+ "surprise": false,
+ "measurements": {},
+ "video": {
+  "codec": "h264",
+  "pixFmt": "yuv420p",
+  "width": 1920,
+  "height": 1058,
+  "containerFps": 60.0,
+  "frames": 540,
+  "durationS": 9.0,
+  "bytes": 2539300
+ },
+ "distinctFrames": 356,
+ "decodedFrames": 539,
+ "distinctFps": 39.6,
+ "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+ "ffmpegStderr": "[x11grab @ 0x58ceaa6441c0] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "rendererBefore": {
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native",
+   "request": {
+    "finishedAtMs": 37283600.0,
+    "queuedAtMs": 37282900.0,
+    "kind": "rebind",
+    "state": "done"
+   }
+  },
+  "framesDrawn": 67700,
+  "drawOpportunities": 131506,
+  "packetsAccepted": 78083,
+  "solidVerts": 0,
+  "translucentVerts": 0,
+  "strokeSegs": 48,
+  "camera": {
+   "available": true,
+   "context": "playground"
+  },
+  "gameFrame": 1574480.0
+ },
+ "rendererAfter": {
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native",
+   "request": {
+    "finishedAtMs": 37283600.0,
+    "queuedAtMs": 37282900.0,
+    "kind": "rebind",
+    "state": "done"
+   }
+  },
+  "framesDrawn": 68382,
+  "drawOpportunities": 132188,
+  "packetsAccepted": 78765,
+  "solidVerts": 0,
+  "translucentVerts": 0,
+  "strokeSegs": 48,
+  "camera": {
+   "available": true,
+   "context": "playground"
+  },
+  "gameFrame": 1575160.0
+ },
+ "time": "2026-11-21 06:30:24 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "driveLog": [
+  [
+   8.445,
+   "gas"
+  ]
+ ],
+ "overlayHidden": true
+}

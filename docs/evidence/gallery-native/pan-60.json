@@ -1,0 +1,1100 @@
+{
+ "id": "pan-60",
+ "kind": "clip",
+ "title": "G9 pan-60: world occlusion under motion",
+ "shows": "A world box straddling the pillar; the camera driven per G9; lossless capture.",
+ "expected": "The cut edge stays on the block's silhouette in every frame.",
+ "observed": "G9 metric (lossless): still {'n': 285, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6}, moving {'n': 84, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6} (world shifts up to 25.5 px/frame); offset-vs-shift slope [-0.015, -0.002] (stale: ~1); frames where the world moved and the hole did not: 0. G9 motion bound (<= 2 px max): pass.",
+ "surprise": false,
+ "measurements": {
+  "source": "pan-60.lossless.mkv",
+  "distinctFramesAnalysed": 370,
+  "framesMeasured": 370,
+  "still": {
+   "n": 285,
+   "medianPx": 1.0,
+   "p95Px": 1.57,
+   "maxPx": 1.6
+  },
+  "moving": {
+   "n": 84,
+   "medianPx": 1.0,
+   "p95Px": 1.57,
+   "maxPx": 1.6
+  },
+  "pairsDetail": [
+   {
+    "worldShiftPx": 23.0,
+    "holeShiftPx": 22.5,
+    "offL": 0.0,
+    "offR": 0.42
+   },
+   {
+    "worldShiftPx": 21.5,
+    "holeShiftPx": 21.5,
+    "offL": 0.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 19.5,
+    "holeShiftPx": 18.5,
+    "offL": -0.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 16.0,
+    "holeShiftPx": 16.0,
+    "offL": -1.0,
+    "offR": 1.29
+   },
+   {
+    "worldShiftPx": 13.0,
+    "holeShiftPx": 12.5,
+    "offL": 0.45,
+    "offR": 0.73
+   },
+   {
+    "worldShiftPx": 8.12,
+    "holeShiftPx": 9.5,
+    "offL": -1.0,
+    "offR": 0.47
+   },
+   {
+    "worldShiftPx": 5.75,
+    "holeShiftPx": 5.5,
+    "offL": 1.48,
+    "offR": -0.58
+   },
+   {
+    "worldShiftPx": -5.88,
+    "holeShiftPx": -6.0,
+    "offL": -1.0,
+    "offR": 0.75
+   },
+   {
+    "worldShiftPx": -8.88,
+    "holeShiftPx": -9.5,
+    "offL": 1.32,
+    "offR": 0.98
+   },
+   {
+    "worldShiftPx": -13.12,
+    "holeShiftPx": -13.0,
+    "offL": 1.48,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": -16.5,
+    "holeShiftPx": -16.25,
+    "offL": 1.3,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": -19.25,
+    "holeShiftPx": -18.75,
+    "offL": 1.48,
+    "offR": 1.57
+   },
+   {
+    "worldShiftPx": -21.5,
+    "holeShiftPx": -21.25,
+    "offL": 1.47,
+    "offR": 1.6
+   },
+   {
+    "worldShiftPx": -22.75,
+    "holeShiftPx": -22.75,
+    "offL": -1.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": -25.5,
+    "holeShiftPx": -24.5,
+    "offL": -0.0,
+    "offR": 0.0
+   },
+   {
+    "worldShiftPx": -24.5,
+    "holeShiftPx": -25.0,
+    "offL": -0.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": -25.25,
+    "holeShiftPx": -24.5,
+    "offL": 1.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": -23.5,
+    "holeShiftPx": -24.0,
+    "offL": -0.45,
+    "offR": -0.42
+   },
+   {
+    "worldShiftPx": -22.75,
+    "holeShiftPx": -22.5,
+    "offL": -0.0,
+    "offR": 0.0
+   },
+   {
+    "worldShiftPx": -21.75,
+    "holeShiftPx": -20.5,
+    "offL": 1.0,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": -17.5,
+    "holeShiftPx": -18.75,
+    "offL": 0.14,
+    "offR": -1.6
+   },
+   {
+    "worldShiftPx": -15.12,
+    "holeShiftPx": -16.0,
+    "offL": -0.03,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": -12.5,
+    "holeShiftPx": -12.25,
+    "offL": 1.0,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": -9.12,
+    "holeShiftPx": -9.5,
+    "offL": -0.76,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": -5.75,
+    "holeShiftPx": -5.75,
+    "offL": -0.47,
+    "offR": -0.8
+   },
+   {
+    "worldShiftPx": 6.12,
+    "holeShiftPx": 6.25,
+    "offL": 0.22,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": 9.5,
+    "holeShiftPx": 9.25,
+    "offL": 1.0,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": 13.5,
+    "holeShiftPx": 13.5,
+    "offL": -0.07,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": 16.12,
+    "holeShiftPx": 16.25,
+    "offL": -0.8,
+    "offR": -0.03
+   },
+   {
+    "worldShiftPx": 19.0,
+    "holeShiftPx": 19.25,
+    "offL": -1.32,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": 21.38,
+    "holeShiftPx": 21.25,
+    "offL": -1.6,
+    "offR": -1.57
+   },
+   {
+    "worldShiftPx": 22.88,
+    "holeShiftPx": 22.75,
+    "offL": -1.57,
+    "offR": -1.48
+   },
+   {
+    "worldShiftPx": 23.88,
+    "holeShiftPx": 24.0,
+    "offL": -1.48,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": 25.0,
+    "holeShiftPx": 25.25,
+    "offL": -0.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": 24.88,
+    "holeShiftPx": 24.5,
+    "offL": 0.0,
+    "offR": 1.48
+   },
+   {
+    "worldShiftPx": 24.25,
+    "holeShiftPx": 24.25,
+    "offL": -0.0,
+    "offR": 0.78
+   },
+   {
+    "worldShiftPx": 23.38,
+    "holeShiftPx": 22.5,
+    "offL": -1.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 21.0,
+    "holeShiftPx": 20.5,
+    "offL": 1.09,
+    "offR": 1.09
+   },
+   {
+    "worldShiftPx": 19.0,
+    "holeShiftPx": 18.5,
+    "offL": -1.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 14.75,
+    "holeShiftPx": 15.5,
+    "offL": 0.03,
+    "offR": -0.22
+   },
+   {
+    "worldShiftPx": 12.75,
+    "holeShiftPx": 13.0,
+    "offL": -1.0,
+    "offR": 0.3
+   },
+   {
+    "worldShiftPx": 8.12,
+    "holeShiftPx": 9.0,
+    "offL": -0.1,
+    "offR": 0.33
+   },
+   {
+    "worldShiftPx": 5.12,
+    "holeShiftPx": 5.25,
+    "offL": 0.8,
+    "offR": 0.47
+   },
+   {
+    "worldShiftPx": -5.62,
+    "holeShiftPx": -6.25,
+    "offL": -0.45,
+    "offR": -0.58
+   },
+   {
+    "worldShiftPx": -8.88,
+    "holeShiftPx": -9.75,
+    "offL": -1.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": -13.38,
+    "holeShiftPx": -13.0,
+    "offL": -1.0,
+    "offR": -0.58
+   },
+   {
+    "worldShiftPx": -16.0,
+    "holeShiftPx": -16.5,
+    "offL": 1.48,
+    "offR": -0.56
+   },
+   {
+    "worldShiftPx": -19.25,
+    "holeShiftPx": -19.0,
+    "offL": 1.09,
+    "offR": 1.57
+   },
+   {
+    "worldShiftPx": -21.62,
+    "holeShiftPx": -21.5,
+    "offL": 0.78,
+    "offR": 1.3
+   },
+   {
+    "worldShiftPx": -23.62,
+    "holeShiftPx": -23.5,
+    "offL": -1.0,
+    "offR": 0.8
+   },
+   {
+    "worldShiftPx": -24.75,
+    "holeShiftPx": -23.5,
+    "offL": -0.0,
+    "offR": 1.57
+   },
+   {
+    "worldShiftPx": -25.25,
+    "holeShiftPx": -26.0,
+    "offL": -0.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": -24.75,
+    "holeShiftPx": -24.5,
+    "offL": 1.0,
+    "offR": -0.42
+   },
+   {
+    "worldShiftPx": -23.75,
+    "holeShiftPx": -24.0,
+    "offL": -1.57,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": -23.0,
+    "holeShiftPx": -22.5,
+    "offL": 1.0,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": -20.38,
+    "holeShiftPx": -20.5,
+    "offL": -1.32,
+    "offR": -1.57
+   },
+   {
+    "worldShiftPx": -18.5,
+    "holeShiftPx": -18.5,
+    "offL": -0.45,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": -15.5,
+    "holeShiftPx": -15.5,
+    "offL": 1.0,
+    "offR": -1.07
+   },
+   {
+    "worldShiftPx": -12.5,
+    "holeShiftPx": -12.0,
+    "offL": -0.03,
+    "offR": -0.03
+   },
+   {
+    "worldShiftPx": -8.88,
+    "holeShiftPx": -9.0,
+    "offL": 1.0,
+    "offR": -1.09
+   },
+   {
+    "worldShiftPx": -5.0,
+    "holeShiftPx": -5.5,
+    "offL": -0.66,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": 6.25,
+    "holeShiftPx": 6.25,
+    "offL": -0.39,
+    "offR": -1.31
+   },
+   {
+    "worldShiftPx": 10.25,
+    "holeShiftPx": 10.0,
+    "offL": -0.47,
+    "offR": -1.57
+   },
+   {
+    "worldShiftPx": 14.12,
+    "holeShiftPx": 14.5,
+    "offL": -1.07,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": 16.88,
+    "holeShiftPx": 17.0,
+    "offL": 1.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": 19.0,
+    "holeShiftPx": 18.75,
+    "offL": 1.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": 21.75,
+    "holeShiftPx": 21.25,
+    "offL": -1.57,
+    "offR": 1.0
+   },
+   {
+    "worldShiftPx": 23.38,
+    "holeShiftPx": 23.5,
+    "offL": 0.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": 24.12,
+    "holeShiftPx": 24.5,
+    "offL": -0.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": 24.75,
+    "holeShiftPx": 25.0,
+    "offL": -0.0,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": 25.25,
+    "holeShiftPx": 24.5,
+    "offL": -0.0,
+    "offR": 0.0
+   },
+   {
+    "worldShiftPx": 24.0,
+    "holeShiftPx": 24.0,
+    "offL": -0.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 22.5,
+    "holeShiftPx": 22.5,
+    "offL": -1.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 21.0,
+    "holeShiftPx": 20.5,
+    "offL": -0.0,
+    "offR": 1.39
+   },
+   {
+    "worldShiftPx": 19.0,
+    "holeShiftPx": 18.5,
+    "offL": -1.0,
+    "offR": 0.45
+   },
+   {
+    "worldShiftPx": 14.62,
+    "holeShiftPx": 15.0,
+    "offL": -1.0,
+    "offR": 1.2
+   },
+   {
+    "worldShiftPx": 11.38,
+    "holeShiftPx": 11.75,
+    "offL": -1.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 8.0,
+    "holeShiftPx": 8.75,
+    "offL": 1.31,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 4.88,
+    "holeShiftPx": 4.5,
+    "offL": -1.0,
+    "offR": -0.45
+   },
+   {
+    "worldShiftPx": -6.88,
+    "holeShiftPx": -6.5,
+    "offL": 1.57,
+    "offR": 0.39
+   },
+   {
+    "worldShiftPx": -9.0,
+    "holeShiftPx": -10.0,
+    "offL": -1.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": -14.12,
+    "holeShiftPx": -14.5,
+    "offL": 0.0,
+    "offR": 1.32
+   },
+   {
+    "worldShiftPx": -16.38,
+    "holeShiftPx": -16.5,
+    "offL": 1.57,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": -19.5,
+    "holeShiftPx": -19.5,
+    "offL": 0.0,
+    "offR": -1.0
+   }
+  ],
+  "worldShiftMaxPx": 25.5,
+  "framesWorldMovedHoleDidNot": 0,
+  "offsetVsShiftSlope": [
+   -0.015,
+   -0.002
+  ],
+  "g9Motion": "pass",
+  "method": "G9 metric on the LOSSLESS capture (an H.264 4:2:0 encode alone moves a magenta edge by up to ~2 px: measured,"
+ },
+ "video": {
+  "codec": "h264",
+  "pixFmt": "yuv420p",
+  "width": 1920,
+  "height": 1058,
+  "containerFps": 60.0,
+  "frames": 600,
+  "durationS": 10.0,
+  "bytes": 4865945
+ },
+ "distinctFrames": 394,
+ "decodedFrames": 600,
+ "distinctFps": 39.4,
+ "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+ "ffmpegStderr": "[x11grab @ 0x60babb2121c0] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:41943040 minor_code:4 major_code:130.",
+ "rendererBefore": {
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native",
+   "request": {
+    "finishedAtMs": 37283600.0,
+    "queuedAtMs": 37282900.0,
+    "kind": "rebind",
+    "state": "done"
+   }
+  },
+  "framesDrawn": 64824,
+  "drawOpportunities": 128456,
+  "packetsAccepted": 75083,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 12,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 1571480.0
+ },
+ "rendererAfter": {
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native",
+   "request": {
+    "finishedAtMs": 37283600.0,
+    "queuedAtMs": 37282900.0,
+    "kind": "rebind",
+    "state": "done"
+   }
+  },
+  "framesDrawn": 65494,
+  "drawOpportunities": 129126,
+  "packetsAccepted": 75753,
+  "solidVerts": 36,
+  "translucentVerts": 0,
+  "strokeSegs": 12,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 1572150.0
+ },
+ "time": "2026-11-21 06:29:47 +1100",
+ "display": ":105",
+ "windowId": 62914563,
+ "gamePid": 240959,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "driveLog": [
+  [
+   0.001
+  ],
+  [
+   0.103
+  ],
+  [
+   0.203
+  ],
+  [
+   0.303
+  ],
+  [
+   0.403
+  ],
+  [
+   0.505
+  ],
+  [
+   0.605
+  ],
+  [
+   0.705
+  ],
+  [
+   0.805
+  ],
+  [
+   0.905
+  ],
+  [
+   1.005
+  ],
+  [
+   1.105
+  ],
+  [
+   1.205
+  ],
+  [
+   1.305
+  ],
+  [
+   1.405
+  ],
+  [
+   1.505
+  ],
+  [
+   1.605
+  ],
+  [
+   1.705
+  ],
+  [
+   1.805
+  ],
+  [
+   1.907
+  ],
+  [
+   2.007
+  ],
+  [
+   2.107
+  ],
+  [
+   2.207
+  ],
+  [
+   2.307
+  ],
+  [
+   2.407
+  ],
+  [
+   2.507
+  ],
+  [
+   2.607
+  ],
+  [
+   2.707
+  ],
+  [
+   2.807
+  ],
+  [
+   2.909
+  ],
+  [
+   3.009
+  ],
+  [
+   3.109
+  ],
+  [
+   3.209
+  ],
+  [
+   3.309
+  ],
+  [
+   3.41
+  ],
+  [
+   3.509
+  ],
+  [
+   3.61
+  ],
+  [
+   3.71
+  ],
+  [
+   3.81
+  ],
+  [
+   3.91
+  ],
+  [
+   4.01
+  ],
+  [
+   4.11
+  ],
+  [
+   4.21
+  ],
+  [
+   4.31
+  ],
+  [
+   4.41
+  ],
+  [
+   4.51
+  ],
+  [
+   4.61
+  ],
+  [
+   4.71
+  ],
+  [
+   4.81
+  ],
+  [
+   4.91
+  ],
+  [
+   5.01
+  ],
+  [
+   5.11
+  ],
+  [
+   5.21
+  ],
+  [
+   5.31
+  ],
+  [
+   5.41
+  ],
+  [
+   5.51
+  ],
+  [
+   5.61
+  ],
+  [
+   5.71
+  ],
+  [
+   5.814
+  ],
+  [
+   5.914
+  ],
+  [
+   6.015
+  ],
+  [
+   6.115
+  ],
+  [
+   6.215
+  ],
+  [
+   6.315
+  ],
+  [
+   6.415
+  ],
+  [
+   6.515
+  ],
+  [
+   6.615
+  ],
+  [
+   6.715
+  ],
+  [
+   6.815
+  ],
+  [
+   6.915
+  ],
+  [
+   7.015
+  ],
+  [
+   7.115
+  ],
+  [
+   7.215
+  ],
+  [
+   7.315
+  ],
+  [
+   7.421
+  ],
+  [
+   7.523
+  ],
+  [
+   7.622
+  ],
+  [
+   7.722
+  ],
+  [
+   7.823
+  ],
+  [
+   7.923
+  ],
+  [
+   8.023
+  ],
+  [
+   8.124
+  ],
+  [
+   8.224
+  ],
+  [
+   8.324
+  ],
+  [
+   8.424
+  ],
+  [
+   8.526
+  ],
+  [
+   8.626
+  ],
+  [
+   8.726
+  ],
+  [
+   8.826
+  ],
+  [
+   8.926
+  ],
+  [
+   9.026
+  ],
+  [
+   9.126
+  ],
+  [
+   9.226
+  ],
+  [
+   9.326
+  ],
+  [
+   9.427
+  ],
+  [
+   9.527
+  ],
+  [
+   9.627
+  ],
+  [
+   9.727
+  ],
+  [
+   9.827
+  ],
+  [
+   9.927
+  ],
+  [
+   10.027
+  ],
+  [
+   10.127
+  ],
+  [
+   10.228
+  ],
+  [
+   10.327
+  ],
+  [
+   10.427
+  ],
+  [
+   10.527
+  ],
+  [
+   10.627
+  ],
+  [
+   10.727
+  ],
+  [
+   10.827
+  ],
+  [
+   10.927
+  ],
+  [
+   11.027
+  ],
+  [
+   11.128
+  ],
+  [
+   11.228
+  ],
+  [
+   11.328
+  ],
+  [
+   11.428
+  ],
+  [
+   11.528
+  ],
+  [
+   11.628
+  ],
+  [
+   11.728
+  ],
+  [
+   11.828
+  ],
+  [
+   11.928
+  ],
+  [
+   12.028
+  ],
+  [
+   12.128
+  ],
+  [
+   12.228
+  ],
+  [
+   12.328
+  ],
+  [
+   12.428
+  ],
+  [
+   12.528
+  ],
+  [
+   12.629
+  ],
+  [
+   12.729
+  ],
+  [
+   12.829
+  ],
+  [
+   12.929
+  ],
+  [
+   13.029
+  ],
+  [
+   13.129
+  ],
+  [
+   13.229
+  ],
+  [
+   13.329
+  ],
+  [
+   13.429
+  ],
+  [
+   13.529
+  ],
+  [
+   13.629
+  ],
+  [
+   13.729
+  ],
+  [
+   13.829
+  ],
+  [
+   13.929
+  ],
+  [
+   14.029
+  ],
+  [
+   14.129
+  ],
+  [
+   14.229
+  ],
+  [
+   14.33
+  ],
+  [
+   14.43
+  ],
+  [
+   14.53
+  ],
+  [
+   14.631
+  ],
+  [
+   14.73
+  ],
+  [
+   14.83
+  ],
+  [
+   14.93
+  ],
+  [
+   15.031
+  ],
+  [
+   15.13
+  ],
+  [
+   15.23
+  ],
+  [
+   15.33
+  ],
+  [
+   15.43
+  ],
+  [
+   15.531
+  ]
+ ],
+ "overlayHidden": true
+}

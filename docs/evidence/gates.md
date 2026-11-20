@@ -1061,3 +1061,494 @@ without XppRender, which is not possible on this lease (no game restarts). Spec 
 verdict is environment-dependent: 1 proves nesting, and 2 means "not proven", not "not nested". Lease restored
 afterwards: XppRender reloaded (selfcheck 10/10); EppLines reloaded on a fresh image (epp_lines-10731), waiting for a
 map to hook.
+
+## G8: FAIL (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- context raised NameError("name 'G' is not defined"); recorded as not tested
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+
+```json
+{
+ "contexts": {
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G8: PARTIAL (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- editor: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
+- context raised AssertionError({'path': 'objects[0].anchor', 'error': 'Unknown key.', 'retryable': False, 'hint': 'Remove the key or check its spelling.', 'success': False, 'code': 'bad_request'}); recorded as not tested
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+- Captures (raw, not committed): `docs/evidence/raw/gates/G8/editor-0.png`, `docs/evidence/raw/gates/G8/editor-1.png`, `docs/evidence/raw/gates/G8/editor-2.png`
+- Previews: `docs/evidence/gates/G8/editor-0.jpg`, `docs/evidence/gates/G8/editor-1.jpg`
+
+```json
+{
+ "contexts": {
+  "editor": true,
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G8: FAIL (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- context raised AssertionError("SetEditorCamera {'x': 784, 'y': 24, 'z': 784, 'hAngle': 0, 'vAngle': 15, 'distance': 70}: {'actualMode': 'MapEditor_Test', 'mutated': False, 'error': 'Map editor is in test mode; return to edit mode before changing the editor camera.', 'isTesting': True, 'hint': 'Use ControlValidation requestLeavePlayground to return to edit mode, or GetRenderCamera/ControlPlayCamera for the active play camera.', 'requiredMode': 'MapEditor', 'success': False, 'code': 'EDITOR_CAMERA_INACTIVE'}"); recorded as not tested
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+
+```json
+{
+ "contexts": {
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G8: FAIL (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- editor: world available True (reason 'None'), state 1, depth 1920x1058 — NOT MEASURABLE (no straddling box in the grabs)
+- context raised AssertionError({'path': 'objects[0].anchor', 'error': 'Unknown key.', 'retryable': False, 'hint': 'Remove the key or check its spelling.', 'success': False, 'code': 'bad_request'}); recorded as not tested
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+- Captures (raw, not committed): `docs/evidence/raw/gates/G8/editor-0.png`, `docs/evidence/raw/gates/G8/editor-1.png`, `docs/evidence/raw/gates/G8/editor-2.png`
+- Previews: `docs/evidence/gates/G8/editor-0.jpg`, `docs/evidence/gates/G8/editor-1.jpg`
+
+```json
+{
+ "contexts": {
+  "editor": false,
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G8: PARTIAL (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- editor: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
+- test-drive: world available True (reason 'None'), state 1, depth 1920x1058, car-anchored box drawn 7307 px → OK
+- pause: paused False, world available True (reason 'None'), state 1 → FAIL
+- solo (Menu): world available True (reason 'None'), state 1, depth 1920x1058 → OK
+- context raised TimeoutExpired(['/usr/bin/python3', '-B', '/home/xertrov/src/openplanet/my-plugins/tm-control-mcp/tools/call.py', 'WaitUntil', '{"condition":"editorReady","timeoutMs":60000}', '--host', '127.0.0.1', '--port', '30500', '--timeout', '10.0', '--skip-process-check'], 40.0); recorded as not tested
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+- Captures (raw, not committed): `docs/evidence/raw/gates/G8/editor-0.png`, `docs/evidence/raw/gates/G8/editor-1.png`, `docs/evidence/raw/gates/G8/editor-2.png`, `docs/evidence/raw/gates/G8/test-drive.png`, `docs/evidence/raw/gates/G8/pause.png`, `docs/evidence/raw/gates/G8/solo.png`
+- Previews: `docs/evidence/gates/G8/editor-0.jpg`, `docs/evidence/gates/G8/editor-1.jpg`
+
+```json
+{
+ "contexts": {
+  "editor": true,
+  "test-drive": true,
+  "pause": false,
+  "solo": true,
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G8: PARTIAL (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- editor: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
+- test-drive: world available True (reason 'None'), state 1, depth 1920x1058, car-anchored box drawn 7306 px → OK
+- solo (MapEditor): world available True (reason 'None'), state 1, depth 1920x1058 → OK
+- pause: paused False (ControlPause's programmatic menu does not freeze the clocks in this build — the tool's UNPROVEN-live item, observed false); with the menu up the layer stayed available True, state 1
+- editor-strict: world available True (reason 'None'), state 1, depth 1920x1058 — NOT MEASURABLE (no straddling box in the grabs)
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+- Captures (raw, not committed): `docs/evidence/raw/gates/G8/editor-0.png`, `docs/evidence/raw/gates/G8/editor-1.png`, `docs/evidence/raw/gates/G8/editor-2.png`, `docs/evidence/raw/gates/G8/test-drive.png`, `docs/evidence/raw/gates/G8/solo.png`, `docs/evidence/raw/gates/G8/pause.png`, `docs/evidence/raw/gates/G8/editor-strict-0.png`, `docs/evidence/raw/gates/G8/editor-strict-1.png`, `docs/evidence/raw/gates/G8/editor-strict-2.png`
+- Previews: `docs/evidence/gates/G8/editor-0.jpg`, `docs/evidence/gates/G8/editor-1.jpg`
+
+```json
+{
+ "contexts": {
+  "editor": true,
+  "test-drive": true,
+  "solo": true,
+  "pause": false,
+  "editor-strict": false,
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "pause",
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G8: PARTIAL (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- editor: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
+- test-drive: world available True (reason 'None'), state 1, depth 1920x1058, car-anchored box drawn 7307 px → OK
+- context raised AssertionError("PlayMap t17-g8.Map.Gbx failed: {'output': {'blockedByDialog': False, 'editorWasReady': False, 'unwind': 'timeout', 'started': False, 'menuWaitedMs': 10004, 'dialog': {'dialogKind': 'none', 'blocking': False, 'available': True, 'hasFrame': False, 'dialog': 0}, 'readyWaitedMs': 5024, 'reachedMenu': False}, 'error': 'PlayMap stopped before acting: the game did not reach the main menu.', 'retryable': True, 'hint': 'Poll GetMode until it returns Menu, then call PlayMap again.', 'requiredMode': 'Menu', 'success': False, 'code': 'UNWIND_TIMEOUT'}"); recorded as not tested
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+- Captures (raw, not committed): `docs/evidence/raw/gates/G8/editor-0.png`, `docs/evidence/raw/gates/G8/editor-1.png`, `docs/evidence/raw/gates/G8/editor-2.png`, `docs/evidence/raw/gates/G8/test-drive.png`
+- Previews: `docs/evidence/gates/G8/editor-0.jpg`, `docs/evidence/gates/G8/editor-1.jpg`
+
+```json
+{
+ "contexts": {
+  "editor": true,
+  "test-drive": true,
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G8: PARTIAL (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- editor: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
+- test-drive: world available True (reason 'None'), state 1, depth 1920x1058, car-anchored box drawn 7307 px → OK
+- solo (Race): world available True (reason 'None'), state 1, depth 1920x1058 → OK
+- pause: paused False (ControlPause's programmatic menu does not freeze the clocks in this build — the tool's UNPROVEN-live item, observed false); with the menu up the layer stayed available True, state 1
+- editor-strict: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+- Captures (raw, not committed): `docs/evidence/raw/gates/G8/editor-0.png`, `docs/evidence/raw/gates/G8/editor-1.png`, `docs/evidence/raw/gates/G8/editor-2.png`, `docs/evidence/raw/gates/G8/test-drive.png`, `docs/evidence/raw/gates/G8/solo.png`, `docs/evidence/raw/gates/G8/pause.png`, `docs/evidence/raw/gates/G8/editor-strict-0.png`, `docs/evidence/raw/gates/G8/editor-strict-1.png`, `docs/evidence/raw/gates/G8/editor-strict-2.png`
+- Previews: `docs/evidence/gates/G8/editor-0.jpg`, `docs/evidence/gates/G8/editor-1.jpg`
+
+```json
+{
+ "contexts": {
+  "editor": true,
+  "test-drive": true,
+  "solo": true,
+  "pause": false,
+  "editor-strict": true,
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "pause",
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G8: PASS (Observed)
+
+*Is the scene depth read at Present this frame's finished main-view depth, in every context?*
+
+- editor: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
+- test-drive: world available True (reason 'None'), state 1, depth 1920x1058, car-anchored box drawn 7309 px → OK
+- solo (Race): world available True (reason 'None'), state 1, depth 1920x1058 → OK
+- pause: paused False (ControlPause's programmatic menu does not freeze the clocks in this build — the tool's UNPROVEN-live item, observed false); with the menu up the layer stayed available True, state 1
+- editor-strict: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
+- replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)
+- render scale 50 %/200 % and AA on: NOT TESTED — the lease exposes no programmatic path to the game's render-scale/AA settings (tm-control-mcp's display tool covers bloom only; the video settings live in the profile Gbx). The strict metric is measured at 100 %.
+- Captures (raw, not committed): `docs/evidence/raw/gates/G8/editor-0.png`, `docs/evidence/raw/gates/G8/editor-1.png`, `docs/evidence/raw/gates/G8/editor-2.png`, `docs/evidence/raw/gates/G8/test-drive.png`, `docs/evidence/raw/gates/G8/solo.png`, `docs/evidence/raw/gates/G8/pause.png`, `docs/evidence/raw/gates/G8/editor-strict-0.png`, `docs/evidence/raw/gates/G8/editor-strict-1.png`, `docs/evidence/raw/gates/G8/editor-strict-2.png`
+- Previews: `docs/evidence/gates/G8/editor-0.jpg`, `docs/evidence/gates/G8/editor-1.jpg`
+
+```json
+{
+ "contexts": {
+  "editor": true,
+  "test-drive": true,
+  "solo": true,
+  "pause": false,
+  "editor-strict": true,
+  "replay": false,
+  "render-scale-50": false,
+  "render-scale-200": false,
+  "aa-on": false
+ },
+ "notTested": [
+  "pause",
+  "replay",
+  "render-scale-50",
+  "render-scale-200",
+  "aa-on"
+ ]
+}
+```
+
+## G9: FAIL (Observed)
+
+*Is world occlusion frame-aligned under motion?*
+
+- still 00: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 01: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 02: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 03: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 04: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 05: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 06: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 07: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 08: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 09: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 10: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 11: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- (a) still: {'n': 12, 'medianPx': 0.0, 'p95Px': 0.0, 'maxPx': 0.0} (budget ≤ 1 px max) → OK
+- (orbit-90): moving None, still None, slope None (stale depth: slope ~1), world shifts up to None px/frame → FAIL
+- (pan-60): moving None, still None, slope None (stale depth: slope ~1), world shifts up to None px/frame → FAIL
+- Captures (raw, not committed): `docs/evidence/raw/gates/G9/still-00.png`, `docs/evidence/raw/gates/G9/still-01.png`, `docs/evidence/raw/gates/G9/still-02.png`, `docs/evidence/raw/gates/G9/still-03.png`, `docs/evidence/raw/gates/G9/still-04.png`, `docs/evidence/raw/gates/G9/still-05.png`, `docs/evidence/raw/gates/G9/still-06.png`, `docs/evidence/raw/gates/G9/still-07.png`, `docs/evidence/raw/gates/G9/still-08.png`, `docs/evidence/raw/gates/G9/still-09.png`, `docs/evidence/raw/gates/G9/still-10.png`, `docs/evidence/raw/gates/G9/still-11.png`
+- Previews: `docs/evidence/gates/G9/still-00.jpg`
+
+```json
+{
+ "still": {
+  "n": 12,
+  "medianPx": 0.0,
+  "p95Px": 0.0,
+  "maxPx": 0.0
+ },
+ "orbit-90": null,
+ "pan-60": null
+}
+```
+
+## G9: FAIL (Observed)
+
+*Is world occlusion frame-aligned under motion?*
+
+- still 00: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 01: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 02: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 03: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 04: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 05: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 06: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 07: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 08: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 09: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 10: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 11: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- (a) still: {'n': 12, 'medianPx': 0.0, 'p95Px': 0.0, 'maxPx': 0.0} (budget ≤ 1 px max) → OK
+- (orbit-90): moving {'n': 0}, still {'n': 46, 'medianPx': 1.0, 'p95Px': 1.49, 'maxPx': 1.55}, slope None (stale depth: slope ~1), world shifts up to None px/frame → FAIL
+- (pan-60): moving {'n': 84, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6}, still {'n': 290, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6}, slope [0.004, 0.011] (stale depth: slope ~1), world shifts up to 25.5 px/frame → OK
+- Captures (raw, not committed): `docs/evidence/raw/gates/G9/still-00.png`, `docs/evidence/raw/gates/G9/still-01.png`, `docs/evidence/raw/gates/G9/still-02.png`, `docs/evidence/raw/gates/G9/still-03.png`, `docs/evidence/raw/gates/G9/still-04.png`, `docs/evidence/raw/gates/G9/still-05.png`, `docs/evidence/raw/gates/G9/still-06.png`, `docs/evidence/raw/gates/G9/still-07.png`, `docs/evidence/raw/gates/G9/still-08.png`, `docs/evidence/raw/gates/G9/still-09.png`, `docs/evidence/raw/gates/G9/still-10.png`, `docs/evidence/raw/gates/G9/still-11.png`
+- Previews: `docs/evidence/gates/G9/still-00.jpg`
+
+```json
+{
+ "still": {
+  "n": 12,
+  "medianPx": 0.0,
+  "p95Px": 0.0,
+  "maxPx": 0.0
+ },
+ "orbit-90": {
+  "n": 0
+ },
+ "pan-60": {
+  "n": 84,
+  "medianPx": 1.0,
+  "p95Px": 1.57,
+  "maxPx": 1.6
+ }
+}
+```
+
+## G9: PASS (Observed)
+
+*Is world occlusion frame-aligned under motion?*
+
+- still 00: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 01: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 02: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 03: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 04: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 05: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 06: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 07: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 08: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 09: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 10: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- still 11: offsets (-2.2737367544323206e-13, -3.410605131648481e-13)
+- (a) still: {'n': 12, 'medianPx': 0.0, 'p95Px': 0.0, 'maxPx': 0.0} (budget ≤ 1 px max) → OK
+- (orbit-90): moving {'n': 17, 'medianPx': 1.0, 'p95Px': 1.6, 'maxPx': 1.6}, still {'n': 227, 'medianPx': 0.55, 'p95Px': 1.6, 'maxPx': 1.6}, slope [-0.012, 0.025] (stale depth: slope ~1), world shifts up to 13.9 px/frame → OK
+- (pan-60): moving {'n': 84, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6}, still {'n': 285, 'medianPx': 1.0, 'p95Px': 1.57, 'maxPx': 1.6}, slope [-0.015, -0.002] (stale depth: slope ~1), world shifts up to 25.5 px/frame → OK
+- Captures (raw, not committed): `docs/evidence/raw/gates/G9/still-00.png`, `docs/evidence/raw/gates/G9/still-01.png`, `docs/evidence/raw/gates/G9/still-02.png`, `docs/evidence/raw/gates/G9/still-03.png`, `docs/evidence/raw/gates/G9/still-04.png`, `docs/evidence/raw/gates/G9/still-05.png`, `docs/evidence/raw/gates/G9/still-06.png`, `docs/evidence/raw/gates/G9/still-07.png`, `docs/evidence/raw/gates/G9/still-08.png`, `docs/evidence/raw/gates/G9/still-09.png`, `docs/evidence/raw/gates/G9/still-10.png`, `docs/evidence/raw/gates/G9/still-11.png`
+- Previews: `docs/evidence/gates/G9/still-00.jpg`
+
+```json
+{
+ "still": {
+  "n": 12,
+  "medianPx": 0.0,
+  "p95Px": 0.0,
+  "maxPx": 0.0
+ },
+ "orbit-90": {
+  "n": 17,
+  "medianPx": 1.0,
+  "p95Px": 1.6,
+  "maxPx": 1.6
+ },
+ "pan-60": {
+  "n": 84,
+  "medianPx": 1.0,
+  "p95Px": 1.57,
+  "maxPx": 1.6
+ }
+}
+```
+
+## G10: FAIL (Observed)
+
+*Does the world layer coexist and survive the lifecycle?*
+
+- lifecycle raised AssertionError('Draw3D.CreateScene: transport failure {\'id\': None, \'ok\': False, \'error\': "invalid input for Draw3D.CreateScene: missing required parameter \'layer\'", \'route\': \'call\', \'data\': None}')
+- soak 25 s: world available True, worldSkipped 0 (base 0), framesDrawn 1002+
+- soak 51 s: world available True, worldSkipped 0 (base 0), framesDrawn 2008+
+- soak 76 s: world available True, worldSkipped 0 (base 0), framesDrawn 3014+
+- soak 102 s: world available True, worldSkipped 0 (base 0), framesDrawn 4016+
+- soak 127 s: world available True, worldSkipped 0 (base 0), framesDrawn 5012+
+- soak 152 s: world available True, worldSkipped 0 (base 0), framesDrawn 6012+
+- soak 178 s: world available True, worldSkipped 0 (base 0), framesDrawn 7010+
+- soak 203 s: world available True, worldSkipped 0 (base 0), framesDrawn 8008+
+- soak 229 s: world available True, worldSkipped 0 (base 0), framesDrawn 9006+
+- soak 254 s: world available True, worldSkipped 0 (base 0), framesDrawn 10006+
+- soak 280 s: world available True, worldSkipped 0 (base 0), framesDrawn 11006+
+- soak 305 s: world available True, worldSkipped 0 (base 0), framesDrawn 12008+
+- soak done: worldSkipped 0 (must stay 0), frames drawn +12016 → OK
+- window resize / render-scale change: NOT TESTED — the lease display is fixed-size and the game's render-scale setting has no programmatic path (bloom-only display tool)
+
+## G10: FAIL (Observed)
+
+*Does the world layer coexist and survive the lifecycle?*
+
+- lifecycle raised AssertionError('Draw3D.CreateScene: transport failure {\'id\': None, \'ok\': False, \'error\': "invalid input for Draw3D.CreateScene: missing required parameter \'layer\'", \'route\': \'call\', \'data\': None}')
+- soak 25 s: world available True, worldSkipped 0 (base 0), framesDrawn 1002+
+- soak 51 s: world available True, worldSkipped 0 (base 0), framesDrawn 2012+
+- soak 76 s: world available True, worldSkipped 0 (base 0), framesDrawn 3020+
+- soak 102 s: world available True, worldSkipped 0 (base 0), framesDrawn 4020+
+- soak 127 s: world available True, worldSkipped 0 (base 0), framesDrawn 5026+
+- soak 152 s: world available True, worldSkipped 0 (base 0), framesDrawn 6032+
+- soak 178 s: world available True, worldSkipped 0 (base 0), framesDrawn 7036+
+- soak 203 s: world available True, worldSkipped 0 (base 0), framesDrawn 8040+
+- soak 229 s: world available True, worldSkipped 0 (base 0), framesDrawn 9040+
+- soak 254 s: world available True, worldSkipped 0 (base 0), framesDrawn 10050+
+- soak 280 s: world available True, worldSkipped 0 (base 0), framesDrawn 11056+
+- soak 305 s: world available True, worldSkipped 0 (base 0), framesDrawn 12066+
+- soak done: worldSkipped 0 (must stay 0), frames drawn +12074 → OK
+- window resize / render-scale change: NOT TESTED — the lease display is fixed-size and the game's render-scale setting has no programmatic path (bloom-only display tool)
+
+## G10: FAIL (Observed)
+
+*Does the world layer coexist and survive the lifecycle?*
+
+- baseline: world + overlay scenes live, native bound
+- lifecycle raised AssertionError('timed out waiting for renderer.mode native: {"camera": {"available": true, "context": "editor"}, "native": {"presentNested": 0, "strokeSegs": 24, "msaa": 0, "overlayH": 0, "wrongThreadCalls": 0, "sceneDepthState": 0, "lastPacketBytes": 2624, "sceneDepthSamples": 0, "sceneDepthFormat": 0, "binds": 2, "sceneDepthChanges": 2, "worldSkipped": 0, "pinned": 1, "abiVersion": 65792, "drawOpportunities": 159734, "sceneDepthH": 0, "deviceLost": 0, "c')
+- soak 25 s: world available True, worldSkipped 0 (base 0), framesDrawn 979+
+- soak 51 s: world available True, worldSkipped 0 (base 0), framesDrawn 1989+
+- soak 76 s: world available True, worldSkipped 0 (base 0), framesDrawn 2999+
+- soak 102 s: world available True, worldSkipped 0 (base 0), framesDrawn 4011+
+- soak 127 s: world available True, worldSkipped 0 (base 0), framesDrawn 5013+
+- soak 153 s: world available True, worldSkipped 0 (base 0), framesDrawn 6021+
+- soak 178 s: world available True, worldSkipped 0 (base 0), framesDrawn 7031+
+- soak 203 s: world available True, worldSkipped 0 (base 0), framesDrawn 8043+
+- soak 229 s: world available True, worldSkipped 0 (base 0), framesDrawn 9057+
+- soak 254 s: world available True, worldSkipped 0 (base 0), framesDrawn 10065+
+- soak 280 s: world available True, worldSkipped 0 (base 0), framesDrawn 11073+
+- soak 305 s: world available True, worldSkipped 0 (base 0), framesDrawn 12083+
+- soak done: worldSkipped 0 (must stay 0), frames drawn +12091 → OK
+- window resize / render-scale change: NOT TESTED — the lease display is fixed-size and the game's render-scale setting has no programmatic path (bloom-only display tool)
+
+## G10: PASS (Observed)
+
+*Does the world layer coexist and survive the lifecycle?*
+
+- baseline: world + overlay scenes live, native bound
+- reload: alive True, world available True (reason 'None'), wrongThreadCalls 0, worldSkipped 0 → OK
+- re-enabled: alive True, world available True (reason 'None'), wrongThreadCalls 0, worldSkipped 0 → OK
+- disable: game alive while the plugin was off True, tools back on enable → OK
+- soak 26 s: world available True, worldSkipped 0 (base 0), framesDrawn 1010+
+- soak 51 s: world available True, worldSkipped 0 (base 0), framesDrawn 2020+
+- soak 76 s: world available True, worldSkipped 0 (base 0), framesDrawn 3032+
+- soak 102 s: world available True, worldSkipped 0 (base 0), framesDrawn 4038+
+- soak 127 s: world available True, worldSkipped 0 (base 0), framesDrawn 5044+
+- soak 153 s: world available True, worldSkipped 0 (base 0), framesDrawn 6050+
+- soak 178 s: world available True, worldSkipped 0 (base 0), framesDrawn 7064+
+- soak 204 s: world available True, worldSkipped 0 (base 0), framesDrawn 8074+
+- soak 229 s: world available True, worldSkipped 0 (base 0), framesDrawn 9084+
+- soak 254 s: world available True, worldSkipped 0 (base 0), framesDrawn 10090+
+- soak 280 s: world available True, worldSkipped 0 (base 0), framesDrawn 11096+
+- soak 305 s: world available True, worldSkipped 0 (base 0), framesDrawn 12106+
+- soak done: worldSkipped 0 (must stay 0), frames drawn +12114 → OK
+- window resize / render-scale change: NOT TESTED — the lease display is fixed-size and the game's render-scale setting has no programmatic path (bloom-only display tool)

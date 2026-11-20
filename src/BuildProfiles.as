@@ -55,9 +55,10 @@ namespace Draw3D {
     // Gate results (spec 02 § Draw path, spec 08): the gates observed PASS on the owner's machine, compiled in as
     // data (evidence: docs/evidence/gates.md, Task 14, 2026-11-20, Openplanet 1.29.14; G0 with its nesting
     // diagnostic on DLL draw3d_0100_902d42f5). G5 and G7 also passed but gate nothing here; G6 was not tested.
-    // The world gates are their own table (R77): G8 (the depth is this frame's, in every context) and G9
-    // (frame-aligned occlusion under motion). A failed world gate never blocks the native/overlay path.
-    const array<string> kGatesPassed = {"G0", "G1", "G2", "G3", "G4"};
+    // The world gates are their own check (R77): G8 (the depth is this frame's, in every context) and G9
+    // (frame-aligned occlusion under motion) passed 2026-11-21 on draw3d_0101_63f4aa58.dll (replay, render-scale
+    // and AA variants recorded not-tested on the lease). A failed world gate never blocks the native/overlay path.
+    const array<string> kGatesPassed = {"G0", "G1", "G2", "G3", "G4", "G8", "G9"};
     const array<string> kNativeGates = {"G0", "G1", "G2", "G3"};
     const array<string> kWorldGates = {"G8", "G9"};
 

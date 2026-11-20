@@ -20,6 +20,7 @@ Reference revisions read while writing it (source only; nothing was built or run
 | 06 | [exports.md](06-exports.md) | AngelScript exports and typed builders, and parity with the tools. |
 | 07 | [packaging-lifecycle.md](07-packaging-lifecycle.md) | Repository layout, build, staging, DLL loading, the plugin lifecycle, reload, and coexistence. |
 | 08 | [validation.md](08-validation.md) | Test layers, runtime gates, the acceptance matrix, performance budgets, and the capture procedure. |
+| 09 | [debug-textures.md](09-debug-textures.md) | The DEV-only `Draw3D.DebugTextures` tool: list the viewport's bitmaps, preview one, sample texels (R84). |
 
 ## Conventions
 

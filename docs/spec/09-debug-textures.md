@@ -139,7 +139,7 @@ values are in (normally 2–3 frames), or `failed` with `timeout` after 500 ms. 
                               "value": 0.01, "linearM": 31.4}]}
 ```
 
-- `value` is the decoded channel 0 (float; `UNORM` normalised). `linearM` is present in depth mode (the same
+- `value` is the decoded channel 0 (float; `UNORM` normalised). `linearM` is present when the held texture is a depth format (the same
   linearisation the preview uses), so `sample` at a known block is P2's measurement (`docs/superpowers/plans/…`
   Task 17).
 - **How texels are read.** Single-sampled: one `CopySubresourceRegion` of a 1×1 box per point into an 8×1

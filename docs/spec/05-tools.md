@@ -51,7 +51,7 @@ named no existing scene creates none. Because the published schemas are loose, n
 | `SamplePath` | read | Positions, tangents and arc lengths on a path, in a scene or given inline. |
 | `Project` | read | World → screen for up to 256 points, using the pack's own latest snapshot. |
 | `Demo` | write | Build a named demo in front of the camera; returns the exact input used. |
-| `DebugTextures` | request (DEV only) | List the viewport's `CPlugBitmap` textures, preview one in a corner (depth false-colour or colour), sample texels. Registered only in `DEV` builds; no export. `09-debug-textures.md`. |
+| `DebugTextures` | request (DEV only) | List the viewport's `CPlugBitmap` textures; show one: full-screen depth view with marks on top (headline), or a depth/colour inset; sample texels. Registered only in `DEV` builds; no export. `09-debug-textures.md`. |
 
 Annotations: `GetScene`, `ListScenes`, `Inspect`, `SamplePath` and `Project` carry `readOnlyHint: true`.
 `Status` doesn't, because it can queue a renderer request. `CloseScene` carries `destructiveHint: true`;

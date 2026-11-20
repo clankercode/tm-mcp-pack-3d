@@ -224,3 +224,75 @@
 
 - not tested: would disturb the owner's install. The decisive check needs a zip install on a clean data folder, i.e. a second game instance with its own fresh OpenplanetNext; the only instance available is the leased one, whose data folder holds the owner's plugins and the folder install under test.
 - fallback per spec 08 until tested: folder installs only (documented).
+
+## G5: PASS (Observed)
+
+*Does the map epoch behave as specified?*
+
+- editor → test-drive → editor: expected kept, got kept (mapEpoch 11 → 11) — playgroundStarted=True, alive during the drive=True OK
+- first save of a new map: expected kept, got kept (mapEpoch 11 → 11) — saved=true OK
+- replacement unsaved map: expected cleared, got cleared (mapEpoch 11 → 13) OK
+- switching maps (g5-b → g5-a): expected cleared, got cleared (mapEpoch 13 → 15) — mode MapEditor OK
+- same-UID reload without a menu visit: expected cleared, got cleared (mapEpoch 15 → 17) — OpenMapInEditor on the open map's own file OK
+- same map reopened from the menu: expected cleared, got cleared (mapEpoch 17 → 19) — alive at the menu=False OK
+
+```json
+{
+ "transitions": [
+  {
+   "transition": "editor \u2192 test-drive \u2192 editor",
+   "expected": "kept",
+   "got": "kept",
+   "epochBefore": 11,
+   "epochAfter": 11,
+   "ok": true,
+   "detail": "playgroundStarted=True, alive during the drive=True"
+  },
+  {
+   "transition": "first save of a new map",
+   "expected": "kept",
+   "got": "kept",
+   "epochBefore": 11,
+   "epochAfter": 11,
+   "ok": true,
+   "detail": "saved=true"
+  },
+  {
+   "transition": "replacement unsaved map",
+   "expected": "cleared",
+   "got": "cleared",
+   "epochBefore": 11,
+   "epochAfter": 13,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "transition": "switching maps (g5-b \u2192 g5-a)",
+   "expected": "cleared",
+   "got": "cleared",
+   "epochBefore": 13,
+   "epochAfter": 15,
+   "ok": true,
+   "detail": "mode MapEditor"
+  },
+  {
+   "transition": "same-UID reload without a menu visit",
+   "expected": "cleared",
+   "got": "cleared",
+   "epochBefore": 15,
+   "epochAfter": 17,
+   "ok": true,
+   "detail": "OpenMapInEditor on the open map's own file"
+  },
+  {
+   "transition": "same map reopened from the menu",
+   "expected": "cleared",
+   "got": "cleared",
+   "epochBefore": 17,
+   "epochAfter": 19,
+   "ok": true,
+   "detail": "alive at the menu=False"
+  }
+ ]
+}
+```

@@ -533,7 +533,7 @@ def g5(b):
     # 6. The same map reopened from the menu: cleared.
     def via_menu():
         r = unsaved_away("BackToMainMenu", {})
-        b.call("WaitUntil", {"condition": "mode", "mode": "Menu", "timeoutMs": 30000})
+        b.call("WaitUntil", {"condition": "mode", "want": "Menu", "timeoutMs": 30000})
         mid = alive("menu")
         unsaved_away("OpenMapInEditor", {"path": f"{folder}/g5-a.Map.Gbx", "waitMs": 3000})
         wait_editor()

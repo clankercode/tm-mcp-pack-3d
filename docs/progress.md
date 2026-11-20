@@ -1173,3 +1173,14 @@ Running report: `.superpowers/sdd/2026-11-19-draw3d-pack/task-14-report.md`.
     - v2 is recorded in specs 08 and 02: DLL tessellation from object descriptors, a per-object transform, and
       eval ≤ ~5 µs/object.
     - `tests/live/perf.py` checks the v1 budgets.
+- **R76-5b (6a61ad4).** The R76-1/2 review minors m1–m6 (perf.md idle note, InspectCamera comment, Gather is void,
+  spec 02 cache-memory note, cache tests reuse the plugin's DLL handle, golden citation).
+- **G-native (c30512a, interstitial for Max).** Native gallery captures on l5: 13 stills and 15 clips, plus 1 pending.
+  - **Assets:** `docs/evidence/gallery-native/`, report `.superpowers/sdd/2026-11-19-draw3d-pack/gallery-native-report.md`.
+  - **Depth:** marks are not occluded by the world, and marks occlude each other.
+  - **Render order:** world < game UI < native marks < Openplanet plugin windows.
+  - **Main menu:** draws nothing.
+  - **Lag:** 0 frames where the world moved and the mark did not (pan up to 250 px/frame, orbit).
+  - **Clips:** 60 fps containers. The distinct rate is 25–40 fps, bounded by the game's own rate.
+  - **Pending:** the pause menu. No tool opens it, and Escape did not open it.
+  - **Tooling:** `tools/clip.py` captures on the instance's own X display. Driver: `tests/live/gallery_native.py`.

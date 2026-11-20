@@ -4,3 +4,4 @@ native/dist/
 __pycache__/
 .superpowers/
 docs/evidence/**/*.mp4
+docs/evidence/raw/

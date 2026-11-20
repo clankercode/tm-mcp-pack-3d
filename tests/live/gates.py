@@ -17,7 +17,7 @@ from conftest import Bridge, bridge_port  # noqa: E402
 import evidence as ev  # noqa: E402
 
 import numpy as np  # noqa: E402
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageFilter  # noqa: E402
 
 GATES_MD = ev.EVIDENCE / "gates.md"
 OUT = ev.RAW / "gates"          # raw grabs (gitignored)
@@ -186,7 +186,382 @@ def g1(b):
     return res
 
 
-GATES = {"G1": g1}
+def magenta(im):
+    r, g, b = im[..., 0], im[..., 1], im[..., 2]
+    return (r > 100) & (b > 100) & (g < 70) & (abs(r - b) < 60)
+
+
+def project(b, pts):
+    return b.ok("Draw3D.Project", {"points": pts})["points"]
+
+
+def settled(b, out, expect_mark=None, settle_s=4.0):
+    """A window grab after the capture path has caught up. Wine/X window grabs lag scene changes by up to ~3 s
+    (seen live: the native counters switch at once, yet a grab 1.5 s later shows the previous state), so wait, grab
+    twice, and require the two to agree; with expect_mark, also require the magenta mark's presence to match."""
+    time.sleep(settle_s)
+    for attempt in range(4):
+        p1 = ev.capture(b, out.with_name(out.stem + f"-a{attempt}" + out.suffix))[0]
+        p2 = ev.capture(b, out)[0]
+        m1, m2 = int(magenta(rgb(p1)).sum()), int(magenta(rgb(p2)).sum())
+        agree = abs(m1 - m2) <= max(50, 0.02 * max(m1, m2))
+        if agree and (expect_mark is None or (m2 > 200) == expect_mark):
+            return p2
+        time.sleep(2.0)
+    raise AssertionError(f"capture never settled for {out.name} (magenta {m1} vs {m2}, expected mark {expect_mark})")
+
+
+def static_view(b):
+    camera(b, 45, v=30, dist=60)
+    time.sleep(1.0)
+
+
+def g0(b):
+    res = Result("G0", "Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?")
+    d = OUT / "G0"
+    tx, ty, tz = TARGET
+    lo, hi = [tx - 6, ty, tz - 6], [tx + 6, ty + 8, tz + 6]
+    route = [[tx - 20, ty + 1, tz + 14], [tx, ty + 3, tz + 18], [tx + 20, ty + 1, tz + 14]]
+    static_view(b)
+    scene(b, "t14-g0", [
+        {"id": "box", "kind": "box", "min": lo, "max": hi, "color": "#FF00FF", "fill": {"opacity": 1}},
+        {"id": "route", "kind": "path", "points": route, "color": "#00FF00", "stroke": {"style": "screen", "widthPx": 6}}])
+    wait_native(b)
+    shot = settled(b, d / "static.png", expect_mark=True)
+    res.captures.append(shot)
+    res.previews = [ev.preview(shot, PREVIEW / "G0" / "static.jpg")]
+    im = rgb(shot)
+    # Camera alignment: the box's eight projected corners bound its magenta pixels (outline/AA slack 4 px).
+    corners = [[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+    px = np.array([p["px"] for p in project(b, corners)])
+    ys, xs = np.nonzero(magenta(im))
+    want = (px[:, 0].min(), px[:, 1].min(), px[:, 0].max(), px[:, 1].max())
+    got = (xs.min(), ys.min(), xs.max(), ys.max()) if len(xs) else None
+    box_err = max(abs(a - c) for a, c in zip(want, got)) if got else 1e9
+    res.note(f"box: projected corner bounds {tuple(round(v, 1) for v in want)}, magenta pixel bounds {got}, "
+             f"worst edge error {box_err:.1f} px (budget 4 px), {len(xs)} px")
+    # The path: green pixels within 5 px of each projected vertex.
+    g = im[..., 1]
+    grn = (g > 170) & (im[..., 0] < 120) & (im[..., 2] < 120)
+    gy, gx = np.nonzero(grn)
+    path_err = []
+    for p in project(b, route):
+        path_err.append(float(np.hypot(gx - p["px"][0], gy - p["px"][1]).min()) if len(gx) else 1e9)
+    res.note(f"path: nearest green pixel to each projected vertex {[round(e, 1) for e in path_err]} px (budget 5 px)")
+    # No flicker over 600 frames: every opportunity draws, and the box covers the same pixels in each grab.
+    a = native(b)
+    counts = []
+    overlay_was = b.ok("ControlOverlay", {"action": "get"})["state"]["shown"]
+    b.ok("ControlOverlay", {"action": "hide"})
+    time.sleep(3.0)  # held hidden for the series: the grab path lags state changes by up to ~3 s
+    for i in range(8):
+        p = ev.capture(b, d / f"steady-{i}.png", hide_overlay=False)[0]
+        counts.append(int(magenta(rgb(p)).sum()))
+    if overlay_was:
+        b.ok("ControlOverlay", {"action": "show"})
+    t0 = time.monotonic()
+    while native(b)["drawOpportunities"] - a["drawOpportunities"] < 600 and time.monotonic() - t0 < 60:
+        time.sleep(1)
+    z = native(b)
+    dd = delta(a, z)
+    spread = (max(counts) - min(counts)) / max(1, max(counts))
+    res.note(f"600-frame window: {dd}; box pixel counts across 8 grabs {counts} (spread {spread:.4f}, budget 0.01)")
+    res.note(f"wrongThreadCalls {z.get('wrongThreadCalls')} (must be 0: every D3_* call on the one owner thread)")
+    res.note("game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live "
+             "empty-packet diff (G2); see G2")
+    res.note("nested inside Present: NOT OBSERVED by this build (needs the DEV call-stack diagnostic; decision pending "
+             "with team-lead). Spec 02 § Draw path documents Openplanet calling Render() from its Present hook.")
+    ok = (got is not None and box_err <= 4 and max(path_err) <= 5 and dd["drawOpportunities"] >= 600
+          and dd["missedOpportunities"] == 0 and dd["framesDrawn"] == dd["drawOpportunities"] and spread <= 0.01
+          and z.get("wrongThreadCalls") == 0)
+    res.verdict = "PARTIAL" if ok else "FAIL"  # PASS needs the nesting diagnostic
+    res.claim = "Observed (pixels, alignment, thread, steadiness); nesting not observed"
+    res.stats = {"window": dd, "final": z}
+    close(b, "t14-g0")
+    return res
+
+
+def g2(b):
+    """Up to 3 attempts: an attempt is void (not a pass) when the game's own UI changed state mid-run (the editor's
+    hover/ghost block or block palette, driven by the pointer resting over the lease window; seen live as whole
+    widgets appearing or vanishing, > 32 LSB). A leaked render state shifts colours; it does not redraw widgets."""
+    for attempt in range(3):
+        res = g2_attempt(b, attempt)
+        if res.verdict != "VOID":
+            return res
+    res.verdict = "FAIL"
+    res.note("three attempts were void (the game's UI kept changing state); no verdict from pixels")
+    return res
+
+
+def g2_attempt(b, attempt):
+    res = Result("G2", "Is all context state restored?")
+    res.note(f"attempt {attempt + 1}")
+    d = OUT / "G2" / f"try{attempt}"
+    log = OUT / "G2" / "native-render.log"
+    tail = log.read_text().strip().splitlines()[-6:] if log.exists() else []
+    passed = any("state_restore_sentinels PASS" in l for l in log.read_text().splitlines()) if log.exists() else False
+    res.note(f"per path (native render test, WARP under isolated Wine, `just native-render`): "
+             f"state_restore_sentinels {'PASS' if passed else 'MISSING'}; {[l for l in tail if 'PASSED' in l]}")
+    static_view(b)
+    time.sleep(1.5)  # any previous scene's single empty packet is long drawn
+    # The game's own 3D view is not static (cloud shadows and sky change between scene-free grabs by up to 255 LSB),
+    # so the comparison runs over the pixels that are identical (<= 1 LSB) in scene-free grabs taken before AND after:
+    # mostly the game's UI, which it redraws every frame with its own pipeline after any state our pass could leak.
+    # Interleaved A B A B A B A A A grabs. A: no scene; D3_DrawNow claims no packet and returns before touching any
+    # state, so A is the game's own frame. B: a small real mark, so every frame runs the full pass with its state
+    # save/restore (framesDrawn advances; a culled packet with no vertices would return early and prove nothing).
+    # The game's 3D view is not static (cloud shadows, sky, stadium screens: up to 255 LSB between A grabs), so B is
+    # compared only over pixels the 3D view cannot influence (below). The mark's box (+16 px) is excluded.
+    tx, ty, tz = TARGET
+    mark_obj = [{"id": "dot", "kind": "sphere", "center": [tx, ty + 2, tz], "radiusM": 1, "color": "#FF00FF", "outlinePx": 0}]
+    As, Bs, windows = [], [], []
+    for k in range(9):  # A B A B A B A, then two more A frames to sample the UI's own +-1 LSB range
+        if k % 2 and k < 7:
+            scene(b, "t14-g2", mark_obj)
+            time.sleep(1.0)
+            a = native(b)
+            Bs.append(settled(b, d / f"B-{k}.png", expect_mark=True))
+            windows.append(delta(a, native(b)))
+            close(b, "t14-g2")  # the single empty packet, then nothing
+        else:
+            As.append(settled(b, d / f"A-{k}.png", expect_mark=False))
+    # Pixels the 3D view cannot influence: also identical in A grabs from two other camera angles. These are the
+    # game's opaque UI, drawn every frame by its own pipeline after anything our pass could leave behind. (Its
+    # translucent panels show the drifting grass through them, so they are excluded by this test too.)
+    Ar = []
+    for h in (135, 225):
+        camera(b, h, v=30, dist=60)
+        Ar.append(settled(b, d / f"A-rot{h}.png", expect_mark=False))
+    static_view(b)
+    z = native(b)
+    res.captures += As + Bs + Ar
+    res.previews = [ev.preview(Bs[0], PREVIEW / "G2" / "B-pass-every-frame.jpg")]
+    A = [rgb(p) for p in As]
+    stable = np.ones(A[0].shape[:2], bool)
+    for x in A[1:] + [rgb(p) for p in Ar]:
+        stable &= np.abs(x - A[0]).max(axis=2) <= 1
+    ys, xs = np.nonzero(magenta(rgb(Bs[0])))
+    mark = np.zeros_like(stable)
+    if len(xs):
+        mark[max(0, ys.min() - 16):ys.max() + 17, max(0, xs.min() - 16):xs.max() + 17] = True
+    # Erode by 4 px (and drop a 4 px frame border): coincidentally equal 3D pixels and the edges of translucent
+    # panels survive the equality test as specks; solid UI interiors survive erosion.
+    eroded = np.asarray(Image.fromarray(((stable & ~mark) * 255).astype("uint8")).filter(ImageFilter.MinFilter(9))) > 0
+    eroded[:4], eroded[-4:], eroded[:, :4], eroded[:, -4:] = False, False, False, False
+    cmp = eroded
+    res.note(f"compared pixels: {int(cmp.sum())} ({cmp.mean() * 100:.1f}% of the frame): identical across {len(A)} A "
+             f"grabs at this view and 2 at other camera angles, eroded 4 px (the opaque game UI), mark box excluded")
+    # Budget per pixel: B within 1 LSB of the range the scene-free A frames themselves span at that pixel (the
+    # game's UI varies by +-1 LSB frame to frame; seen live). A state leak would shift whole UI elements.
+    # The reference set is this run's A frames plus every earlier scene-free grab of this exact view (capture record
+    # with no scenes, same camera); a single run's A frames undersample the UI's rare +-1 LSB states (seen live: a
+    # pixel at (28,30,28) in 4 of 43 scene-free grabs, (30,30,28) otherwise).
+    ref = list(A)
+    cam0 = json.loads((d / "A-0.json").read_text())["before"]["camera"]
+    for j in sorted(OUT.rglob("*.json")):
+        png = j.with_suffix(".png")
+        try:
+            rec = json.loads(j.read_text())
+        except (OSError, ValueError):
+            continue
+        if png in As or not png.exists() or (rec.get("scenesBefore") or {}).get("scenes") != [] \
+                or (rec.get("scenesAfter") or {}).get("scenes") != []:
+            continue
+        cam = (rec.get("before") or {}).get("camera") or {}
+        if cam.get("position") != cam0.get("position") or cam.get("projection") != cam0.get("projection"):
+            continue
+        im = rgb(png)
+        if im.shape == A[0].shape:
+            ref.append(im)
+    res.note(f"reference: {len(A)} A frames of this run + {len(ref) - len(A)} earlier scene-free grabs of the same view")
+    stack = np.stack(ref)
+    lo, hi = stack.min(axis=0) - 1, stack.max(axis=0) + 1
+    diffs, out, excess = [], [], []
+    for p in Bs:
+        P = rgb(p)
+        over = np.maximum(lo - P, P - hi).max(axis=2)  # > 0: outside [min_A - 1, max_A + 1]
+        D = np.abs(P - A[0]).max(axis=2)
+        diffs.append(int(D[cmp].max()))
+        out.append(int((over[cmp] > 0).sum()))
+        excess.append(int(over[cmp].max()))
+        res.note(f"{p.name}: max |diff| vs A-0 {diffs[-1]} LSB ({int((D[cmp] > 1).sum())} px over 1 LSB); "
+                 f"{out[-1]} px outside the A frames' own range ± 1 LSB (max excess {int(over[cmp].max())} LSB)")
+    for w in windows:
+        res.note(f"B window counters: {w}")
+    dpass = windows[0]
+    if max(excess) > 32:
+        res.verdict = "VOID"
+        res.note(f"void: a B frame differs from every scene-free reference by up to {max(excess)} LSB (a game UI state "
+                 "change, e.g. the editor ghost block or palette); retrying")
+        return res
+    ok = passed and all(w["framesDrawn"] > 30 for w in windows) and cmp.sum() > 20000 and max(out) == 0
+    diffs = {"maxVsA0": diffs, "pxOutsideARange": out}
+    res.note("R39 parked gaps stay parked (not re-tested here).")
+    res.verdict = "PASS" if ok else "FAIL"
+    res.claim = "Observed (live, over the static pixels) + Exercised (per-path sentinels)"
+    res.stats = {"passWindow": dpass, "final": z, "comparedPixels": int(cmp.sum()), "maxDiffLsb": diffs}
+    return res
+
+
+def g3(b):
+    res = Result("G3", "Do callouts appear above native marks?")
+    d = OUT / "G3"
+    tx, ty, tz = TARGET
+    static_view(b)
+    objs = [{"id": "ball", "kind": "sphere", "center": [tx, ty + 4, tz], "radiusM": 6, "color": "#FF00FF", "outlinePx": 0},
+            {"id": "note", "kind": "callout", "text": "G3 pill over the sphere", "anchor": {"object": "ball"},
+             "color": "#00FF00"}]
+    objs[1]["visible"] = False
+    scene(b, "t14-g3", objs)
+    wait_native(b)
+    c = project(b, [[tx, ty + 4, tz]])[0]["screen"]
+    objs[1]["target"] = {"screen": c}  # the pill sits on the sphere's projected centre
+    scene(b, "t14-g3", objs)
+    without = settled(b, d / "no-pill.png", expect_mark=True)
+    objs[1]["visible"] = True
+    scene(b, "t14-g3", objs)
+    with_pill = settled(b, d / "pill.png", expect_mark=True)
+    close(b, "t14-g3")
+    res.captures += [with_pill, without]
+    res.previews = [ev.preview(with_pill, PREVIEW / "G3" / "pill.jpg")]
+    A, N = rgb(with_pill), rgb(without)
+    sphere = magenta(N)
+    # The pill fill is translucent dark: over the sphere it darkens magenta (233,0,233) to about (107,5,108). If the
+    # native sphere were drawn above the pill, those pixels would keep the sphere's brightness.
+    dark = sphere & (A.max(axis=2) < 0.6 * N.max(axis=2))
+    res.note(f"sphere pixels without the callout {int(sphere.sum())}; with it, {int(dark.sum())} of them are darkened "
+             f"below 60% by the pill fill drawn over the sphere")
+    ok = sphere.sum() > 2000 and dark.sum() > 300
+    res.verdict = "PASS" if ok else "FAIL"
+    res.claim = "Observed"
+    res.stats = {"final": native(b)}
+    return res
+
+
+def g5(b):
+    """Map epoch transitions (spec 04 § Lifetimes). Each step places a map-scoped marker scene, performs the
+    transition, and asks GetScene whether it survived. Maps are saved only under Maps/t14-g5/."""
+    res = Result("G5", "Does the map epoch behave as specified?")
+    folder = "t14-g5"
+    rows = []
+
+    def epoch():
+        return ev.status(b)["mapEpoch"]
+
+    def mark(tag):
+        r = b.call("Draw3D.CreateScene", {"scene": "g5-" + tag, "scope": "map", "ttlSec": 900, "fade": 0, "replace": True,
+                                          "objects": [{"id": "m", "kind": "sphere", "center": list(TARGET), "radiusM": 1}]})
+        assert r.get("success"), r
+
+    def alive(tag):
+        r = b.call("Draw3D.GetScene", {"scene": "g5-" + tag})
+        return bool(r.get("success"))
+
+    def wait_editor():
+        b.call("WaitUntil", {"condition": "editorReady", "timeoutMs": 60000})
+        time.sleep(1.5)
+
+    def step(tag, what, expect_kept, action):
+        mark(tag)
+        e0 = epoch()
+        detail = action()
+        time.sleep(1.0)
+        kept, e1 = alive(tag), epoch()
+        ok = kept == expect_kept
+        rows.append((what, "kept" if expect_kept else "cleared", "kept" if kept else "cleared", e0, e1, ok, detail))
+        res.note(f"{what}: expected {'kept' if expect_kept else 'cleared'}, got {'kept' if kept else 'cleared'} "
+                 f"(mapEpoch {e0} → {e1}){' — ' + detail if detail else ''} {'OK' if ok else 'MISMATCH'}")
+        close(b, "g5-" + tag)
+        return ok
+
+    def save(name):
+        return b.call("SaveMapAs", {"name": name, "folder": folder})
+
+    def unsaved_away(call, payload):
+        r = b.call(call, payload)
+        out = r.get("output") or {}
+        if not r.get("success") and "DIALOG" in json.dumps(r):
+            b.call("SaveMapFlow", {"save": False})
+            r = b.call(call, payload)
+        return r
+
+    # Start: a fresh unsaved stadium map in the editor.
+    unsaved_away("EditNewMap", {"vista": "stadium155-day"})
+    wait_editor()
+
+    # 1. Editor → test-drive → editor: kept.
+    def test_drive():
+        r = b.call("ControlValidation", {"action": "testFromCoord", "x": 24, "y": 9, "z": 24, "dir": "North", "waitMs": 20000})
+        started = (r.get("output") or {}).get("playgroundStarted")
+        time.sleep(3.0)
+        mid = alive("drive")
+        b.call("ControlValidation", {"action": "requestLeavePlayground"})
+        wait_editor()
+        return f"playgroundStarted={started}, alive during the drive={mid}"
+    step("drive", "editor → test-drive → editor", True, test_drive)
+
+    # 2. First save of the new map: kept.
+    def first_save():
+        r = save("g5-a")
+        return f"saved={json.dumps((r.get('output') or {}).get('saved', r.get('success')))}"
+    step("save", "first save of a new map", True, first_save)
+
+    # 3. A replacement unsaved map (EditNewMap from the editor): cleared.
+    def replace_new():
+        unsaved_away("EditNewMap", {"vista": "stadium155-day"})
+        wait_editor()
+        return ""
+    step("newmap", "replacement unsaved map", False, replace_new)
+    save("g5-b")
+    wait_editor()
+
+    # 4. Switching maps (open g5-a while g5-b is open): cleared.
+    def switch():
+        unsaved_away("OpenMapInEditor", {"path": f"{folder}/g5-a.Map.Gbx", "waitMs": 3000})
+        wait_editor()
+        return f"mode {b.ok('GetMode', {}).get('mode')}"
+    step("switch", "switching maps (g5-b → g5-a)", False, switch)
+
+    # 5. The same map reopened directly (same UID, no menu visit): cleared.
+    def reopen_same():
+        unsaved_away("OpenMapInEditor", {"path": f"{folder}/g5-a.Map.Gbx", "waitMs": 3000})
+        wait_editor()
+        return "OpenMapInEditor on the open map's own file"
+    step("reload", "same-UID reload without a menu visit", False, reopen_same)
+
+    # 6. The same map reopened from the menu: cleared.
+    def via_menu():
+        r = unsaved_away("BackToMainMenu", {})
+        b.call("WaitUntil", {"condition": "mode", "mode": "Menu", "timeoutMs": 30000})
+        mid = alive("menu")
+        unsaved_away("OpenMapInEditor", {"path": f"{folder}/g5-a.Map.Gbx", "waitMs": 3000})
+        wait_editor()
+        return f"alive at the menu={mid}"
+    step("menu", "same map reopened from the menu", False, via_menu)
+
+    # Leave the lease where the other gates expect it: a blank stadium map in the editor.
+    unsaved_away("EditNewMap", {"vista": "stadium155-day"})
+    wait_editor()
+    ok = all(r[5] for r in rows) and len(rows) == 6
+    res.verdict = "PASS" if ok else "FAIL"
+    res.claim = "Observed"
+    res.stats = {"transitions": [dict(zip(("transition", "expected", "got", "epochBefore", "epochAfter", "ok", "detail"), r))
+                                 for r in rows]}
+    return res
+
+
+def g6(b):
+    res = Result("G6", "Can a .op install load its bundled DLL?")
+    res.note("not tested: would disturb the owner's install. The decisive check needs a zip install on a clean data "
+             "folder, i.e. a second game instance with its own fresh OpenplanetNext; the only instance available is "
+             "the leased one, whose data folder holds the owner's plugins and the folder install under test.")
+    res.note("fallback per spec 08 until tested: folder installs only (documented).")
+    res.verdict = "NOT TESTED"
+    return res
+
+
+GATES = {"G0": g0, "G1": g1, "G2": g2, "G3": g3, "G5": g5, "G6": g6}
 
 
 def main(names):

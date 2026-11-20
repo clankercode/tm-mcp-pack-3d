@@ -61,3 +61,166 @@
  }
 }
 ```
+
+## G2: PASS (Observed (live, over the static pixels) + Exercised (per-path sentinels))
+
+*Is all context state restored?*
+
+- attempt 1
+- per path (native render test, WARP under isolated Wine, `just native-render`): state_restore_sentinels PASS; ['PASSED: 493 checks, 0 failed']
+- compared pixels: 247929 (12.0% of the frame): identical across 6 A grabs at this view and 2 at other camera angles, eroded 4 px (the opaque game UI), mark box excluded
+- reference: 6 A frames of this run + 18 earlier scene-free grabs of the same view
+- B-1.png: max |diff| vs A-0 1 LSB (0 px over 1 LSB); 0 px outside the A frames' own range ± 1 LSB (max excess 0 LSB)
+- B-3.png: max |diff| vs A-0 1 LSB (0 px over 1 LSB); 0 px outside the A frames' own range ± 1 LSB (max excess -1 LSB)
+- B-5.png: max |diff| vs A-0 1 LSB (0 px over 1 LSB); 0 px outside the A frames' own range ± 1 LSB (max excess -1 LSB)
+- B window counters: {'drawOpportunities': 962, 'framesDrawn': 962, 'missedOpportunities': 0, 'packetsAccepted': 962, 'packetsRejected': 0}
+- B window counters: {'drawOpportunities': 504, 'framesDrawn': 504, 'missedOpportunities': 0, 'packetsAccepted': 504, 'packetsRejected': 0}
+- B window counters: {'drawOpportunities': 500, 'framesDrawn': 500, 'missedOpportunities': 0, 'packetsAccepted': 500, 'packetsRejected': 0}
+- R39 parked gaps stay parked (not re-tested here).
+- Captures (raw, not committed): `docs/evidence/raw/gates/G2/try0/A-0.png`, `docs/evidence/raw/gates/G2/try0/A-2.png`, `docs/evidence/raw/gates/G2/try0/A-4.png`, `docs/evidence/raw/gates/G2/try0/A-6.png`, `docs/evidence/raw/gates/G2/try0/A-7.png`, `docs/evidence/raw/gates/G2/try0/A-8.png`, `docs/evidence/raw/gates/G2/try0/B-1.png`, `docs/evidence/raw/gates/G2/try0/B-3.png`, `docs/evidence/raw/gates/G2/try0/B-5.png`, `docs/evidence/raw/gates/G2/try0/A-rot135.png`, `docs/evidence/raw/gates/G2/try0/A-rot225.png`
+- Previews: `docs/evidence/gates/G2/B-pass-every-frame.jpg`
+
+```json
+{
+ "passWindow": {
+  "drawOpportunities": 962,
+  "framesDrawn": 962,
+  "missedOpportunities": 0,
+  "packetsAccepted": 962,
+  "packetsRejected": 0
+ },
+ "final": {
+  "strokeSegs": 0,
+  "msaa": 4,
+  "overlayH": 1080,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 160,
+  "binds": 15,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 195444,
+  "deviceLost": 0,
+  "cpuUsLast": 1,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 92,
+  "missedOpportunities": 139141,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 50371,
+  "packetsRejected": 0,
+  "solidVerts": 0,
+  "packetsAccepted": 56303,
+  "gpuMsLast": 0,
+  "resizes": 0
+ },
+ "comparedPixels": 247929,
+ "maxDiffLsb": {
+  "maxVsA0": [
+   1,
+   1,
+   1
+  ],
+  "pxOutsideARange": [
+   0,
+   0,
+   0
+  ]
+ }
+}
+```
+
+## G0: PARTIAL (Observed (pixels, alignment, thread, steadiness); nesting not observed)
+
+*Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
+
+- box: projected corner bounds (np.float64(818.3), np.float64(375.1), np.float64(1101.7), np.float64(615.4)), magenta pixel bounds (np.int64(817), np.int64(374), np.int64(1102), np.int64(615)), worst edge error 1.3 px (budget 4 px), 49542 px
+- path: nearest green pixel to each projected vertex [0.2, 0.5, 0.6] px (budget 5 px)
+- 600-frame window: {'drawOpportunities': 1404, 'framesDrawn': 1404, 'missedOpportunities': 0, 'packetsAccepted': 1404, 'packetsRejected': 0}; box pixel counts across 8 grabs [49551, 49551, 49448, 49448, 49447, 49447, 49495, 49516] (spread 0.0021, budget 0.01)
+- wrongThreadCalls 0 (must be 0: every D3_* call on the one owner thread)
+- game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live empty-packet diff (G2); see G2
+- nested inside Present: NOT OBSERVED by this build (needs the DEV call-stack diagnostic; decision pending with team-lead). Spec 02 § Draw path documents Openplanet calling Render() from its Present hook.
+- Captures (raw, not committed): `docs/evidence/raw/gates/G0/static.png`
+- Previews: `docs/evidence/gates/G0/static.jpg`
+
+```json
+{
+ "window": {
+  "drawOpportunities": 1404,
+  "framesDrawn": 1404,
+  "missedOpportunities": 0,
+  "packetsAccepted": 1404,
+  "packetsRejected": 0
+ },
+ "final": {
+  "strokeSegs": 16,
+  "msaa": 4,
+  "overlayH": 1080,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 1648,
+  "binds": 15,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 198410,
+  "deviceLost": 0,
+  "cpuUsLast": 67.6,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 92,
+  "missedOpportunities": 140182,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 52296,
+  "packetsRejected": 0,
+  "solidVerts": 36,
+  "packetsAccepted": 58228,
+  "gpuMsLast": 0,
+  "resizes": 0
+ }
+}
+```
+
+## G3: PASS (Observed)
+
+*Do callouts appear above native marks?*
+
+- sphere pixels without the callout 28679; with it, 3044 of them are darkened below 60% by the pill fill drawn over the sphere
+- Captures (raw, not committed): `docs/evidence/raw/gates/G3/pill.png`, `docs/evidence/raw/gates/G3/no-pill.png`
+- Previews: `docs/evidence/gates/G3/pill.jpg`
+
+```json
+{
+ "final": {
+  "strokeSegs": 0,
+  "msaa": 4,
+  "overlayH": 1080,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 160,
+  "binds": 15,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 199814,
+  "deviceLost": 0,
+  "cpuUsLast": 0.7,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 92,
+  "missedOpportunities": 140253,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 53627,
+  "packetsRejected": 0,
+  "solidVerts": 0,
+  "packetsAccepted": 59561,
+  "gpuMsLast": 0,
+  "resizes": 0
+ }
+}
+```
+
+## G6: NOT TESTED
+
+*Can a .op install load its bundled DLL?*
+
+- not tested: would disturb the owner's install. The decisive check needs a zip install on a clean data folder, i.e. a second game instance with its own fresh OpenplanetNext; the only instance available is the leased one, whose data folder holds the owner's plugins and the folder install under test.
+- fallback per spec 08 until tested: folder installs only (documented).

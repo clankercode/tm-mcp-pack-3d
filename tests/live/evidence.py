@@ -73,6 +73,7 @@ def capture(bridge, out, frames=1, interval_ms=500, hide_overlay=True):
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     pid, xid = lease_window()
+    record = {"t0": time.time(), "before": describe(bridge), "scenesBefore": bridge.call("Draw3D.ListScenes", {}).get("output")}
     before = None
     if hide_overlay:
         before = bridge.ok("ControlOverlay", {"action": "get"})["state"]["shown"]
@@ -88,6 +89,9 @@ def capture(bridge, out, frames=1, interval_ms=500, hide_overlay=True):
         if hide_overlay and before:
             bridge.ok("ControlOverlay", {"action": "show"})
     paths = sorted(out.parent.glob(out.stem + "*" + out.suffix)) if frames > 1 else [out]
+    record.update({"t1": time.time(), "after": describe(bridge), "files": [str(p) for p in paths],
+                   "scenesAfter": bridge.call("Draw3D.ListScenes", {}).get("output")})
+    write_json(out.with_suffix(".json"), record)  # spec 08 per-capture record, before and after the grab
     return paths
 
 

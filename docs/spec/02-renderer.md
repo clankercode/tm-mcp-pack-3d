@@ -155,9 +155,10 @@ restore context state
 release the backbuffer and its view
 ```
 
-**DEV exception (R84).** While a `DebugTextures` `depth-fullscreen` view is on (`09-debug-textures.md`), neither
-early return applies. With no claimable packet, or an empty one, the pass continues with no marks, and the
-composite draws only the depth view. Nothing is claimed twice, `framesDrawn` and `missedOpportunities` keep their
+**DEV exception (R84).** While any `DebugTextures` view is held (`depth-fullscreen`, `depth-inset` or `color-inset`;
+`09-debug-textures.md`), neither early return applies. With no claimable packet, or an empty one, the pass
+continues with no marks: the composite draws only the depth view (full-screen), or the frame is passed through
+with the inset drawn on it. Nothing is claimed twice, `framesDrawn` and `missedOpportunities` keep their
 meaning (they count marks), and a release DLL has no such view.
 
 Chevron depth: an overlay segment's NDC depth is pulled toward the camera by its own depth slope across

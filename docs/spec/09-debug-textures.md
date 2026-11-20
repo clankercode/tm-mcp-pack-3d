@@ -28,7 +28,7 @@ pixel, checking a depth mapping, and seeing a render target. This spec makes it 
 {"action": "list", "range": [0, 29248]}
 {"action": "show", "name": "HyperZ"}
 {"action": "show", "name": "HyperZ", "mode": "depth-fullscreen", "contourM": 8, "maxRangeM": 2000, "occlude": true}
-{"action": "show", "offset": "0x1620", "mode": "depth-inset", "range": [0.5, 2000], "rect": [0.70, 0.70, 0.98, 0.98]}
+{"action": "show", "offset": "0x1640", "mode": "depth-inset", "range": [0.5, 2000], "rect": [0.70, 0.70, 0.98, 0.98]}
 {"action": "show", "offset": "0x16c0", "mode": "color-inset", "range": [0, 1]}
 {"action": "sample", "points": [[0.5, 0.5], [0.25, 0.8]], "space": "screen"}
 {"action": "hide"}
@@ -47,7 +47,7 @@ returns `{request: {id, state: "queued"}}`. The publish coroutine and `Render()`
 | `action` | all | `list`, `show`, `sample`, `hide`, `result`. Required. |
 | `request` | `result` | The id a previous call returned. |
 | `offset` | `show` | Hex string or integer: a byte offset into `CDx11Viewport` holding a `CPlugBitmap` pointer, as reported by `list`. Exactly one of `offset` or `name`. |
-| `name` | `show` | A known alias from the build profile: `HyperZ` (the `sceneDepth` chain's bitmap) and `DepthBuffer` (`+0x16C0`). More can be added to the profile as they are identified. |
+| `name` | `show` | A known alias from the build profile: `HyperZ` (the `sceneDepth` chain's bitmap; `+0x1640` on the probed build, 97c807d. E++ recorded `+0x1620` for its build, which is the alternative the profile checks) and `DepthBuffer` (`+0x16C0`). More can be added to the profile as they are identified. |
 | `mode` | `show` | `depth-fullscreen` (the headline mode; default for a depth format), `depth-inset`, or `color-inset` (default for any other format). |
 | `contourM` | `show depth-*` | Contour band spacing in metres of view depth, 0.5–1000, or 0 for none. Default 8. |
 | `maxRangeM` | `show depth-*` | View distance that maps to black on the log ramp, 2–100000. Default the snapshot's far plane. |
@@ -76,7 +76,7 @@ disagrees"), rather than scanning with a wrong key. It then follows bitmap `+0xA
 
 ```json
 {"viewport": "0x1f2a4c0", "build": "2026-02-02_17_51", "scanned": [0, 29248],
- "bitmaps": [{"offset": "0x1620", "alias": "HyperZ", "nodId": "HyperZ", "texture": "0x7f3a...",
+ "bitmaps": [{"offset": "0x1640", "alias": "HyperZ", "nodId": "HyperZ", "texture": "0x7f3a...",
               "desc": {"width": 1920, "height": 1058, "format": 19, "formatName": "R32G8X24_TYPELESS",
                        "samples": 1, "mips": 1, "array": 1, "usage": 0, "bindFlags": "0x48", "misc": "0x0"},
               "viewable": true, "plausible": "scene depth (depth format, scene-sized)"},
@@ -115,12 +115,15 @@ Holds one texture and draws it every frame, in the native pass, until `hide`, `t
 
   It is the composite pass with a DEV pixel shader. The composite's fullscreen triangle samples the held
   depth at each backbuffer pixel, through the scene band mapping (the depth test's `p`). It therefore runs
-  **even when the packet is empty or no scene exists**: while it is on, `D3_DrawNow` draws the
+  **even when the packet is empty or no scene exists** (as every held view does; `02-renderer.md` § Pass
+  order, DEV exception): while it is on, `D3_DrawNow` draws the
   visualisation on every draw opportunity, with or without a claimable packet. Marks are added only from a
   packet claimed that frame, so the freshness rule is unchanged. With `occlude: true`, every mark record
   gets the world-layer test (`02-renderer.md` § The depth test, with the same slack) against the held
   texture, whatever its scene layer, so a box behind a block is visibly cut. The held texture must be a
   depth format inside the scene band; otherwise `bad_state`.
+- **Every mode draws without marks.** Insets also draw on frames with no claimable or empty packet (the pass
+  order's DEV exception), so a texture can be inspected with no scene open.
 - **`depth-inset`.** The same visualisation (ramp over `range`, contours, sky colour) in the inset `rect`
   only, drawn opaque over the normal frame. Useful to look at depth while still seeing the game.
 - **`color-inset`.** Linear RGB in the inset `rect`, scaled from `range` to `[0, 1]` and encoded for the
@@ -248,7 +251,7 @@ Rules (each one is a test):
 `Status` (DEV builds) gains:
 
 ```json
-"debugTextures": {"available": true, "held": {"offset": "0x1620", "alias": "HyperZ", "texture": "0x7f3a...",
+"debugTextures": {"available": true, "held": {"offset": "0x1640", "alias": "HyperZ", "texture": "0x7f3a...",
                   "mode": "depth-fullscreen", "occlude": false, "stale": false, "ttlRemainingSec": 287},
                   "lastOff": null, "lastList": {"atMs": 812345, "bitmaps": 14}}
 ```

@@ -78,10 +78,17 @@ immediately:
  "native": { /* D3Stats fields */ }, "images": [ /* D3_Images entries */ ],
  "camera": {"available": true, "context": "editor"},
  "mapEpoch": 7,
+ "frame": {"evalUs": 41, "evalMeanUs": 38.5, "publishUs": 120, "publishMeanUs": 117.2,
+           "renderUs": 15, "renderMeanUs": 14.1, "budgetSkipped": 0},
  "scenes": {"mcp": 2, "plugin:tm-mcp-pack-presentations": 1},
  "warnings": ["mcp scene 'tour' has no TTL"],
  "capture": {"nativeScreenshot": false, "recommended": "window grab"}}
 ```
+
+`frame` holds the AngelScript costs in microseconds, the last tick and a mean over about the last 300:
+`eval` (building the frame snapshot), `publish` (tessellation, encoding and `D3_SubmitFrame`) and `render`
+(`Render()`: `D3_DrawNow` or the vector renderer, plus callouts), and `budgetSkipped`, the objects the last
+packet left out under the per-frame limits (`04-scene-model.md` § Limits). They are volatile, like `native`.
 
 The renderer's own coroutine processes the request at the next publish tick, subject to the binding and
 binding rules (`02-renderer.md` § Binding). Later `Status` calls report `request.state` as `queued`,

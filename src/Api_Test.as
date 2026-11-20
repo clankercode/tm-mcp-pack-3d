@@ -497,5 +497,25 @@ namespace Tests {
         s.Reconcile(b, "tm-mcp-pack-3d");
         if (s.registered) throw("a disabled bridge leaves us unregistered");
     }
+
+    // Spec 08 § Performance budgets: Status returns the AngelScript evaluation and tessellation costs, and
+    // A14's budgetSkipped.
+    [Test]
+    void Status_FrameTimesAndBudget(Tests::Context@ ctx) {
+        Draw3D::FrameTimes t;
+        t.Eval(300);
+        t.Publish(600);
+        if (t.evalUs != 300 || t.publishUs != 600 || t.renderUs != 0) throw("last values");
+        AssertNearRel(t.evalMeanUs, 1.0f, 1e-5f, "eval mean after one 300 us sample (1/300 of it)");
+        for (uint i = 0; i < 3000; i++) t.Eval(300);
+        AssertNearRel(t.evalMeanUs, 300.0f, 1e-3f, "eval mean converges on a steady cost");
+        auto o = Draw3D::StatusOutput();
+        if (!o.HasKey("frame")) throw("Status has no frame object");
+        auto f = o["frame"];
+        const array<string> keys = {"evalUs", "evalMeanUs", "publishUs", "publishMeanUs", "renderUs", "renderMeanUs",
+                                    "budgetSkipped"};
+        for (uint i = 0; i < keys.Length; i++)
+            if (!f.HasKey(keys[i]) || f[keys[i]].GetType() != Json::Type::Number) throw("frame." + keys[i] + " missing");
+    }
 }
 #endif

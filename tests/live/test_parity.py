@@ -23,7 +23,7 @@ VOLATILE = {"owner", "frame", "ttlRemainingSec", "timeSec", "distanceM", "screen
 # Inspect fields of objects whose position animates (follow/pulse/reveal) move between the two calls.
 ANIMATED_INSPECT = {"pixelSize", "screenBox", "screen", "state"}
 # Status-only keys: process-wide state (per-owner scene counts, stats) that moves between the two calls.
-STATUS_VOLATILE = {"native", "images", "mapEpoch", "scenes", "warnings", "pack"}
+STATUS_VOLATILE = {"native", "images", "mapEpoch", "scenes", "warnings", "pack", "frame"}
 
 
 def scrub(value, scene=None, drop=frozenset(VOLATILE)):

@@ -738,13 +738,29 @@ namespace Draw3D {
 
     string g_lastPublishError;
 
+    // AngelScript frame costs (spec 08 § Performance budgets: evaluation and tessellation timed separately,
+    // returned by Status). Last value and a mean over about the last 300 samples, in microseconds.
+    class FrameTimes {
+        float evalUs, publishUs, renderUs;
+        float evalMeanUs, publishMeanUs, renderMeanUs;
+        void Eval(int64 us) { evalUs = float(us); evalMeanUs = Mean(evalMeanUs, evalUs); }
+        void Publish(int64 us) { publishUs = float(us); publishMeanUs = Mean(publishMeanUs, publishUs); }
+        void Render(int64 us) { renderUs = float(us); renderMeanUs = Mean(renderMeanUs, renderUs); }
+        float Mean(float mean, float v) { return mean + (v - mean) / 300.0f; }
+    }
+    FrameTimes g_frameTimes;
+
     // Runs in the UpdateSceneEngine context, started from Main().
     void PublishLoop() {
         while (true) {
             ReconcileEpoch();
+            int64 t0 = Time::MicroStamp;
             @g_snap = BuildSnapshot();
+            int64 t1 = Time::MicroStamp;
+            g_frameTimes.Eval(t1 - t0);
             try {
                 Publish();
+                g_frameTimes.Publish(Time::MicroStamp - t1);
             } catch {
                 // The next tick tries again; a repeated failure is logged once.
                 string error = getExceptionInfo();

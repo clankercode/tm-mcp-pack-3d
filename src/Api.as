@@ -123,6 +123,15 @@ namespace Draw3D {
         camera["available"] = CurrentCamera() !is null;
         camera["context"] = CameraContext();
         o["camera"] = camera;
+        auto frame = Json::Object();  // AngelScript costs (µs) and this tick's producer budget skips
+        frame["evalUs"] = g_frameTimes.evalUs;
+        frame["evalMeanUs"] = g_frameTimes.evalMeanUs;
+        frame["publishUs"] = g_frameTimes.publishUs;  // tessellation + encode + D3_SubmitFrame
+        frame["publishMeanUs"] = g_frameTimes.publishMeanUs;
+        frame["renderUs"] = g_frameTimes.renderUs;    // Render(): D3_DrawNow (or vector) + callouts
+        frame["renderMeanUs"] = g_frameTimes.renderMeanUs;
+        frame["budgetSkipped"] = int(g_native.budgetSkipped);
+        o["frame"] = frame;
         o["mapEpoch"] = int(g_epoch.epoch);
         o["scenes"] = g_store.Counts();
         o["expired"] = int(g_store.expired);

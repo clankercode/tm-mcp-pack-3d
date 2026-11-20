@@ -53,10 +53,12 @@ void Update(float dt) {
 }
 
 void Render() {
+    int64 t0 = Time::MicroStamp;
     Draw3D::Native::RenderTick(); // D3_Bind when the window completed, D3_DrawNow in native mode
     if (Draw3D::RenderMode() == "vector") Draw3D::RenderVector(Draw3D::g_snap);
     Draw3D::RenderCallouts(Draw3D::g_snap);
     @Draw3D::g_lastDrawnSnap = Draw3D::g_snap;
+    Draw3D::g_frameTimes.Render(Time::MicroStamp - t0);
 }
 
 void RenderMenu() { Draw3D::RenderStatusMenu(); }

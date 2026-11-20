@@ -1,0 +1,8 @@
+[meta]
+name = "HzProbe"
+author = "t13-impl-2 scratch"
+category = "Developer"
+version = "0.0.1"
+
+[script]
+timeout = 0

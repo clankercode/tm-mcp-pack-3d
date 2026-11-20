@@ -1,0 +1,85 @@
+{
+  "id": "car-anchor",
+  "kind": "clip",
+  "title": "World layer: ring anchored to the car, far half hidden by the car",
+  "shows": "Test drive, full throttle from rest; a green ring (r 2.6 m) anchored to the viewed car, occlusion on.",
+  "expected": "The car body hides the part of the ring behind it; the near half is drawn over the road.",
+  "observed": "The ring's far half (behind the car's body from the chase camera) is hidden by the car; the near half draws over the road in front of/beside the car, at rest and while accelerating. The viewport slot +0x1640 holds the race camera's depth during the test drive (no re-resolve was needed between editor and test drive).",
+  "surprise": false,
+  "measurements": {},
+  "video": {
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 1920,
+    "height": 1058,
+    "containerFps": 60.0,
+    "frames": 420,
+    "durationS": 7.0,
+    "bytes": 1577462
+  },
+  "distinctFrames": 267,
+  "decodedFrames": 420,
+  "distinctFps": 38.1,
+  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+  "ffmpegStderr": "[x11grab @ 0x56d086555100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+  "rendererBefore": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 15618,
+    "drawOpportunities": 22820,
+    "packetsAccepted": 15787,
+    "solidVerts": 0,
+    "translucentVerts": 0,
+    "strokeSegs": 48,
+    "camera": {
+      "available": true,
+      "context": "playground"
+    },
+    "gameFrame": 656767
+  },
+  "rendererAfter": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 15952,
+    "drawOpportunities": 23154,
+    "packetsAccepted": 16121,
+    "solidVerts": 0,
+    "translucentVerts": 0,
+    "strokeSegs": 48,
+    "camera": {
+      "available": true,
+      "context": "playground"
+    },
+    "gameFrame": 657101
+  },
+  "time": "2026-11-21 00:02:18 +1100",
+  "display": ":105",
+  "windowId": 62914563,
+  "gamePid": 240959,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "driveLog": [
+    [
+      0.209,
+      "gas"
+    ],
+    [
+      6.427,
+      "release"
+    ]
+  ],
+  "overlayHidden": true,
+  "probe": {
+    "dll": "draw3d_0100_0336bea5.dll (DRAW3D_DEV_PROBE build)",
+    "texture": "CDx11Viewport+0x1640 (re-resolved after the map reload: 0x324b08330)",
+    "mode": 1,
+    "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000",
+    "occlusionTest": "discard if w_scene*(1+0.002)+0.1 m < w_mark"
+  }
+}

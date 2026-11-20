@@ -27,7 +27,14 @@ add_custom_command(OUTPUT "${DRAW3D_SHADERS_INC}"
 set(DRAW3D_IMAGE_SOURCES src/core.cpp src/registry.cpp src/bind.cpp src/compiler.cpp src/state_save.cpp
     src/packet.cpp src/pipelines.cpp src/pass.cpp "${DRAW3D_SHADERS_INC}")
 
+option(DRAW3D_DEV_PROBE "DEV-only HyperZ probe export (never shipped)" OFF)
+if(DRAW3D_DEV_PROBE)
+    list(APPEND DRAW3D_IMAGE_SOURCES src/dev_probe.cpp)
+endif()
 add_library(draw3d SHARED ${DRAW3D_IMAGE_SOURCES})
+if(DRAW3D_DEV_PROBE)
+    target_compile_definitions(draw3d PRIVATE DRAW3D_DEV_PROBE)
+endif()
 draw3d_target(draw3d)
 target_include_directories(draw3d PRIVATE src "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(draw3d PRIVATE DRAW3D_EXPORTS)

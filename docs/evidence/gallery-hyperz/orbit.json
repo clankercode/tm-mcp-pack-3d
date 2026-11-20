@@ -1,0 +1,275 @@
+{
+  "id": "orbit",
+  "kind": "clip",
+  "title": "World layer under a slow orbit: the box behind the wall",
+  "shows": "The editor camera orbits +/-60 deg (6 s period) around a point in front of the wall; the magenta box behind it.",
+  "expected": "The wall keeps hiding the box's lower part from every angle; it appears where the wall no longer covers it.",
+  "observed": "Throughout the +/-60 deg orbit the wall hides the box below its top edge; only the strip above the wall (y 24-30) is drawn, and its visible outline follows the wall's silhouette as the view angle changes (see poster and clip).",
+  "surprise": false,
+  "measurements": {},
+  "video": {
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 1920,
+    "height": 1058,
+    "containerFps": 60.0,
+    "frames": 360,
+    "durationS": 6.0,
+    "bytes": 4093993
+  },
+  "distinctFrames": 199,
+  "decodedFrames": 297,
+  "distinctFps": 33.2,
+  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+  "ffmpegStderr": "[x11grab @ 0x55c36977a100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+  "rendererBefore": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 10117,
+    "drawOpportunities": 10125,
+    "packetsAccepted": 10118,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 644145
+  },
+  "rendererAfter": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 10445,
+    "drawOpportunities": 10453,
+    "packetsAccepted": 10446,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 644473
+  },
+  "time": "2026-11-20 23:56:38 +1100",
+  "display": ":105",
+  "windowId": 62914563,
+  "gamePid": 240959,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "driveLog": [
+    [
+      0.001,
+      180.05
+    ],
+    [
+      0.12,
+      187.52
+    ],
+    [
+      0.27,
+      196.74
+    ],
+    [
+      0.42,
+      205.55
+    ],
+    [
+      0.57,
+      213.73
+    ],
+    [
+      0.72,
+      221.07
+    ],
+    [
+      0.87,
+      227.41
+    ],
+    [
+      1.02,
+      232.58
+    ],
+    [
+      1.17,
+      236.45
+    ],
+    [
+      1.32,
+      238.94
+    ],
+    [
+      1.472,
+      239.97
+    ],
+    [
+      1.622,
+      239.51
+    ],
+    [
+      1.773,
+      237.57
+    ],
+    [
+      1.923,
+      234.22
+    ],
+    [
+      2.077,
+      229.39
+    ],
+    [
+      2.232,
+      223.23
+    ],
+    [
+      2.385,
+      216.0
+    ],
+    [
+      2.536,
+      208.04
+    ],
+    [
+      2.686,
+      199.39
+    ],
+    [
+      2.836,
+      190.27
+    ],
+    [
+      2.987,
+      180.8
+    ],
+    [
+      3.138,
+      171.39
+    ],
+    [
+      3.288,
+      162.21
+    ],
+    [
+      3.438,
+      153.45
+    ],
+    [
+      3.588,
+      145.37
+    ],
+    [
+      3.737,
+      138.13
+    ],
+    [
+      3.888,
+      131.92
+    ],
+    [
+      4.037,
+      126.9
+    ],
+    [
+      4.187,
+      123.18
+    ],
+    [
+      4.339,
+      120.85
+    ],
+    [
+      4.489,
+      120.0
+    ],
+    [
+      4.638,
+      120.63
+    ],
+    [
+      4.788,
+      122.72
+    ],
+    [
+      4.939,
+      126.22
+    ],
+    [
+      5.088,
+      131.04
+    ],
+    [
+      5.238,
+      137.06
+    ],
+    [
+      5.39,
+      144.22
+    ],
+    [
+      5.54,
+      152.19
+    ],
+    [
+      5.69,
+      160.85
+    ],
+    [
+      5.84,
+      169.99
+    ],
+    [
+      5.99,
+      179.39
+    ],
+    [
+      6.144,
+      189.04
+    ],
+    [
+      6.296,
+      198.28
+    ],
+    [
+      6.446,
+      207.0
+    ],
+    [
+      6.596,
+      215.06
+    ],
+    [
+      6.746,
+      222.23
+    ],
+    [
+      6.896,
+      228.38
+    ]
+  ],
+  "overlayHidden": true,
+  "probe": {
+    "dll": "draw3d_0100_0336bea5.dll (DRAW3D_DEV_PROBE build)",
+    "texture": "CDx11Viewport+0x1640 CPlugBitmap -> +0xA8 renderInfo -> +0x258 ID3D11Texture2D",
+    "desc": {
+      "w": 1920,
+      "h": 1058,
+      "format": "DXGI_FORMAT_R32G8X24_TYPELESS (19)",
+      "samples": 1,
+      "bindFlags": "0x48 DEPTH_STENCIL|SHADER_RESOURCE"
+    },
+    "srv": "R32_FLOAT_X8X24_TYPELESS (21)",
+    "reversedZ": true,
+    "clearValue": 0.0,
+    "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000 (camera NearZ/FarZ)",
+    "occlusionTest": "discard if w_scene*(1+0.002)+0.1 m < w_mark; Load at floor(SV_Position.xy) (same size, scale 1)",
+    "mode": 1
+  }
+}

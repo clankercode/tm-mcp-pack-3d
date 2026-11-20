@@ -1,6 +1,7 @@
 #include "internal.h"
 #include "pass.h"
 #include "test_seams.h"
+#include "dev_probe.h"
 #include <cstdio>
 #include <cstring>
 
@@ -280,3 +281,12 @@ int32_t __cdecl D3_Images(void *out, uint32_t capacity) {
 const char *__cdecl D3_LastError() {
     return check_thread() ? g.error : nullptr;
 }
+
+#ifdef DRAW3D_DEV_PROBE
+extern "C" __declspec(dllexport) int32_t __cdecl D3_DevDepthProbe(uint32_t op, uint64_t arg, void *io, uint32_t bytes) {
+    ApiGuard api;
+    if (!api) return D3_ERR_STATE;
+    if (!g.device) return fail(D3_ERR_STATE, "not bound");
+    return probe_call(g.device, op, arg, io, bytes);
+}
+#endif

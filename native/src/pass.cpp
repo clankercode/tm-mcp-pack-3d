@@ -2,6 +2,7 @@
 #include "pipelines.h"
 #include "state_save.h"
 #include "test_seams.h"
+#include "dev_probe.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -301,6 +302,10 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
 
     Overlay &o = s.overlay;
     ctx->OMSetRenderTargets(1, &o.rtv, o.dsv);
+#ifdef DRAW3D_DEV_PROBE
+    probe_readback(device, ctx);
+    probe_bind(ctx, width, height);
+#endif
     const float clear[4] = {0.f, 0.f, 0.f, 0.f};
     ctx->ClearRenderTargetView(o.rtv, clear);
     ctx->ClearDepthStencilView(o.dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.f, 0);
@@ -438,6 +443,9 @@ void pass_adopt(OverlayTargets &overlay, PipelinesOwner &pipelines) {
 }
 
 void pass_release() {
+#ifdef DRAW3D_DEV_PROBE
+    probe_release();
+#endif
     release_overlay(s.overlay);
     pipelines_release(s.pipes);
     release_stream(s.solid), release_stream(s.translucent), release_stream(s.strokes), release_stream(s.dashes);
@@ -476,6 +484,9 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
 
     MeshSavedState saved;
     ExtraState extra;
+#ifdef DRAW3D_DEV_PROBE
+    probe_begin(in.ctx);
+#endif
     mesh_capture_state(in.ctx, &saved);
     extra.capture(in.ctx);
     mesh_capture_output_aliases(in.ctx, &saved, backRtv.get(), nullptr);
@@ -485,8 +496,14 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
     if (!rc) rc = draw_frame(in, f, backRtv.get(), mode, desc.Width, desc.Height);
     composited = rc == D3_OK;
 
+#ifdef DRAW3D_DEV_PROBE
+    probe_unbind(in.ctx);
+#endif
     mesh_restore_state(in.ctx, &saved);
     extra.restore(in.ctx, saved);
+#ifdef DRAW3D_DEV_PROBE
+    probe_end(in.ctx);
+#endif
     return rc;
 }
 }  // namespace draw3d

@@ -1,0 +1,134 @@
+{
+  "id": "depth-vis",
+  "kind": "still",
+  "title": "The game's scene depth at Present (probe visualiser)",
+  "shows": "The composite pass replaced by a view of the sampled scene depth texture (viewport bitmap +0x1640, R32G8X24 1920x1058): grey = linear view depth (log scale to 2 km), 8 m contour lines, blue = the cleared value 0 (sky); the magenta box is the mark (overlay layer, not depth-tested here).",
+  "expected": "A complete depth image of THIS view at backbuffer resolution: wall, road, stadium; sky at 0.",
+  "observed": "A complete, non-cleared depth image of the current view at backbuffer resolution: wall, road, stadium stands and the screen boards; the sky is the cleared value 0 (blue). Reversed-Z.",
+  "surprise": false,
+  "measurements": {},
+  "rendererBefore": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 14815,
+    "drawOpportunities": 18949,
+    "packetsAccepted": 14818,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 652969
+  },
+  "rendererAfter": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 14937,
+    "drawOpportunities": 19071,
+    "packetsAccepted": 14940,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 653091
+  },
+  "time": "2026-11-21 00:00:17 +1100",
+  "display": ":105",
+  "windowId": 62914563,
+  "gamePid": 240959,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "grabSize": [
+    1916,
+    1050
+  ],
+  "crop": null,
+  "rawPng": "docs/evidence/raw/gallery-hyperz/depth-vis.png",
+  "pixelMd5": "67edeb816f3d0e5137de3ea82fb514d9",
+  "overlayHidden": true,
+  "probe": {
+    "dll": "draw3d_0100_0336bea5.dll (DRAW3D_DEV_PROBE build)",
+    "texture": "CDx11Viewport+0x1640",
+    "mode": "2 (visualise: composite shows the sampled depth)",
+    "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000",
+    "clearValue": 0.0
+  },
+  "samples": {
+    "note": "Probe readback (CopySubresourceRegion at our pass, Map next draw), editor camera at (784,49.5,1047.4) looking -z, 10 deg down; R32 float of D32S8; w = 0.05/d (near 0.05, far 50000)",
+    "points": [
+      {
+        "px": [
+          960,
+          40
+        ],
+        "d": 0.0,
+        "what": "sky (cleared)"
+      },
+      {
+        "px": [
+          960,
+          300
+        ],
+        "d": 3.99e-05,
+        "wM": 1253,
+        "what": "stadium stands"
+      },
+      {
+        "px": [
+          960,
+          529
+        ],
+        "d": 0.0002674,
+        "wM": 187,
+        "what": "wall face (expected ~186 m)"
+      },
+      {
+        "px": [
+          100,
+          529
+        ],
+        "d": 0.0002088,
+        "wM": 239,
+        "what": "grass, left"
+      },
+      {
+        "px": [
+          960,
+          700
+        ],
+        "d": 0.0004519,
+        "wM": 111,
+        "what": "road"
+      },
+      {
+        "px": [
+          960,
+          900
+        ],
+        "d": 0.0007239,
+        "wM": 69,
+        "what": "road"
+      },
+      {
+        "px": [
+          960,
+          1000
+        ],
+        "d": 0.0008599,
+        "wM": 58,
+        "what": "road, near"
+      }
+    ]
+  }
+}

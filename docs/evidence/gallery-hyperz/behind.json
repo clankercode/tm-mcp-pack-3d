@@ -1,0 +1,85 @@
+{
+  "id": "behind",
+  "kind": "still",
+  "title": "World layer: a mark BEHIND the wall is occluded by it",
+  "shows": "Magenta box (z 780-800, y 10-30) behind a 2-block DecoWallBase wall (z 832-864, top y 24); occlusion test on.",
+  "expected": "Only the part of the box above the wall top is visible.",
+  "observed": "The wall hides the box below its top edge; the part above the wall (y 24-30) is drawn.",
+  "surprise": false,
+  "measurements": {
+    "magentaPx": 4795,
+    "magentaBox": [
+      907,
+      434,
+      1019,
+      476
+    ]
+  },
+  "rendererBefore": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 9411,
+    "drawOpportunities": 9419,
+    "packetsAccepted": 9412,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 643439
+  },
+  "rendererAfter": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 9625,
+    "drawOpportunities": 9633,
+    "packetsAccepted": 9626,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 643653
+  },
+  "time": "2026-11-20 23:56:16 +1100",
+  "display": ":105",
+  "windowId": 62914563,
+  "gamePid": 240959,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "grabSize": [
+    1916,
+    1050
+  ],
+  "crop": null,
+  "rawPng": "docs/evidence/raw/gallery-hyperz/behind.png",
+  "pixelMd5": "af619c99ad3644002f06a4cb25ef4643",
+  "overlayHidden": true,
+  "probe": {
+    "dll": "draw3d_0100_0336bea5.dll (DRAW3D_DEV_PROBE build)",
+    "texture": "CDx11Viewport+0x1640 CPlugBitmap -> +0xA8 renderInfo -> +0x258 ID3D11Texture2D",
+    "desc": {
+      "w": 1920,
+      "h": 1058,
+      "format": "DXGI_FORMAT_R32G8X24_TYPELESS (19)",
+      "samples": 1,
+      "bindFlags": "0x48 DEPTH_STENCIL|SHADER_RESOURCE"
+    },
+    "srv": "R32_FLOAT_X8X24_TYPELESS (21)",
+    "reversedZ": true,
+    "clearValue": 0.0,
+    "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000 (camera NearZ/FarZ)",
+    "occlusionTest": "discard if w_scene*(1+0.002)+0.1 m < w_mark; Load at floor(SV_Position.xy) (same size, scale 1)",
+    "mode": 1
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "id": "front",
+  "kind": "still",
+  "title": "World layer control: the same mark IN FRONT of the wall",
+  "shows": "Magenta box at z 900-920, between the camera and the wall; occlusion test on.",
+  "expected": "Drawn whole.",
+  "observed": "Drawn whole over the wall (it is in front).",
+  "surprise": false,
+  "measurements": {
+    "magentaPx": 33016,
+    "magentaBox": [
+      859,
+      489,
+      1074,
+      645
+    ]
+  },
+  "rendererBefore": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 9791,
+    "drawOpportunities": 9799,
+    "packetsAccepted": 9792,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 643819
+  },
+  "rendererAfter": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 10003,
+    "drawOpportunities": 10011,
+    "packetsAccepted": 10004,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 644031
+  },
+  "time": "2026-11-20 23:56:26 +1100",
+  "display": ":105",
+  "windowId": 62914563,
+  "gamePid": 240959,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "grabSize": [
+    1916,
+    1050
+  ],
+  "crop": null,
+  "rawPng": "docs/evidence/raw/gallery-hyperz/front.png",
+  "pixelMd5": "d0aaef6b859b4b8d78fda592ef04a080",
+  "overlayHidden": true,
+  "probe": {
+    "dll": "draw3d_0100_0336bea5.dll (DRAW3D_DEV_PROBE build)",
+    "texture": "CDx11Viewport+0x1640 CPlugBitmap -> +0xA8 renderInfo -> +0x258 ID3D11Texture2D",
+    "desc": {
+      "w": 1920,
+      "h": 1058,
+      "format": "DXGI_FORMAT_R32G8X24_TYPELESS (19)",
+      "samples": 1,
+      "bindFlags": "0x48 DEPTH_STENCIL|SHADER_RESOURCE"
+    },
+    "srv": "R32_FLOAT_X8X24_TYPELESS (21)",
+    "reversedZ": true,
+    "clearValue": 0.0,
+    "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000 (camera NearZ/FarZ)",
+    "occlusionTest": "discard if w_scene*(1+0.002)+0.1 m < w_mark; Load at floor(SV_Position.xy) (same size, scale 1)",
+    "mode": 1
+  }
+}

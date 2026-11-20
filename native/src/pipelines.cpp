@@ -1,6 +1,7 @@
 #include "internal.h"
 #include "pipelines.h"
 #include "test_seams.h"
+#include "dev_probe.h"
 #include <cstdio>
 #include <cstring>
 
@@ -112,7 +113,11 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
         {kCompositeHlsl, "draw3d_composite.hlsl", &p.compositeVs, &p.compositePs, nullptr, nullptr, 0}};
     for (const Program &g : programs) {
         Compiled blobs;
+#ifdef DRAW3D_DEV_PROBE
+        int32_t rc = compile(fn, probe_source(int(&g - programs), g.source), g.name, blobs);
+#else
         int32_t rc = compile(fn, g.source, g.name, blobs);
+#endif
         if (rc) return rc;
         HRESULT hr = device->CreateVertexShader(blobs.vs->GetBufferPointer(), blobs.vs->GetBufferSize(), nullptr, g.vs);
         if (FAILED(hr) || !*g.vs) return resource_failure("CreateVertexShader", hr);

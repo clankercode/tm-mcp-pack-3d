@@ -11,7 +11,9 @@ native-build:
         -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++ -DCMAKE_BUILD_TYPE=Release
     TMPDIR="{{build}}/tmp" cmake --build "{{build}}" -j 2
     mkdir -p "{{dist}}"
-    hash=$(sha256sum "{{build}}/draw3d.dll"); name="draw3d_0100_${hash:0:8}.dll"; \
+    abi=$(sed -n 's/^#define D3_ABI_VERSION 0x00\([0-9a-fA-F]\{4\}\)[0-9a-fA-F]\{2\}u.*/\1/p' include/draw3d.h); \
+        [ ${#abi} -eq 4 ] || { echo "cannot read D3_ABI_VERSION" >&2; exit 1; }; \
+        hash=$(sha256sum "{{build}}/draw3d.dll"); name="draw3d_${abi}_${hash:0:8}.dll"; \
         cp "{{build}}/draw3d.dll" "{{dist}}/$name"; \
         cp "{{build}}/draw3d.dll" "{{dist}}/current.dll"; \
         printf '%s\n' "$name" > "{{dist}}/current.txt"; printf 'Built %s\n' "$name"

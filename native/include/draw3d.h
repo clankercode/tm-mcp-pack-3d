@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define D3_ABI_VERSION 0x00010000u
+#define D3_ABI_VERSION 0x00010100u /* 1.1: D3Stats gains presentNested, drawThreadId */
 #define D3_REGISTRY_VERSION 1u
 
 #ifdef DRAW3D_EXPORTS
@@ -28,7 +28,9 @@ enum D3Result {
 };
 
 enum D3State { D3_FRESH = 0, D3_BOUND = 1, D3_IDLE = 2 };
-enum D3Option { D3_MSAA = 1, D3_STATS_ENABLED = 2 };
+enum D3Option { D3_MSAA = 1, D3_STATS_ENABLED = 2, D3_DIAG_PRESENT = 3 };
+/* D3Stats.presentNested (Gate G0 diagnostic, D3_DIAG_PRESENT): */
+enum D3PresentNested { D3_NESTED_UNKNOWN = 0, D3_NESTED_YES = 1, D3_NESTED_NO = 2 };
 
 typedef struct D3BindingInfo {
     uint64_t state, device, ctx, swapchain, token;
@@ -49,7 +51,10 @@ typedef struct D3Stats {
     uint32_t lastPacketBytes, solidVerts, translucentVerts, strokeSegs;
     float gpuMsLast, cpuUsLast;
     uint32_t resizes, deviceLost, binds, wrongThreadCalls, pinned;
+    /* ABI 1.1. A reader that passes the 1.0 size (92) gets the 1.0 fields; `size` says what was written. */
+    uint32_t presentNested, drawThreadId;
 } D3Stats;
+#define D3_STATS_SIZE_V1_0 92u
 
 /* Frame packet (spec 03 § Frame packet): little-endian; after the header, each
  * section starts at the next 16-byte boundary, in the order of the counts. */
@@ -110,8 +115,9 @@ D3_API const char *__cdecl D3_LastError(void);
 static_assert(sizeof(void *) == 8);
 static_assert(sizeof(D3BindingInfo) == 40 && offsetof(D3BindingInfo, token) == 32);
 static_assert(sizeof(D3Image) == 32 && offsetof(D3Image, releaseFn) == 24);
-static_assert(sizeof(D3Stats) == 92 && offsetof(D3Stats, gpuMsLast) == 64 &&
-              offsetof(D3Stats, pinned) == 88);
+static_assert(sizeof(D3Stats) == 100 && offsetof(D3Stats, gpuMsLast) == 64 &&
+              offsetof(D3Stats, pinned) == 88 && offsetof(D3Stats, presentNested) == 92 &&
+              offsetof(D3Stats, drawThreadId) == 96);
 static_assert(sizeof(D3PacketHeader) == 160 && offsetof(D3PacketHeader, seq) == 8 &&
               offsetof(D3PacketHeader, viewProj) == 16 && offsetof(D3PacketHeader, cameraPos) == 80 &&
               offsetof(D3PacketHeader, viewport) == 96 && offsetof(D3PacketHeader, nearZ) == 112 &&

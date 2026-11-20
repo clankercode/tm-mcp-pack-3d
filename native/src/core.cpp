@@ -18,6 +18,8 @@ struct ImageState {
     IDXGISwapChain *swapchain{};
     uint32_t requestedMsaa = 4;
     bool statsEnabled = true;
+    bool diagPresent = false;      // D3_DIAG_PRESENT: run the G0 nesting check once per binding
+    bool diagDone = false;
     D3Stats stats{};
     char error[160]{};
 };
@@ -60,6 +62,7 @@ void release_binding() {
     release(g.ctx);
     release(g.device);
     g.stats.msaa = g.stats.overlayW = g.stats.overlayH = g.stats.backbufferFormat = 0;
+    g.diagDone = false;
     registry_mark_idle(g.entry);
 }
 
@@ -193,6 +196,11 @@ int32_t draw_now(uint64_t token, ID3D11Texture2D *target) {
     const int32_t rc = validate_bound(token);
     if (rc != D3_OK) return rc;
     if (g.device->GetDeviceRemovedReason() != S_OK) return device_lost();
+    if (g.diagPresent && !g.diagDone) {
+        g.diagDone = true;
+        g.stats.drawThreadId = GetCurrentThreadId();
+        g.stats.presentNested = present_nesting(g.swapchain);
+    }
     ++g.stats.drawOpportunities;
     const PendingFrame *frame = nullptr;
     if (!packet_claim(&frame) || !frame) {
@@ -228,6 +236,9 @@ int32_t __cdecl D3_SetOptions(uint32_t key, float value) {
     case D3_STATS_ENABLED:
         if (value == 0.f || value == 1.f) { g.statsEnabled = value == 1.f; return D3_OK; }
         break;
+    case D3_DIAG_PRESENT:
+        if (value == 0.f || value == 1.f) { g.diagPresent = value == 1.f; g.diagDone = false; return D3_OK; }
+        break;
     }
     return fail(D3_ERR_ARGS, "invalid option or value");
 }
@@ -235,12 +246,16 @@ int32_t __cdecl D3_Stats(void *out, uint32_t capacity) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;
     D3Stats stats = g.stats;
-    stats.size = sizeof(stats);
+    // Size-prefixed: a 1.0 reader passes 92 bytes and gets the 1.0 fields, with size = 92.
+    const uint32_t bytes = capacity >= sizeof(stats) ? sizeof(stats) : D3_STATS_SIZE_V1_0;
+    stats.size = bytes;
     stats.abiVersion = D3_ABI_VERSION;
     stats.state = state();
     stats.wrongThreadCalls = static_cast<uint32_t>(InterlockedCompareExchange(&g.wrongThreadCalls, 0, 0));
     stats.pinned = g.pin != nullptr;
-    return write_record(out, capacity, stats);
+    if (capacity < bytes || !writable(out, bytes)) return fail(D3_ERR_ARGS, "output buffer too small or not writable");
+    std::memcpy(out, &stats, bytes);
+    return static_cast<int32_t>(bytes);
 }
 int32_t __cdecl D3_Images(void *out, uint32_t capacity) {
     ApiGuard api;

@@ -32,6 +32,10 @@ int32_t prepare_binding(void *device, void *ctx, void *swapchain, uint32_t reque
 int32_t create_overlay(ID3D11Device *device, uint32_t width, uint32_t height, uint32_t requestedMsaa,
                        OverlayTargets &out);
 bool writable(void *ptr, size_t bytes);
+// Gate G0 diagnostic (spec 03 § D3Stats): D3_NESTED_YES when this call stack runs inside the code that the
+// swapchain's Present slot (vtable slot 8) points at, i.e. inside Openplanet's Present hook on the presenting
+// thread; D3_NESTED_NO when it does not; D3_NESTED_UNKNOWN when the slot cannot be read.
+uint32_t present_nesting(IDXGISwapChain *swapchain);
 bool readable(const void *ptr, size_t bytes);
 int32_t fail(int32_t code, const char *detail);
 int32_t resource_failure(const char *step, HRESULT hr);

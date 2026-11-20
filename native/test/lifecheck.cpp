@@ -1,4 +1,5 @@
 #include "fake_fixture.h"
+#include <cstring>
 #include <cwchar>
 
 using namespace test;
@@ -23,7 +24,7 @@ void bind_detach_zero_refs() {
     CHECK(i.ctx == reinterpret_cast<uint64_t>(&f.ctx.iface));
     CHECK(i.swapchain == reinterpret_cast<uint64_t>(&f.swap.iface));
     const auto s = a.stats();
-    CHECK(s.size == 92 && s.abiVersion == 0x00010000 && s.binds == 1 && s.pinned == 1);
+    CHECK(s.size == sizeof(D3Stats) && s.abiVersion == D3_ABI_VERSION && s.binds == 1 && s.pinned == 1);
     CHECK(s.msaa == 4 && s.overlayW == 320 && s.overlayH == 200 && s.backbufferFormat == DXGI_FORMAT_B8G8R8A8_UNORM);
     CHECK(f.device.count.refs == 2 && f.ctx.count.refs == 2 && f.swap.count.refs == 2);
     CHECK(f.back.count.refs == 1 && f.back.count.adds == f.back.count.releases);
@@ -66,7 +67,7 @@ void second_image_bind_releases_first() {
     CHECK(b.Images(entries, sizeof(entries)) == sizeof(entries));
     CHECK(entries[0].moduleBase == reinterpret_cast<uint64_t>(a.module));
     // Every successful bind of image a so far, this one included.
-    CHECK(entries[0].abiVersion == 0x00010000 && entries[0].state == D3_IDLE &&
+    CHECK(entries[0].abiVersion == D3_ABI_VERSION && entries[0].state == D3_IDLE &&
           entries[0].bindCount == a.stats().binds);
     CHECK(entries[1].moduleBase == reinterpret_cast<uint64_t>(b.module));
     CHECK(entries[1].state == D3_BOUND && entries[1].bindCount == 1 && entries[1].releaseFn);
@@ -489,12 +490,60 @@ void options_and_output_bounds() {
     CHECK(a.Images(&one, sizeof(one)) == sizeof(one));
     CHECK(one.moduleBase == reinterpret_cast<uint64_t>(a.module));
 }
+// Gate G0 diagnostic (spec 03 § D3Stats): D3_DrawNow called from inside the swapchain's Present routine reports
+// nested; called directly, not nested; off by default; a 1.0 reader (92-byte buffer) still gets 1.0 stats.
+struct PresentCall { uint64_t token; int rc; };
+int draw_from_present(void *arg) {
+    auto *call = static_cast<PresentCall *>(arg);
+    call->rc = a.DrawNow(call->token);
+    return 0;
+}
+void present_nesting_diagnostic() {
+    using SetCallback = void (*)(int (*)(void *), void *);
+    const auto setCallback = reinterpret_cast<SetCallback>(GetProcAddress(fixture->dxgi, "fake_set_present_callback"));
+    CHECK(setCallback != nullptr);
+    if (!setCallback) return;
+    auto f = fixture->make();
+    uint64_t token = 0;
+    // Off by default: nothing recorded.
+    CHECK(bind(a, f, token) == D3_OK);
+    CHECK(a.DrawNow(token) == D3_OK);
+    CHECK(a.stats().presentNested == D3_NESTED_UNKNOWN && a.stats().drawThreadId == 0);
+    CHECK(a.Detach(token) == D3_OK);
+    // Direct call: not nested; the thread is recorded.
+    CHECK(a.SetOptions(D3_DIAG_PRESENT, 2.f) == D3_ERR_ARGS);
+    CHECK(a.SetOptions(D3_DIAG_PRESENT, 1.f) == D3_OK);
+    CHECK(bind(a, f, token) == D3_OK);
+    CHECK(a.DrawNow(token) == D3_OK);
+    auto s = a.stats();
+    CHECK(s.presentNested == D3_NESTED_NO && s.drawThreadId == GetCurrentThreadId());
+    CHECK(a.Detach(token) == D3_OK);
+    // From inside Present (as Openplanet's hook runs Render()): nested. Once per binding: a later direct call
+    // does not overwrite it.
+    CHECK(bind(a, f, token) == D3_OK);
+    PresentCall call{token, -1};
+    setCallback(draw_from_present, &call);
+    CHECK(f.swap.iface.lpVtbl->Present(&f.swap.iface, 0, 0) == S_OK && call.rc == D3_OK);
+    setCallback(nullptr, nullptr);
+    CHECK(a.stats().presentNested == D3_NESTED_YES);
+    CHECK(a.DrawNow(token) == D3_OK && a.stats().presentNested == D3_NESTED_YES);
+    // A 1.0 reader: 92 bytes, size 92.
+    unsigned char old[D3_STATS_SIZE_V1_0 + 8];
+    std::memset(old, 0xAB, sizeof(old));
+    CHECK(a.Stats(old, D3_STATS_SIZE_V1_0) == int(D3_STATS_SIZE_V1_0));
+    uint32_t size = 0;
+    std::memcpy(&size, old, sizeof(size));
+    CHECK(size == D3_STATS_SIZE_V1_0 && old[D3_STATS_SIZE_V1_0] == 0xAB);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    CHECK(a.SetOptions(D3_DIAG_PRESENT, 0.f) == D3_OK);
+    idle(a);
+}
 }  // namespace
 
 int main(int argc, char **argv) {
     REQUIRE(argc == 4);
     REQUIRE(a.open(argv[1]));
-    REQUIRE(a.AbiVersion() == 0x00010000);
+    REQUIRE(a.AbiVersion() == D3_ABI_VERSION);
     REQUIRE(a.Detach(0) == D3_OK);
     REQUIRE(a.binding().state == D3_FRESH);
     D3Image entry{};
@@ -517,6 +566,7 @@ int main(int argc, char **argv) {
     run("wrong_thread_returns_state", wrong_thread_returns_state);
     run("unknown_registry_version_returns_registry", unknown_registry_version_returns_registry);
     run("stale_token_args", stale_token_args);
+    run("present_nesting_diagnostic", present_nesting_diagnostic);
     {
         char third[MAX_PATH];
         std::snprintf(third, sizeof(third), "build\\unloaded-%lu.dll", GetCurrentProcessId());

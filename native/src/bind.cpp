@@ -139,6 +139,29 @@ int32_t create_overlay(ID3D11Device *device, uint32_t width, uint32_t height, ui
 }
 
 bool writable(void *ptr, size_t bytes) { return checked_range(ptr, bytes, writable_protection); }
+
+uint32_t present_nesting(IDXGISwapChain *swapchain) {
+    constexpr unsigned kPresentSlot = 8;  // IUnknown (3) + IDXGIObject (4) + IDXGIDeviceSubObject (1)
+    const void *vtable = nullptr;
+    void *slots[kPresentSlot + 1];
+    if (!swapchain || !checked_range(swapchain, sizeof(vtable), readable_protection)) return D3_NESTED_UNKNOWN;
+    std::memcpy(&vtable, swapchain, sizeof(vtable));
+    if (!checked_range(vtable, sizeof(slots), readable_protection)) return D3_NESTED_UNKNOWN;
+    std::memcpy(slots, vtable, sizeof(slots));
+    const auto present = reinterpret_cast<uintptr_t>(slots[kPresentSlot]);
+    if (!present || !checked_range(slots[kPresentSlot], 1, executable_protection)) return D3_NESTED_UNKNOWN;
+    // Nested means a return address inside the Present routine itself (the hook Openplanet installed in slot 8,
+    // which calls plugin Render() and then the original Present). Module identity is not enough: AngelScript
+    // calls from Update() also have Openplanet.dll frames. The routine's body is assumed to lie within 4 KiB of
+    // its entry; a larger body would read as NO (a false negative, never a false positive).
+    void *frames[62];
+    const USHORT n = RtlCaptureStackBackTrace(0, 62, frames, nullptr);
+    for (USHORT i = 0; i < n; ++i) {
+        const auto pc = reinterpret_cast<uintptr_t>(frames[i]);
+        if (pc > present && pc - present < 0x1000) return D3_NESTED_YES;
+    }
+    return D3_NESTED_NO;
+}
 bool readable(const void *ptr, size_t bytes) { return checked_range(ptr, bytes, readable_protection); }
 
 int32_t prepare_binding(void *device, void *ctx, void *swapchain, uint32_t requestedMsaa,

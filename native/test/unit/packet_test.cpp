@@ -303,7 +303,8 @@ void magic_and_abi_rejected() {
     q.put<uint32_t>(0, 0);
     REJECT(s.token, q, "magic: 0x00000000 is not 'D3PK'", 0);
     // Spec 03 § Versioning: same MM, and no newer mm than this image.
-    const uint32_t versions[] = {0x00020000u, 0x00010100u, 0x00000000u, 0x01010000u, 0x00000001u};
+    const uint32_t newerMinor = (D3_ABI_VERSION & 0xFFFF0000u) | ((((D3_ABI_VERSION >> 8) & 0xFFu) + 1) << 8);
+    const uint32_t versions[] = {0x00020000u, newerMinor, 0x00000000u, 0x01010000u, 0x00000001u};
     for (uint32_t v : versions) {
         q = p;
         q.put(4, v);

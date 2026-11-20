@@ -99,8 +99,10 @@ namespace Draw3D {
     const int kD3Ok = 0, kD3ErrArgs = 1, kD3ErrBind = 2, kD3ErrState = 3, kD3ErrDeviceLost = 4, kD3ErrPacket = 5,
         kD3ErrResource = 6, kD3ErrRegistry = 7;
     const uint kAbiMajor = 0x01, kAbiMinMinor = 0x00;
-    const uint kScratchBytes = 4096; // D3Stats (92), D3BindingInfo (40), the token (8), D3_Images (64 × 32 = 2048)
-    const uint kStatsBytes = 92;
+    const uint kScratchBytes = 4096; // D3Stats (100), D3BindingInfo (40), the token (8), D3_Images (64 × 32 = 2048)
+    const uint kStatsBytes = 100;      // ABI 1.1; a 1.0 image writes 92 and says so in `size`
+    const uint kStatsBytesV10 = 92;
+    const uint kD3DiagPresent = 3;     // D3_SetOptions key: the G0 nesting diagnostic (spec 03 § D3Stats)
     const uint kImageBytes = 32;
 
     // The backbuffer view formats the composite supports (spec 02 § Colour and the composite), DXGI_FORMAT values.
@@ -412,6 +414,9 @@ namespace Draw3D {
             }
             if (!Scratch()) { Fail("bind_failed:alloc", d, c, s); FinishRequest(rs, reason, nowMs); return; }
             Dev::Write(scratch, uint64(0));
+            // Gate G0: DEV builds ask the DLL to record, once per binding, whether D3_DrawNow runs nested inside
+            // the swapchain's Present (D3Stats.presentNested). A 1.0 image rejects the key; that is harmless.
+            if (IsDevBuild()) lib.setOptions.CallInt32(kD3DiagPresent, 1.0f);
             int rc = lib.bind.CallInt32(d, c, s, uint(0), scratch);
             if (rc != kD3Ok) {
                 string detail = lib.LastError();
@@ -488,13 +493,14 @@ namespace Draw3D {
         void ReadStats() {
             if (lib is null || !Scratch()) return;
             int n = lib.stats.CallInt32(scratch, kStatsBytes);
-            if (n < int(kStatsBytes)) return;
+            if (n < int(kStatsBytesV10)) return;
             const array<string> names = {"size", "abiVersion", "state", "msaa", "overlayW", "overlayH", "backbufferFormat",
                 "drawOpportunities", "framesDrawn", "missedOpportunities", "packetsAccepted", "packetsRejected",
                 "lastPacketBytes", "solidVerts", "translucentVerts", "strokeSegs", "gpuMsLast", "cpuUsLast",
-                "resizes", "deviceLost", "binds", "wrongThreadCalls", "pinned"};
+                "resizes", "deviceLost", "binds", "wrongThreadCalls", "pinned", "presentNested", "drawThreadId"};
+            uint fields = Math::Min(names.Length, uint(n) / 4);
             auto o = Json::Object();
-            for (uint i = 0; i < names.Length; i++) {
+            for (uint i = 0; i < fields; i++) {
                 if (i == 16 || i == 17) o[names[i]] = Dev::ReadFloat(scratch + 4 * i);
                 else o[names[i]] = double(Dev::ReadUInt32(scratch + 4 * i));
             }

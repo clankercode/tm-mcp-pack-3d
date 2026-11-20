@@ -69,11 +69,21 @@ HRESULT STDMETHODCALLTYPE get_desc(IDXGISwapChain *p, DXGI_SWAP_CHAIN_DESC *out)
     *out = f.swapDesc;
     return S_OK;
 }
+// Present runs a test callback from inside its own body, as Openplanet's Present hook runs plugin Render()
+// (the G0 nesting diagnostic looks for a return address inside the slot-8 routine).
+int (*present_callback)(void *) = nullptr;
+void *present_arg = nullptr;
+HRESULT STDMETHODCALLTYPE present(IDXGISwapChain *p, UINT, UINT) {
+    called(p);
+    const int rc = present_callback ? present_callback(present_arg) : 0;
+    return rc == 0 ? S_OK : E_FAIL;
+}
 auto swap = [] {
     auto v = basics<IDXGISwapChain>();
     v.GetDevice = get_device;
     v.GetBuffer = get_buffer;
     v.GetDesc = get_desc;
+    v.Present = present;
     return v;
 }();
 #else
@@ -197,6 +207,13 @@ auto dsv = basics<ID3D11DepthStencilView>();
 auto unknown = basics<IUnknown>();
 #endif
 }  // namespace
+
+#ifdef D3_FAKE_DXGI
+extern "C" __declspec(dllexport) void fake_set_present_callback(int (*fn)(void *), void *arg) {
+    present_callback = fn;
+    present_arg = arg;
+}
+#endif
 
 extern "C" __declspec(dllexport) void *fake_vtable(unsigned which) {
 #ifdef D3_FAKE_DXGI

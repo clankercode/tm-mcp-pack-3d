@@ -350,7 +350,7 @@ namespace Tests {
         uint64 tex = n.ReadSceneDepth();
         if (tex != 0) throw("No hops: no texture");
         if (env.depthSamples != 0) throw("An empty sceneDepth chain made " + env.depthSamples + " reads");
-        if (n.worldReason != "unsupported_build") throw("Expected unsupported_build, got " + n.worldReason);
+        if (n.DepthDetail() != "unsupported_build") throw("Expected unsupported_build, got " + n.DepthDetail());
         // With hops the read happens (through the seam), once per call, and the reason clears.
         p.sceneDepth.InsertLast(0x1640);
         p.sceneDepth.InsertLast(0xA8);
@@ -358,7 +358,7 @@ namespace Tests {
         @n.profile = p;
         tex = n.ReadSceneDepth();
         if (env.depthSamples != 1 || tex != env.depth) throw("Expected one depth read through the seam, got " + env.depthSamples);
-        if (n.worldReason.Length != 0) throw("A successful read clears the world reason, got " + n.worldReason);
+        if (n.DepthDetail().Length != 0) throw("A successful read clears the depth detail, got " + n.DepthDetail());
     }
 }
 #endif

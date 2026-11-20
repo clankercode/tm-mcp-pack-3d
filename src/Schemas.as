@@ -41,7 +41,7 @@ namespace Draw3D {
     const string kInputInspect = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"ids":{"type":"array"},"schema":{"type":"number"}}}""";
     const string kInputSamplePath = """{"type":"object","additionalProperties":false,"properties":{"scene":{"type":"string"},"id":{"type":"string"},"at":{"type":"array"},"count":{"type":"number"},"spacingM":{"type":"number"},"points":{"type":"array"},"closed":{"type":"boolean"},"smooth":{"type":"string"},"schema":{"type":"number"}}}""";
     const string kInputProject = """{"type":"object","additionalProperties":false,"required":["points"],"properties":{"points":{"type":"array"},"schema":{"type":"number"}}}""";
-    const string kInputDemo = """{"type":"object","additionalProperties":false,"required":["name","layer"],"properties":{"name":{"type":"string"},"layer":{"type":"string","enum":["world","overlay"]},"scene":{"type":"string"},"distanceM":{"type":"number"},"schema":{"type":"number"}}}""";
+    const string kInputDemo = """{"type":"object","additionalProperties":false,"required":["name","layer"],"properties":{"name":{"type":"string"},"layer":{"type":"string"},"scene":{"type":"string"},"distanceM":{"type":"number"},"schema":{"type":"number"}}}""";
 
     // Informational per-kind shapes (spec 05 § Object schemas), added unreferenced as $defs to the
     // schemas that carry objects. The pack, not these, validates.

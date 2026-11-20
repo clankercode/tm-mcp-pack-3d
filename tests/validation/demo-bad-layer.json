@@ -1,0 +1,17 @@
+{
+ "tool": "Demo",
+ "input": {
+  "name": "tour",
+  "layer": "scene",
+  "distanceM": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "layer",
+   "hint": "Use one of: world, overlay."
+  }
+ },
+ "note": "Demo layer enum is pack-side (N1): the published schema stays loose, DemoWith's v.Enum rejects it"
+}

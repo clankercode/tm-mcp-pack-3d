@@ -255,7 +255,6 @@ namespace Draw3D {
         // R77/T17: the scene-depth pointer last handed to D3_SetSceneDepth, and why the world layer
         // cannot draw now ("" when it can). Set only from Render(); never from the publish tick.
         uint64 lastDepthPtr = 0;
-        string worldReason = "";
         string depthDetail = "";  // the last depth-side failure detail (spec 02 Reasons), "" when fine
 
         NativeRenderer() {
@@ -542,17 +541,14 @@ namespace Draw3D {
         // Reads the profile's sceneDepth chain (spec 02 § World layer: re-resolved every frame, from
         // Render only). An empty chain reads nothing and makes the world layer unsupported_build.
         uint64 ReadSceneDepth() {
-            worldReason = "";
             depthDetail = "";
             if (profile is null || profile.sceneDepth.Length == 0) {
-                worldReason = "unsupported_build";
                 depthDetail = "unsupported_build";
                 return 0;
             }
             uint64 tex;
             string err;
             if (env.SampleDepth(profile, tex, err)) return tex;
-            worldReason = "not_found";
             depthDetail = "not_found";
             return 0;
         }
@@ -570,9 +566,7 @@ namespace Draw3D {
         void UpdateSceneDepth() {
             if (lib is null || lib.setSceneDepth is null) return;
             uint64 ptr = 0;
-            if (WorldLayer == WorldChoice::Off) {
-                worldReason = "disabled_by_setting";
-            } else {
+            if (WorldLayer != WorldChoice::Off) {
                 ptr = ReadSceneDepth();
             }
             if (ptr != lastDepthPtr) {

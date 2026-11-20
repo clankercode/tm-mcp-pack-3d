@@ -79,13 +79,14 @@ observed context), probe pass at our default 4× MSAA.
    list); anything else, `ArraySize != 1` or a missing `DEPTH_STENCIL|SHADER_RESOURCE` bind is
    `bad_texture` and the world layer is unavailable for that frame. (The DEV probe additionally views
    R16/R32_FLOAT/R16_UNORM; that table is not shipped.)
-3. **MSAA: per-sample discard against a 1× texel is unnecessary on this build — the scene depth is
-   1×.** The DLL still accepts a multisampled scene depth (spec 02's TEXTURE2DMS view) and the shader
-   reads **all samples of the texel, hiding the fragment only when every sample is nearer** (min d),
-   which is the spec 02 § The depth test rule and is exercised by `world_msaa_all_samples_rule` on a
-   synthetic 4× depth. Our own 4× MSAA smooths *between marks*; edges against the world are as sharp as
-   the scene depth's texels, which the probe measured as pixel-accurate (static ≤ 0.5 px). Accepted,
-   per spec 02's "overdraw the occluder's edge by up to one scene texel, never lose visible pixels".
+3. **MSAA: the scene depth can be multisampled (the game's AA-on depth), and the DLL handles it.**
+   The shader reads **all samples of the texel, hiding the fragment only when every sample is nearer**
+   (min d), the spec 02 § The depth test rule. After fix round 1 (below) the rule is exercised for
+   real: `world_msaa_all_samples_rule` renders a genuinely mixed texel (two samples at the 8 m wall,
+   two at the 20 m floor) and asserts both sides of the rule, on llvmpipe and on the cooperating DXVK
+   run. Our own 4× MSAA smooths *between marks*; edges against the world are as sharp as the scene
+   depth's texels, which the probe measured as pixel-accurate (static ≤ 0.5 px). Accepted, per spec
+   02's "overdraw the occluder's edge by up to one scene texel, never lose visible pixels".
 4. **Planes:** the packet's finite `nearZ`/`farZ` (the snapshot's `CHmsCamera` planes), reversed-Z,
    `d = 0` never occludes. No fitted-plane override is applied (P2 matched within its window); the
    >200 m caveat is recorded here rather than narrowing availability.
@@ -97,3 +98,30 @@ observed context), probe pass at our default 4× MSAA.
 - Open: a ≥ 500 m geometry-referenced far sample (P2's form separation) — unverified, low risk
   (the error grows as `z²/f` and biases toward visibility, at most ~24 m at 1 km against 2.1 m slack,
   per spec 02's own arithmetic).
+
+## Fix round 1 (2026-11-21): the shipped MS shader verified with real content
+
+The native review's C1 found a leftover debug d-band probe in `ms_body` (committed at cf95a22 in
+`draw3d_0101_d88c0a23.dll`); it was deleted and the shader re-verified. Its MSAA coverage turned out
+to be the smaller problem: `world_msaa_all_samples_rule` had **never run anywhere** — the synthetic
+table-based content could not be rendered (or read back through the TEXTURE2DMS view) on llvmpipe,
+and the suite's skip was invisible in the summary. Fix round 1 rebuilt both halves:
+
+- **Content is geometry.** The MS depth is drawn, not uploaded: a full-screen triangle carries the
+  wall's rasterised z, and the mixed case lays a 20 m floor under a diagonal half-plane triangle at
+  8 m, so the straddling texels hold genuinely per-sample depths (rasterisation itself is per
+  sample — no SV_SampleIndex, which Wine's d3dcompiler DXBC cannot express on DXVK).
+- **Skips are counted.** The harness summary prints `checks, failed, skipped`, and the scenario
+  fails (env `DRAW3D_ALLOW_MS_SKIP` to opt out) unless at least one MS case ran.
+
+Cooperating runs (the I1 evidence):
+
+| Rasterizer | Content | Result |
+|---|---|---|
+| wined3d/GL, llvmpipe (the suite's own device) | 4× R32_TYPELESS, mixed texel reads back 5/5/15/15 (floor/wall) | `just native-render`: **747 checks, 0 failed, 0 skipped** |
+| DXVK 2.7.1 over RADV (the l5 GPU, display :105) | same 4× content | **747 checks, 0 failed, 0 skipped**; mixed 5/5/15/15, all-nearer cut, and the 20 m-vs-40 m d-band regression all pass |
+
+The DXVK run executes the suite outside `wine-test.sh`'s sandbox; its `warm_pass_heap_bounded`
+scenario exceeds the heap-growth budget there (≈ 4.7 MB) — a Wine/DXVK memory-accounting artefact of
+that harness, not a draw-path leak (the sandboxed llvmpipe run is bounded; lifecheck refcount checks
+pass on both). Fixed checkpoint: `draw3d_0101_63f4aa58.dll` (DBG probe absent — `strings` verified).

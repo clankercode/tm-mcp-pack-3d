@@ -642,7 +642,8 @@ void state_restore_with_scene_depth() {
 
 // Gate G0 diagnostic guards (spec 03): the scan answers NO only when it ran on the draw thread over a
 // readable stack; any other caller, or an unreadable Present slot, reads UNKNOWN.
-void present_nesting_guards() {    const auto tid = GetCurrentThreadId();
+void present_nesting_guards() {
+    const auto tid = GetCurrentThreadId();
     CHECKF(draw3d::present_nesting(swap, tid) == D3_NESTED_NO, "a direct call on the draw thread is not nested");
     CHECKF(draw3d::present_nesting(swap, tid + 1) == D3_NESTED_UNKNOWN, "off the draw thread: unknown");
     CHECKF(draw3d::present_nesting(nullptr, tid) == D3_NESTED_UNKNOWN, "no swapchain: unknown");

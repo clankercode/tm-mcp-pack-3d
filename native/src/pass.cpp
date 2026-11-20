@@ -374,12 +374,15 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
     ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D11ShaderResourceView *noViews[2] = {nullptr, nullptr};
     ctx->PSSetShaderResources(0, 2, noViews);
-    // The scene depth rides PS slot t0 (the composite rebinds t0 later); bound
-    // only while world records draw (spec 02 § Pass order).
-    if (worldOn) ctx->PSSetShaderResources(0, 1, &scene.srv);
 
     Overlay &o = s.overlay;
     ctx->OMSetRenderTargets(1, &o.rtv, o.dsv);
+    // The scene depth rides PS slot t0 (the composite rebinds t0 later); bound
+    // only while world records draw, and only after the pass's own targets are
+    // set, so the scene depth is never bound for output while it is read
+    // (spec 02 § Pass order, § Finding the scene depth).
+    if (worldOn) ctx->PSSetShaderResources(0, 1, &scene.srv);
+
 #ifdef DRAW3D_DEV_PROBE
     probe_readback(device, ctx);
     probe_bind(ctx, width, height);

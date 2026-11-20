@@ -128,6 +128,11 @@ D3Stats stats();
 // the d for texel (x, y), sample s; 0 is the cleared sky.
 struct SceneDepth {
     ID3D11Texture2D *tex = nullptr;
+    // MSAA content (sampleCount > 1): geometry-drawn, see fill_geometry.
+    ID3D11DepthStencilView *dsv = nullptr;
+    ID3D11Texture2D *msColour = nullptr;
+    ID3D11RenderTargetView *msRtv = nullptr;
+    DXGI_FORMAT texFormat = DXGI_FORMAT_R32_TYPELESS;  // the check SRV's typed view family
     unsigned w = 0, h = 0, samples = 1;
     ~SceneDepth() { destroy(); }
     SceneDepth() = default;
@@ -136,9 +141,16 @@ struct SceneDepth {
     using DepthAt = float (*)(unsigned x, unsigned y, unsigned sample, void *user);
     bool create(unsigned width, unsigned height, unsigned sampleCount, DepthAt at, void *user,
                 unsigned format = 0);  // DXGI_FORMAT override; 0 = R32_TYPELESS
-    // False when the rasterizer refused or could not render MSAA depth (WARP
+    // False when the rasterizer refused or could not create MSAA depth (WARP
     // does not always); the MS scenarios skip on it.
     bool contentOk = false;
+    // MSAA content: cleared to sky (0), a full-screen triangle at `zFull` (skip
+    // it with a negative z), then optional half-pixel quads at `zTiny` over the
+    // texel rect, so some samples of each texel are nearer and some stay sky.
+    bool fill_geometry(float zFull, bool tiny, float zTiny, unsigned x0, unsigned y0, unsigned x1, unsigned y1);
+    // The first four samples' depth at the centre texel (0-255); false when the
+    // check draw could not run.
+    bool sample_check(unsigned char &s0, unsigned char &s1, unsigned char &s2, unsigned char &s3);
     void destroy();
     int32_t set() const;               // D3_SetSceneDepth with the current token
 };

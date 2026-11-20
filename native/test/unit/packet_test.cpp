@@ -82,9 +82,7 @@ struct Session {
     Fake f;
     uint64_t token = 0;
     Session() : f(fixture->make()) {
-        std::printf("DBG session: fixture made\n");
         const int32_t rc = bind(api, f, token);
-        std::printf("DBG session: bind rc=%d err='%s'\n", rc, api.LastError() ? api.LastError() : "");
         CHECK(rc == D3_OK);
     }
     ~Session() {
@@ -137,7 +135,6 @@ void accept_packet(uint64_t token, const Bytes &p, int line) { expect_accept(tok
 #define ACCEPT_N(token, ptr, n) expect_accept(token, ptr, n, __LINE__)
 
 void exact_length_required() {
-    std::printf("DBG el enter\n");
     Session s;
     const Bytes p = PacketBuilder(1).build();
     CHECK(p.size == kDefaultBytes);
@@ -166,14 +163,10 @@ void exact_length_required() {
 }
 
 void vertex_counts_div3() {
-    std::printf("DBG vc enter\n");
     Session s;
-    std::printf("DBG vc bound\n");
     PacketBuilder b(1);
     b.h.solidVerts = 4;
-    std::printf("DBG vc built\n");
     REJECT(s.token, b.build(), "solidVerts: 4 is not a multiple of 3", 128);
-    std::printf("DBG vc rej1\n");
     b = PacketBuilder(1);
     b.h.translucentVerts = 7;
     b.ranges[1].vertexCount = 4;

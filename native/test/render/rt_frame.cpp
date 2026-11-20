@@ -167,13 +167,14 @@ ULONG refs(IUnknown *o) {
     return o->Release();
 }
 
-// Task 12 fix round 2 (+ T13 batch item 12): each of Bind's compile steps
-// (4 programs × VS, PS) failing in turn leaves the image in `state` with the
-// device, the immediate context and the swapchain at their baselines. The
-// device creation steps are faulted one by one in lifecheck.
+// Task 12 fix round 2 (+ T13 batch item 12): each of Bind's 18 compile steps
+// (every program's VS and PS, incl. the world and per-count MS variants)
+// failing in turn leaves the image in `state` with the device, the immediate
+// context and the swapchain at their baselines. The device creation steps are
+// faulted one by one in lifecheck.
 void compile_faults(uint32_t state, const char *what) {
     const ULONG devBase = refs(dev), ctxBase = refs(ctx), swapBase = refs(swap);
-    for (uint32_t n = 1; n <= 8; ++n) {
+    for (uint32_t n = 1; n <= 18; ++n) {
         const uint32_t start = draw3d::test_seams.compiles;
         draw3d::test_seams.failCompileAt = start + n;
         const int32_t rc = rebind();

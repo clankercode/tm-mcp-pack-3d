@@ -590,42 +590,114 @@ void world_slack_no_zfight() {
     EXPECT_RGB(f.out, 64, 78, 0.f, 0.f, 0.f, 1, "50 cm above the road: cut");
 }
 
-// A 4x scene depth: a texel with mixed samples (one sky) does not cut; a texel
-// whose every sample is geometry does (spec 02 § The depth test, MSAA).
-float mixed_sample_at(unsigned x, unsigned y, unsigned s, void *user) {
-    const float d = static_cast<const ConstDepth *>(user)->d;
-    return x >= 40 && x < 88 && y >= 40 && y < 88 && s < 1 ? d : 0.f;  // sample 0 geometry; sample 1 sky
-}
+// Multisampled scene depth (spec 02 § The depth test, MSAA). Content is
+// geometry (fix round 1): a full-screen triangle at the wall's z covers every
+// sample; the mixed case puts a full-screen floor at 20 m under a diagonal
+// half-plane triangle at 8 m, whose edge cuts the straddling texels per
+// sample (some samples 8 m, some 20 m — rasterisation itself is per sample,
+// so no sub-pixel geometry or SV_SampleIndex is needed). The third case is a
+// regression guard against a narrow d-band shortcut in the shader (fix round
+// 1 removed exactly such a leftover probe, which hid only for d in
+// (0.05, 0.07)): a wall at 20 m cuts a mark at 40 m at d ~ 0.020, far outside
+// that band.
 void world_msaa_all_samples_rule() {
-    for (int mixed = 1; mixed >= 0; --mixed) {
+    for (int variant = 0; variant < 3; ++variant) {
+        const bool mixed = variant == 0;
+        const float markZ = variant == 2 ? 40.f : 10.f;
+        const float wallZ = variant == 2 ? scene_d(20.f) : scene_d(8.f);
         Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
-        ConstDepth quad{scene_d(8.f)};
         SceneDepth depth;
-        unsigned n = 0, nfmt = 0;
+        unsigned n = 0;
         for (const auto &[c, fmt] : {std::pair<unsigned, unsigned>{4, 0}, {8, 0}, {2, DXGI_FORMAT_R32G8X24_TYPELESS},
                                      {2, 0}}) {
-            if (!depth.create(kSize, kSize, c, mixed ? mixed_sample_at : const_depth_at, &quad, fmt)) continue;
-            if (depth.contentOk) {
-                n = c, nfmt = fmt;
-                break;
-            }  // llvmpipe renders only some MSAA depth families/counts
-            std::printf("SKIP: %ux MSAA depth content dead (rasterizer)\n", c);
+            if (!depth.create(kSize, kSize, c, nullptr, nullptr, fmt)) {
+                SKIPF("%ux MSAA depth create failed (rasterizer)", c);
+                continue;
+            }
+            n = c;
+            break;
         }
-        if (!n) { std::printf("SKIP: no MSAA depth texture on this rasterizer\n"); return; }
+        if (!n) {
+            if (GetEnvironmentVariableA("DRAW3D_ALLOW_MS_SKIP", nullptr, 0)) {
+                SKIP("no MSAA depth texture on this rasterizer (DRAW3D_ALLOW_MS_SKIP)");
+                return;
+            }
+            CHECKF(n > 0,
+                   "no MSAA depth texture rendered on this rasterizer; the all-samples rule went unexercised "
+                   "(set DRAW3D_ALLOW_MS_SKIP to opt out)");
+            return;
+        }
+        // Mixed: a 20 m floor everywhere and the 8 m wall on the lower-left
+        // half-plane, so texels along the diagonal hold both depths.
+        if (!depth.fill_geometry(mixed ? scene_d(20.f) : wallZ, mixed, scene_d(8.f), 0, 0, 0, 0)) {
+            SKIPF("%ux MSAA depth fill failed (rasterizer)", n);
+            continue;
+        }
+        unsigned char s0, s1, s2, s3;
+        if (!depth.sample_check(s0, s1, s2, s3)) {
+            SKIPF("%ux MSAA depth check failed (rasterizer)", n);
+            continue;
+        }
+        const unsigned char floorByte = (unsigned char)(scene_d(20.f) * 255.f + 0.5f);  // the far depth
+        const unsigned char wallByte = (unsigned char)(scene_d(8.f) * 255.f + 0.5f);    // the near depth
+        std::printf("  ms samples %ux variant %d: bytes %u/%u/%u/%u (floor %u wall %u)\n", n, variant, s0, s1, s2,
+                    s3, floorByte, wallByte);
+        if (mixed) {
+            const bool someNear = s0 >= wallByte - 2 || s1 >= wallByte - 2 || s2 >= wallByte - 2
+                || s3 >= wallByte - 2;
+            const bool someFar = s0 <= floorByte + 2 || s1 <= floorByte + 2 || s2 <= floorByte + 2
+                || s3 <= floorByte + 2;
+            if (!someNear || !someFar) {  // the centre texel is not straddling after all
+                SKIPF("%ux diagonal edge did not straddle the centre texel (rasterizer)", n);
+                continue;
+            }
+        }
         REQUIRE_VOID(depth.set() == D3_OK);
+        CHECKF(stats().sceneDepthState == 1 && stats().sceneDepthSamples == n && stats().sceneDepthW == kSize,
+               "the DLL sees the scene depth: state %u samples %u w %u", stats().sceneDepthState,
+               stats().sceneDepthSamples, stats().sceneDepthW);
         Packet p;
-        p.solid_rect(24, 48, 104, 80, 10.f, kRed);
+        p.solid_rect(24, 48, 104, 80, markZ, kRed);
         all_world(p);
         REQUIRE_VOID(f.render(p));
         const float r = kRed[0] / 255.f;
         if (mixed) {
-            EXPECT_RGB(f.out, 64, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1,
-                       "a texel with a sky sample does not cut (every sample must be nearer)");
+            // Left of the diagonal every sample is the 8 m wall (nearer than the
+            // 10 m mark): cut. Right of it every texel keeps a 20 m (farther)
+            // sample: visible, however near the others are.
+            EXPECT_RGB(f.out, 40, 64, 0.f, 0.f, 0.f, 1, "all samples nearer: cut");
+            EXPECT_RGB(f.out, 48, 64, 0.f, 0.f, 0.f, 1, "cut on the wall side");
+            EXPECT_RGB(f.out, 80, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1,
+                       "a texel with a farther sample does not cut (every sample must be nearer)");
+            EXPECT_RGB(f.out, 88, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "visible on the floor side");
             CHECKF(stats().sceneDepthSamples == n, "scene depth samples reported: %u", stats().sceneDepthSamples);
-        } else {
+        } else if (variant == 1) {
             EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "all four samples nearer: cut");
+        } else {
+            EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "wall at 20 m cuts a mark at 40 m (d outside any band)");
+            EXPECT_RGB(f.out, 30, 55, 0.f, 0.f, 0.f, 1, "the 20 m wall cuts everywhere it covers");
         }
     }
+}
+
+// I2 (fix round 1): the game's real 1x family, R32G8X24_TYPELESS, through the
+// DLL's R32_FLOAT_X8X24_TYPELESS SRV — occlusion and slack on it, not just the
+// plain R32 family.
+void world_r32g8x24_one_x() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    ConstDepth road{scene_d(10.f)};
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &road, DXGI_FORMAT_R32G8X24_TYPELESS));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.solid_rect(32, 40, 96, 60, 10.05f, kRed);   // 5 cm above the surface
+    p.solid_rect(32, 68, 96, 88, 10.50f, kBlue);  // 50 cm above the surface
+    all_world(p);
+    REQUIRE_VOID(f.render(p));
+    const float r = kRed[0] / 255.f;
+    EXPECT_RGB(f.out, 64, 50, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "packed 1x: 5 cm above the road stays (slack)");
+    EXPECT_RGB(f.out, 64, 78, 0.f, 0.f, 0.f, 1, "packed 1x: 50 cm above the road is cut");
+    CHECKF(stats().sceneDepthFormat == DXGI_FORMAT_R32G8X24_TYPELESS, "reported format %u", stats().sceneDepthFormat);
 }
 
 void world_skipped_without_view() {
@@ -796,6 +868,7 @@ void run_draw_tests() {
     rt::run("overlay_ignores_scene_depth", overlay_ignores_scene_depth);
     rt::run("world_slack_no_zfight", world_slack_no_zfight);
     rt::run("world_msaa_all_samples_rule", world_msaa_all_samples_rule);
+    rt::run("world_r32g8x24_one_x", world_r32g8x24_one_x);
     rt::run("world_skipped_without_view", world_skipped_without_view);
     rt::run("world_out_of_band_skipped", world_out_of_band_skipped);
     rt::run("world_and_overlay_share_private_depth", world_and_overlay_share_private_depth);

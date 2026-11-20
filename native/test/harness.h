@@ -1,11 +1,12 @@
 #pragma once
 #include <windows.h>
 #include <cstdio>
+#include <cstdarg>
 #include <cstring>
 #include "draw3d.h"
 
 namespace test {
-inline int checks, failures;
+inline int checks, failures, skips;
 inline const char *scenario = "setup";
 inline void check(bool ok, const char *expr, int line) {
     ++checks;
@@ -14,8 +15,24 @@ inline void check(bool ok, const char *expr, int line) {
         std::fprintf(stderr, "FAIL %s line %d: %s\n", scenario, line, expr);
     }
 }
+inline void skip(const char *why) {
+    ++skips;
+    std::fprintf(stderr, "SKIP %s: %s\n", scenario, why);
+}
+inline void skipf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+inline void skipf(const char *fmt, ...) {
+    ++skips;
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    std::fprintf(stderr, "SKIP %s: %s\n", scenario, buf);
+}
 #define CHECK(expr) ::test::check(bool(expr), #expr, __LINE__)
 #define REQUIRE(expr) do { if (!(expr)) { CHECK(false && (#expr)); return 1; } CHECK(true); } while (0)
+#define SKIP(why) ::test::skip(why)
+#define SKIPF(...) ::test::skipf(__VA_ARGS__)
 inline void run(const char *name, void (*fn)()) {
     scenario = name;
     const int before = failures;
@@ -23,7 +40,7 @@ inline void run(const char *name, void (*fn)()) {
     std::printf("%s %s\n", name, failures == before ? "PASS" : "FAIL");
 }
 inline int report() {
-    std::printf("%s: %d checks, %d failed\n", failures ? "FAILED" : "PASSED", checks, failures);
+    std::printf("%s: %d checks, %d failed, %d skipped\n", failures ? "FAILED" : "PASSED", checks, failures, skips);
     return failures ? 1 : 0;
 }
 inline HMODULE load(const char *path) {

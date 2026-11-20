@@ -37,10 +37,6 @@ int32_t compile_entry(decltype(&D3DCompile) fn, const char *source, const char *
     }
     return D3_OK;
 }
-int32_t compile(decltype(&D3DCompile) fn, const char *source, const char *name, Compiled &out) {
-    int32_t rc = compile_entry(fn, source, name, "vs_main", "vs_5_0", out.vs);
-    return rc == D3_OK ? compile_entry(fn, source, name, "ps_main", "ps_5_0", out.ps) : rc;
-}
 // One pixel shader from `source` (ps_main, or ps_world for the translucent twin).
 int32_t compile_pixel(decltype(&D3DCompile) fn, const char *source, const char *name, ID3D11Device *device,
                       ID3D11PixelShader **out, const char *entry = "ps_main") {
@@ -98,11 +94,6 @@ char *ms_body(unsigned n) {
         "}\n"
         "bool d3_world_hidden(float2 pos, float viewZ) {\n"
         "    if (worldMap.z < 0.5) return true;  // no valid view: world records are skipped, never x-ray\n"
-        "    { const float dd = d3_scene_d(pos);\n"
-        "      if (!(dd > 0.0f)) return false;\n"
-        "      const float zs = worldLin.x / (dd * worldLin.y + worldLin.z);\n"
-        "      const float sl = worldLin.w + worldMap.w * viewZ;\n"
-        "      return dd > 0.05f && dd < 0.07f; }  // DBG d-value probe\n"
         "    const float d = d3_scene_d(pos);\n"
         "    if (d <= 0.0) return false;         // one sky sample is enough: the smallest d is the farthest\n"
         "    const float zScene = worldLin.x / (d * worldLin.y + worldLin.z);\n"

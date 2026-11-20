@@ -37,6 +37,13 @@ namespace Draw3D {
             Finish(setting == RendererChoice::Vector ? "disabled_by_setting" : nativeReason, nowMs);
         }
 
+        // A request still to be taken or finished (Status keeps the finished one for the caller to read).
+        bool Pending() {
+            if (request is null) return false;
+            string state = string(request["state"]);
+            return state == "queued" || state == "running";
+        }
+
         // Queues one rebind, coalescing with a request that is still queued or running.
         Json::Value@ QueueRebind(double nowMs) {
             if (request !is null) {

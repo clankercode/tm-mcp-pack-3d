@@ -223,6 +223,7 @@ namespace Tests {
         Reg("ExportCall_UsesCachedSelfId", ExportCall_UsesCachedSelfId);
         Reg("OwnerLoss_DropsOnlyThatOwner", OwnerLoss_DropsOnlyThatOwner);
         Reg("Status_FrameTimesAndBudget", Status_FrameTimesAndBudget);
+        Reg("Publish_IdleTickRules", Publish_IdleTickRules);
     }
 
     Json::Value@ RunAll() {

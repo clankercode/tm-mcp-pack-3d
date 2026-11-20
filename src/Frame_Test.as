@@ -651,5 +651,58 @@ namespace Tests {
         FrameDone(name);
         if (err.Length > 0) throw(err);
     }
+    // Spec 01 / spec 08 no-scenes budget: the idle tick skips the snapshot and native work only while nothing can
+    // change what is drawn, and a full tick still runs once a second.
+    [Test]
+    void Publish_IdleTickRules(Tests::Context@ ctx) {
+        auto savedSnap = Draw3D::g_snap;
+        double savedFull = Draw3D::g_lastFullTickMs;
+        auto savedSetting = Draw3D::g_lastTickSetting;
+        bool savedEmpty = Draw3D::g_native.lastSubmitEmpty, savedBound = Draw3D::g_native.bound;
+        bool savedRunning = Draw3D::g_native.requestRunning;
+        auto savedRequest = Draw3D::g_renderer.request;
+        string err;
+        try {
+            if (!Draw3D::g_store.scenes.IsEmpty() || !Draw3D::g_ghosts.IsEmpty()) throw("the suite expects an empty store");
+            auto empty = Draw3D::BuildSnapshotWith(null, 1000);
+            @Draw3D::g_snap = empty;
+            Draw3D::g_lastFullTickMs = 1000;
+            Draw3D::g_lastTickSetting = Draw3D::RendererChoice::Auto;
+            Draw3D::g_native.lastSubmitEmpty = true;
+            Draw3D::g_native.bound = true;
+            Draw3D::g_native.requestRunning = false;
+            @Draw3D::g_renderer.request = null;
+            auto Auto = Draw3D::RendererChoice::Auto;
+            if (!Draw3D::IdleTick(1500, Auto)) throw("idle: no scenes, empty packet sent");
+            if (Draw3D::IdleTick(2000, Auto)) throw("a full tick at least once a second");
+            if (Draw3D::IdleTick(1500, Draw3D::RendererChoice::Vector)) throw("a setting change runs a full tick");
+            Draw3D::g_native.lastSubmitEmpty = false;
+            if (Draw3D::IdleTick(1500, Auto)) throw("the one empty packet still to send");
+            Draw3D::g_native.bound = false;
+            if (!Draw3D::IdleTick(1500, Auto)) throw("not bound: nothing to clear");
+            Draw3D::g_native.lastSubmitEmpty = true;
+            Draw3D::g_native.bound = true;
+            Draw3D::g_renderer.QueueRebind(1000);
+            if (Draw3D::IdleTick(1500, Auto)) throw("a queued rebind runs full ticks");
+            Draw3D::g_renderer.Finish("", 1000);
+            if (!Draw3D::IdleTick(1500, Auto)) throw("a finished request no longer blocks idle");
+            Draw3D::g_native.requestRunning = true;
+            if (Draw3D::IdleTick(1500, Auto)) throw("a running request runs full ticks");
+            Draw3D::g_native.requestRunning = false;
+            FrameCreate("selfcheck-frame-idle", "{'id':'b','kind':'box','center':[0,0,0],'size':[1,1,1]}");
+            if (Draw3D::IdleTick(1500, Auto)) throw("a scene in the store runs full ticks");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone("selfcheck-frame-idle");
+        @Draw3D::g_snap = savedSnap;
+        Draw3D::g_lastFullTickMs = savedFull;
+        Draw3D::g_lastTickSetting = savedSetting;
+        Draw3D::g_native.lastSubmitEmpty = savedEmpty;
+        Draw3D::g_native.bound = savedBound;
+        Draw3D::g_native.requestRunning = savedRunning;
+        @Draw3D::g_renderer.request = savedRequest;
+        if (err.Length > 0) throw(err);
+    }
 }
 #endif

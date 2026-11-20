@@ -750,10 +750,36 @@ namespace Draw3D {
     }
     FrameTimes g_frameTimes;
 
+    // Idle (spec 01: "with nothing to draw, the pipeline does no work"; spec 08 no-scenes budget): no scenes, no
+    // ghosts, the last snapshot empty, its one empty packet already sent (or nothing bound), no rebind request and
+    // the same Renderer setting. Then the tick skips the snapshot, the native checks and the renderer state. A full
+    // tick still runs at least once a second, so gate, setting and device changes land within a second as before.
+    const double kIdleFullTickMs = 1000;
+    double g_lastFullTickMs = -1e9;
+    RendererChoice g_lastTickSetting = RendererChoice::Auto;
+
+    bool IdleTick(double nowMs, RendererChoice setting) {
+        return g_store.scenes.IsEmpty() && g_ghosts.IsEmpty() && g_snap !is null && g_snap.empty
+            && (g_native.lastSubmitEmpty || !g_native.bound) && !g_native.requestRunning
+            && !g_renderer.Pending() && setting == g_lastTickSetting
+            && nowMs - g_lastFullTickMs < kIdleFullTickMs;
+    }
+
     // Runs in the UpdateSceneEngine context, started from Main().
     void PublishLoop() {
         while (true) {
             ReconcileEpoch();
+            int64 i0 = Time::MicroStamp;
+            double nowMs = double(Time::Now);
+            if (IdleTick(nowMs, Renderer)) {
+                // Status reports what an idle tick costs (spec 08 no-scenes budget), not the last full tick.
+                g_frameTimes.Eval(Time::MicroStamp - i0);
+                g_frameTimes.Publish(0);
+                yield();
+                continue;
+            }
+            g_lastFullTickMs = nowMs;
+            g_lastTickSetting = Renderer;
             int64 t0 = Time::MicroStamp;
             @g_snap = BuildSnapshot();
             int64 t1 = Time::MicroStamp;

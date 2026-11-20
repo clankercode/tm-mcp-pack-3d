@@ -1,0 +1,11 @@
+14bbench2: build 2048 pieces (MemoryBuffer + ReadString, per piece 304 writes): 392537 us
+14bbench2: rep 0: += 2048 pieces -> 2490368 B in 5142 us; native copy 510 us rc 0
+14bbench2: rep 1: += 2048 pieces -> 2490368 B in 5009 us; native copy 194 us rc 0
+14bbench2: rep 2: += 2048 pieces -> 2490368 B in 4678 us; native copy 185 us rc 0
+14bbench2: reused var rep 0: 4556 us
+14bbench2: reused var rep 1: 2553 us
+14bbench2: reused var rep 2: 1799 us
+14bbench2: canonical-like 8x2.4 KiB x100: 10 us each
+14bbench2: intact: native sum 82009 vs Dev readback 82009 (length 2432)
+14bbench2: 160 B header via MemoryBuffer x100: 22 us each
+14bbench2: done

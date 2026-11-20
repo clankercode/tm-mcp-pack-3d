@@ -513,7 +513,7 @@ namespace Tests {
         if (!o.HasKey("frame")) throw("Status has no frame object");
         auto f = o["frame"];
         const array<string> keys = {"evalUs", "evalMeanUs", "publishUs", "publishMeanUs", "renderUs", "renderMeanUs",
-                                    "budgetSkipped"};
+                                    "budgetSkipped", "gameFrame"};
         for (uint i = 0; i < keys.Length; i++)
             if (!f.HasKey(keys[i]) || f[keys[i]].GetType() != Json::Type::Number) throw("frame." + keys[i] + " missing");
     }

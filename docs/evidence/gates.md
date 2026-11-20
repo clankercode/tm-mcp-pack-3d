@@ -4,7 +4,7 @@
 
 | Gate | Question | Result | Claim |
 |---|---|---|---|
-| G0 | D3_DrawNow() from Render() inside the game's Present | **PASS** | Observed) — reproducibility probe (T14 review I6), EppLines retired + XppRender plugin unloaded, Draw3D rebound (binds 7 |
+| G0 | D3_DrawNow() from Render() inside the game's Present | **PASS** | Observed |
 | G1 | alignment during fast motion; packet freshness | **PASS** | Observed |
 | G2 | context state restored | **PASS** | Observed (live, over the static pixels) + Exercised (per-path sentinels) |
 | G3 | callouts above native marks | **PASS** | Observed |
@@ -875,7 +875,7 @@ Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGates
 }
 ```
 
-## G0: PASS (Observed) — reproducibility probe (T14 review I6), control: EppLines 10732 live (hooks on tid 1156), XppRender loaded
+## G0 probe (I6): PASS (Observed) — control: EppLines 10732 live (hooks on tid 1156), XppRender loaded
 
 *Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
 
@@ -927,7 +927,7 @@ Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGates
 }
 ```
 
-## G0: PASS (Observed) — reproducibility probe (T14 review I6), EppLines retired (hooks out, image mapped), Draw3D rebound (binds 6)
+## G0 probe (I6): PASS (Observed) — EppLines retired (hooks out, image mapped), Draw3D rebound (binds 6)
 
 *Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
 
@@ -979,7 +979,7 @@ Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGates
 }
 ```
 
-## G0: PASS (Observed) — reproducibility probe (T14 review I6), EppLines retired + XppRender plugin unloaded, Draw3D rebound (binds 7)
+## G0 probe (I6): PASS (Observed) — EppLines retired + XppRender plugin unloaded, Draw3D rebound (binds 7)
 
 *Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
 

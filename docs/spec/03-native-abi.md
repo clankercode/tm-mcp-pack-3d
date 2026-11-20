@@ -95,6 +95,7 @@ There is no file on disk and nothing to recover after a crash: the table disappe
 | `D3_Stats` | `int32_t (void* out, uint32_t capacity)` | Writes a `D3Stats` record (below). Returns bytes written. |
 | `D3_Images` | `int32_t (void* out, uint32_t capacity)` | Copies the process registry's entries, for `Status`. Returns bytes written. |
 | `D3_LastError` | `const char* (void)` | Static NUL-terminated string, valid until the next call. Read with `Dev::ReadCString`. |
+| `D3_CopyBytes` | `int32_t (void* dst, const void* src, uint32_t bytes)` | Additive in 1.0 (T14b, R76; the ABI version stays `0x00010000`, as R68). Checks that `src` is readable and `dst` writable for `bytes` (at most the 8 MiB packet limit), then copies (a memmove). Needs no binding. `0` bytes returns `D3_OK`. Errors: `D3_ERR_ARGS`, and `D3_ERR_STATE` off the owner thread. The producer moves its cached packet bytes, held as AngelScript strings, into its packet block with one call (`02-renderer.md` § Producer cache). A DLL without it keeps the uncached encoder. |
 
 Return codes: `0` `D3_OK`, `1` `D3_ERR_ARGS`, `2` `D3_ERR_BIND`, `3` `D3_ERR_STATE`,
 `4` `D3_ERR_DEVICE_LOST`, `5` `D3_ERR_PACKET`, `6` `D3_ERR_RESOURCE`, `7` `D3_ERR_REGISTRY`.

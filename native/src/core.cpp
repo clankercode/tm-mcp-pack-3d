@@ -178,6 +178,16 @@ int32_t __cdecl D3_Detach(uint64_t token) {
     release_binding();
     return D3_OK;
 }
+int32_t __cdecl D3_CopyBytes(void *dst, const void *src, uint32_t bytes) {
+    ApiGuard api;
+    if (!api) return D3_ERR_STATE;
+    if (bytes == 0) return D3_OK;
+    if (bytes > D3_PACKET_MAX_BYTES) return fail(D3_ERR_ARGS, "copy larger than the packet limit");
+    if (!readable(src, bytes)) return fail(D3_ERR_ARGS, "copy source not readable");
+    if (!writable(dst, bytes)) return fail(D3_ERR_ARGS, "copy destination not writable");
+    std::memmove(dst, src, bytes);
+    return D3_OK;
+}
 int32_t __cdecl D3_SubmitFrame(const void *packet, uint32_t bytes, uint64_t token) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;

@@ -165,6 +165,7 @@ namespace Draw3D {
         Import::Library@ lib;
         Import::Function@ abiVersion, releaseAll, bind, bindingInfo, detach, submitFrame, drawNow, setOptions, stats,
             images, lastError;
+        Import::Function@ copyBytes; // additive (T14b, R76); a DLL without it keeps the uncached encoder
         string path;
         uint abi;
 
@@ -184,6 +185,7 @@ namespace Draw3D {
             @stats = lib.GetFunction("D3_Stats");
             @images = lib.GetFunction("D3_Images");
             @lastError = lib.GetFunction("D3_LastError");
+            @copyBytes = lib.GetFunction("D3_CopyBytes");
             if (abiVersion is null || releaseAll is null || bind is null || bindingInfo is null || detach is null
                 || submitFrame is null || drawNow is null || setOptions is null || stats is null || images is null
                 || lastError is null) return "abi_mismatch";
@@ -279,6 +281,7 @@ namespace Draw3D {
             libReason = lib.Load(path);
             if (libReason.Length > 0) warn("Draw3D: native renderer unavailable: " + libReason + " (" + path + ")");
             else print("Draw3D: loaded " + path + " (ABI " + Text::Format("0x%08x", lib.abi) + ")");
+            if (libReason.Length == 0) @writer.cache.copyBytes = lib.copyBytes;
             return libReason.Length == 0;
         }
 

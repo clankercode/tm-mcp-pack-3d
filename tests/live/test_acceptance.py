@@ -225,9 +225,10 @@ def test_a4_camera_inside_translucent_box(editor, run_token):
         counts = []
         for i in range(6):
             p = grab(b, "A4", f"inside-{i}", preview=(i == 0))
-            # The 3D view only (1920x1080): the editor's toolbars, palettes and tooltips change state on their own
-            # (a block palette popped up in one grab on l5, 2026-11-20), which is not flicker of the box.
-            im = G.rgb(p)[100:700, 300:1700]
+            # The 3D view only (rows 100:700, cols 300:1700 at 1920x1080, scaled to the grab): the editor's toolbars,
+            # palettes and tooltips change state on their own (a block palette popped up in one grab on l5,
+            # 2026-11-20), which is not flicker of the box.
+            im = crop(G.rgb(p), (100 / 1080, 700 / 1080), (300 / 1920, 1700 / 1920))
             r, g, bl = im[..., 0], im[..., 1], im[..., 2]
             tint = (r - g > 25) & (bl - g > 25)  # translucent magenta over the scene
             counts.append(float(tint.mean()))
@@ -323,7 +324,7 @@ def test_a8_vector_fallback(editor, run_token):
         ev.preview(vector, EVID / "A8" / "vector.jpg")
         b.call("Draw3D.CloseScene", {"scene": scene})
         bare = until_band_changes(b, RAW / "A8" / "no-marks.png", vector)
-        A, V, Z = (G.rgb(p)[BAND] for p in (native, vector, bare))
+        A, V, Z = (band(G.rgb(p)) for p in (native, vector, bare))
         # The marks' footprint: native pixels that differ from the scene-free grab. Vector must draw on most of the
         # same footprint (recognisable) while the two renders are not the same frame (a stale grab is identical).
         marks = np.abs(A - Z).max(axis=2) > 40
@@ -516,15 +517,26 @@ def test_a14_over_budget_scene(editor, run_token):
 
 # ---- A15 --------------------------------------------------------------------------------------------------------
 
-BAND = np.s_[60:600, 300:1700]  # 1920x1080: the 3D view between the top HUD and the editor's block palettes
+def crop(im, rows, cols):
+    """A region given as fractions of the grab (the lease's window size varies: 1920x1080, 1916x1050 nested)."""
+    h, w = im.shape[:2]
+    return im[int(rows[0] * h):int(rows[1] * h), int(cols[0] * w):int(cols[1] * w)]
+
+
+# The 3D view between the top HUD and the editor's block palettes (rows 60:600, cols 300:1700 at 1920x1080).
+BAND_ROWS, BAND_COLS = (60 / 1080, 600 / 1080), (300 / 1920, 1700 / 1920)
+
+
+def band(im):
+    return crop(im, BAND_ROWS, BAND_COLS)
 
 
 def until_band_changes(b, out, previous, tries=6):
     """A settled grab whose band differs from `previous` (a scene appeared or went away)."""
-    ref = G.rgb(previous)[BAND]
+    ref = band(G.rgb(previous))
     for _ in range(tries):
         p = G.settled(b, out)
-        if int((np.abs(G.rgb(p)[BAND] - ref).max(axis=2) > 40).sum()) > 200:
+        if int((np.abs(band(G.rgb(p)) - ref).max(axis=2) > 40).sum()) > 200:
             return p
         time.sleep(2.0)
     raise AssertionError(f"{out.name}: the band never changed from {Path(previous).name}")
@@ -595,7 +607,7 @@ def test_a15_demo_replay(editor, run_token, name, distance):
         create(b, scene, out["input"]["objects"], fade=0)
         b.ok("Draw3D.SetPlayback", {"scene": scene, "action": "manual", "timeSec": T})
         second = until_band_changes(b, RAW / row / "replay.png", gone)
-        A, B, Z = (G.rgb(p)[BAND] for p in (first, second, gone))
+        A, B, Z = (band(G.rgb(p)) for p in (first, second, gone))
         marks = np.abs(A - Z).max(axis=2) > 40
         # The two captures match where the marks are: of the band pixels the demo's marks changed, the share that
         # differ between demo and replay (the game's own 3D view drifts slowly; > 40 is overlay-sized).

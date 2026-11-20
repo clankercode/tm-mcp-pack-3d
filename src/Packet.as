@@ -39,16 +39,77 @@ namespace Draw3D {
 
         // Call from the owning plugin context (not a GC destructor: Dev allocations have plugin ownership).
         void Release() {
+            cache.Invalidate();
             if (buf != 0) g_devMem.Free(buf); // newest-first discipline: DevMem.as
             buf = 0;
             cap = 0;
         }
 
+        PacketCache cache;  // T14b: encoded bytes per object (PacketCache.as); used when cache.copyBytes is set
+        bool useCache = true;
+
         uint Write(FrameSnapshot@ s, uint64 seq, uint &out budgetSkipped) {
             budgetSkipped = 0;
             if (s is null || s.cam is null || !s.cam.ok) return 0;
+            if (useCache && cache.copyBytes !is null) return WriteCached(s, seq, budgetSkipped);
+            cache.Invalidate();
             tess.Build(s, budgetSkipped);
             return Encode(s.cam, seq);
+        }
+
+        // The cached path: the same admission and the same bytes as Build + Encode (Cache_MatchesFreshEncode).
+        private uint WriteCached(FrameSnapshot@ s, uint64 seq, uint &out budgetSkipped) {
+            uint ns, nt, nl, nd, degenerate;
+            cache.Gather(s, budgetSkipped, ns, nt, nl, nd, degenerate);
+            tess.degenerate = degenerate;
+            uint nr = 0;
+            for (uint i = 0; i < cache.frags.Length; i++) if (cache.frags[i].counts.trans > 0) nr++;
+            uint64 size = PacketLength(ns, nt, nr, nl, nd);
+            if (size > kPacketMaxBytes || !Reserve(uint(size))) {
+                cache.Invalidate();
+                return 0;
+            }
+            uint bytes = uint(size);
+            // Unchanged fragments in the same order: the block already holds this body (only the header moves).
+            if (cache.bodyValid && cache.lastBytes == bytes && cache.SameAsLast()) {
+                cache.reusedBodies++;
+            } else {
+                uint built = 0;
+                cache.body = cache.Assemble(s.cam, ns, nt, nl, nd, built);
+                if (built != nr || uint64(kPacketHeader) + cache.body.Length != size
+                    || (cache.body.Length > 0 && cache.copyBytes.CallInt32(buf + kPacketHeader, cache.body, uint(cache.body.Length)) != 0)) {
+                    cache.Invalidate();
+                    return 0;
+                }
+                cache.reusedBodies = 0;
+            }
+            WriteHeader(s.cam, seq, ns, nt, nr, nl, nd);
+            cache.bodyValid = true;
+            cache.lastBytes = bytes;
+            cache.Commit(s.cam);
+            return bytes;
+        }
+
+        private void WriteHeader(CamSnap@ cam, uint64 seq, uint ns, uint nt, uint nr, uint nl, uint nd) {
+            Dev::Write(buf, kPacketMagic);
+            Dev::Write(buf + 4, kPacketAbi);
+            Dev::Write(buf + 8, seq);
+            mat4 m = cam.nativeVp;
+            Dev::Write(buf + 16, vec4(m.xx, m.xy, m.xz, m.xw));
+            Dev::Write(buf + 32, vec4(m.yx, m.yy, m.yz, m.yw));
+            Dev::Write(buf + 48, vec4(m.zx, m.zy, m.zz, m.zw));
+            Dev::Write(buf + 64, vec4(m.tx, m.ty, m.tz, m.tw));
+            Dev::Write(buf + 80, cam.pos);
+            Dev::Write(buf + 92, uint(0));
+            Dev::Write(buf + 96, cam.viewport);
+            Dev::Write(buf + 112, vec4(cam.nearZ, cam.farZ, cam.pxScale, 0));
+            Dev::Write(buf + 128, ns);
+            Dev::Write(buf + 132, nt);
+            Dev::Write(buf + 136, nr);
+            Dev::Write(buf + 140, nl);
+            Dev::Write(buf + 144, nd);
+            Dev::Write(buf + 148, uint(0));
+            Dev::Write(buf + 152, uint64(0));
         }
 
         // The translucent ranges must cover [0, nt) exactly: each in bounds, a multiple of 3, summing to nt.
@@ -67,6 +128,7 @@ namespace Draw3D {
         // nothing, so its camera is a fixed valid one: an identity matrix, near 0.1, far 1000 (the DLL validates
         // finiteness and near/far order). Returns the 160 bytes written, or 0 when the block cannot be allocated.
         uint EncodeEmpty(uint64 seq) {
+            cache.bodyValid = false;
             if (!Reserve(kPacketHeader)) return 0;
             Dev::Write(buf, kPacketMagic);
             Dev::Write(buf + 4, kPacketAbi);
@@ -114,25 +176,7 @@ namespace Draw3D {
             uint bytes = uint(size);
             if (!Reserve(bytes)) return 0;
 
-            Dev::Write(buf, kPacketMagic);
-            Dev::Write(buf + 4, kPacketAbi);
-            Dev::Write(buf + 8, seq);
-            mat4 m = cam.nativeVp;
-            Dev::Write(buf + 16, vec4(m.xx, m.xy, m.xz, m.xw));
-            Dev::Write(buf + 32, vec4(m.yx, m.yy, m.yz, m.yw));
-            Dev::Write(buf + 48, vec4(m.zx, m.zy, m.zz, m.zw));
-            Dev::Write(buf + 64, vec4(m.tx, m.ty, m.tz, m.tw));
-            Dev::Write(buf + 80, cam.pos);
-            Dev::Write(buf + 92, uint(0));
-            Dev::Write(buf + 96, cam.viewport);
-            Dev::Write(buf + 112, vec4(cam.nearZ, cam.farZ, cam.pxScale, 0));
-            Dev::Write(buf + 128, ns);
-            Dev::Write(buf + 132, nt);
-            Dev::Write(buf + 136, nr);
-            Dev::Write(buf + 140, nl);
-            Dev::Write(buf + 144, nd);
-            Dev::Write(buf + 148, uint(0));
-            Dev::Write(buf + 152, uint64(0));
+            WriteHeader(cam, seq, ns, nt, nr, nl, nd);
 
             uint64 p = buf + kPacketHeader;
             for (uint i = 0; i < ns; i++, p += kSolidRecord) {

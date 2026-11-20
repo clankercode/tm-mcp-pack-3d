@@ -291,6 +291,31 @@ Because of this, marks are drawn only on frames for which a packet arrived. Gate
 frame misses its packet (the DLL counts `missedOpportunities`); the budget is fewer than 1 in 500 frames
 at a steady frame rate. If the measured count is higher, the publish point moves (`01-architecture.md`).
 
+### Producer cache (T14b, R76)
+
+AngelScript costs about 0.1–0.5 µs per operation on DEV Openplanet (`docs/evidence/perf-profile/`), so the
+producer keeps each admitted object's **encoded** wire records, one string per section, and rebuilds an object
+only when an input its tessellation reads changes:
+- the object (objects are immutable; edits replace them);
+- its evaluated fields (alpha, centre, dash phase, reveal, pulse, depth, colour);
+- the stroke layer and dash index it continues from;
+- the camera, compared whole. Boxes and spheres read the eye, translucent colours the light, and paths their caps and chevrons.
+
+The body is assembled from the fragments and moved into the packet block with one `D3_CopyBytes`. When every
+fragment and the order are as last tick, only the header is rewritten. Admission is unchanged:
+- whole objects in draw order, on the same counts;
+- a refused object is counted, never tessellated;
+- `budgetSkipped` is unchanged.
+
+The bytes equal a fresh encode for the same state (DEV tests `Cache_MatchesFreshEncode`, `Cache_BudgetMatchesBuild`,
+and `Cache_GoldenBytes` against `tests/golden/canonical.packet`). Animated objects (follow, pulse, reveal, fades)
+and any camera move rebuild every tick; that cost is accepted in v1. The idle tick (no scenes, the empty packet
+sent) skips the snapshot and the native checks, with a full tick at least once a second
+(`01-architecture.md`; spec 08 no-scenes budget).
+
+v2 (recorded, not built): tessellation in the DLL from object descriptors, with a per-object transform for
+animated objects, so that the AngelScript side does about 5 µs of work per object.
+
 ### Device loss, resize, and failures
 
 - **Resize / format change:** overlay targets are recreated in the draw path when the backbuffer

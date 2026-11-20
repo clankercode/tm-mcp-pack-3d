@@ -224,6 +224,9 @@ namespace Tests {
         Reg("OwnerLoss_DropsOnlyThatOwner", OwnerLoss_DropsOnlyThatOwner);
         Reg("Status_FrameTimesAndBudget", Status_FrameTimesAndBudget);
         Reg("Publish_IdleTickRules", Publish_IdleTickRules);
+        Reg("Cache_MatchesFreshEncode", Cache_MatchesFreshEncode);
+        Reg("Cache_BudgetMatchesBuild", Cache_BudgetMatchesBuild);
+        Reg("Cache_GoldenBytes", Cache_GoldenBytes);
     }
 
     Json::Value@ RunAll() {

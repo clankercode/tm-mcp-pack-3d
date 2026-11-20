@@ -99,6 +99,9 @@ namespace Draw3D {
         private vec3 light;
         private vec4 color, dark;
         private uint8 layer;
+        // A cache fragment is built alone: its first stroke layer and dash index continue the frame's prefix.
+        uint8 layerBase;
+        uint dashBase;
         private uint solidCap, transCap, strokeCap;
         uint degenerate; // drawable objects skipped this build for unusable geometry (a zero ring normal)
 
@@ -110,6 +113,8 @@ namespace Draw3D {
             trans.Resize(0); transColors.Resize(0);
             strokes.Resize(0); ranges.Resize(0); dashes.Resize(0);
             layer = 0;
+            layerBase = 0;
+            dashBase = 0;
             budgetSkipped = 0;
             degenerate = 0;
             TessCount@ n = scratchCount;
@@ -128,29 +133,76 @@ namespace Draw3D {
 
                 Reserve(n);
                 uint first = trans.Length;
-                color = SrgbToLinear(e.color);
-                color.w *= e.alpha;
-                uint flags = 0;
-                if (e.o.kind == "box") flags = Box(e, cast<BoxObj>(e.o));
-                else if (e.o.kind == "sphere") flags = Sphere(e, cast<SphereObj>(e.o));
-                else if (e.o.kind == "ring") Ring(e, cast<RingObj>(e.o));
-                else if (routed) flags = Path(e, path, route);
+                uint flags = Emit(e, path, routed ? route : null);
                 // The range covers what was emitted, never the pre-count (the writer checks coverage too).
-                if (trans.Length > first) {
-                    uint r = ranges.Length;
-                    if (r == rangePool.Length) rangePool.InsertLast(TessRange());
-                    auto range = rangePool[r];
-                    range.first = first;
-                    range.count = trans.Length - first;
-                    range.flags = flags;
-                    range.order = i;
-                    range.distanceSq = (e.center - cam.pos).LengthSquared();
-                    range.sceneSeq = e.sceneSeq;
-                    ranges.InsertLast(range);
-                }
+                if (trans.Length > first) AddRange(first, trans.Length - first, flags, i, e);
             }
             ranges.SortAsc();
             @cam = null;
+        }
+
+        // One object's geometry, appended to the arrays; returns its translucent range flags.
+        private uint Emit(EvalObj@ e, PathObj@ path, TessRoute@ route) {
+            color = SrgbToLinear(e.color);
+            color.w *= e.alpha;
+            if (e.o.kind == "box") return Box(e, cast<BoxObj>(e.o));
+            if (e.o.kind == "sphere") return Sphere(e, cast<SphereObj>(e.o));
+            if (e.o.kind == "ring") { Ring(e, cast<RingObj>(e.o)); return 0; }
+            if (route !is null) return Path(e, path, route);
+            return 0;
+        }
+
+        void AddRange(uint first, uint count, uint flags, uint order, EvalObj@ e) {
+            uint r = ranges.Length;
+            if (r == rangePool.Length) rangePool.InsertLast(TessRange());
+            auto range = rangePool[r];
+            range.first = first;
+            range.count = count;
+            range.flags = flags;
+            range.order = order;
+            range.distanceSq = (e.center - cam.pos).LengthSquared();
+            range.sceneSeq = e.sceneSeq;
+            ranges.InsertLast(range);
+        }
+
+        // The frame-cache seams (PacketCache.as): admission uses the same Drawable / Route / count rules as Build.
+        bool IsDrawable(EvalObj@ e) { return Drawable(e); }
+        void SetCamera(CamSnap@ c) {
+            @cam = c;
+            if (c !is null) light = TessLight(c);
+            dark = SrgbToLinear(VectorDark(1));
+        }
+        // Counts one object with nothing before it; returns false when it is not routed (nothing to draw).
+        void CountAlone(EvalObj@ e, TessCount@ n) {
+            ResetArrays();
+            auto path = cast<PathObj>(e.o);
+            auto route = scratchRoute;
+            bool routed = path !is null && Route(e, path, route);
+            CountObject(e, path, routed ? route : null, n);
+        }
+        // Tessellates one object alone, continuing the given stroke layer and dash index; returns range flags.
+        uint EmitAlone(EvalObj@ e, uint8 baseLayer, uint baseDash) {
+            ResetArrays();
+            layer = baseLayer;
+            layerBase = baseLayer;
+            dashBase = baseDash;
+            auto path = cast<PathObj>(e.o);
+            auto route = scratchRoute;
+            bool routed = path !is null && Route(e, path, route);
+            TessCount@ n = scratchCount;
+            CountObject(e, path, routed ? route : null, n);
+            Reserve(n);
+            return Emit(e, path, routed ? route : null);
+        }
+        uint8 Layer() { return layer; }
+        private void ResetArrays() {
+            solid.Resize(0); normals.Resize(0); solidColors.Resize(0);
+            trans.Resize(0); transColors.Resize(0);
+            strokes.Resize(0); ranges.Resize(0); dashes.Resize(0);
+            layer = 0;
+            layerBase = 0;
+            dashBase = 0;
+            degenerate = 0;
         }
 
         private bool Drawable(EvalObj@ e) {
@@ -266,7 +318,7 @@ namespace Draw3D {
             dash.phaseM = phase;
             dash.kind = d.kind == "chevron" ? 1 : 0;
             dashes.InsertLast(dash);
-            return uint16(i);
+            return uint16(dashBase + i);
         }
 
         private void Stroke(const vec3 &in a, const vec3 &in b, double sa, double sb, float width,

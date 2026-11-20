@@ -58,36 +58,50 @@ def set_renderer(b, name):
     b.ok("SetPluginSetting", {"id": "tm-mcp-pack-3d", "varName": "Renderer", "value": ordinal, "save": False})
 
 
+def frames_of(s):
+    """The game's frame counter (Status.frame.gameFrame): it advances in both modes (draw opportunities do not
+    advance in vector mode, where the DLL is not drawing)."""
+    return int(s["frame"]["gameFrame"])
+
+
 def sample(b, label):
-    """Wait SETTLE_FRAMES draw opportunities, then sample Status every ~0.25 s over another SETTLE_FRAMES frames."""
-    a = G.native(b)
+    """Settle SETTLE_FRAMES frames (or 10 s), then sample Status every ~0.25 s over at least SETTLE_FRAMES more
+    frames and 30 samples. Costs are medians of the per-sample LAST values (Status.frame evalUs/publishUs/
+    renderUs), so the ~300-sample moving means carried over from the previous scenario do not bias the result
+    (T14 review I5). A window shorter than SETTLE_FRAMES frames is flagged, not passed silently."""
+    s0 = ev.status(b)
     t0 = time.monotonic()
-    while G.native(b)["drawOpportunities"] - a["drawOpportunities"] < SETTLE_FRAMES and time.monotonic() - t0 < 60:
+    while frames_of(ev.status(b)) - frames_of(s0) < SETTLE_FRAMES and time.monotonic() - t0 < 10:
         time.sleep(0.5)
     start = ev.status(b)
     rows = []
     t0 = time.monotonic()
     while True:
         s = ev.status(b)
-        rows.append({"t": time.monotonic() - t0, "frame": s["frame"], "native": s["native"], "mode": s["renderer"]["mode"]})
-        if s["native"].get("drawOpportunities", 0) - start["native"].get("drawOpportunities", 0) >= SETTLE_FRAMES \
-                and len(rows) >= 30:
+        rows.append({"t": time.monotonic() - t0, "frame": s["frame"], "native": s["native"], "mode": s["renderer"]["mode"],
+                     "frames": frames_of(s)})
+        if rows[-1]["frames"] - frames_of(start) >= SETTLE_FRAMES and len(rows) >= 30:
             break
         if time.monotonic() - t0 > 90:
             break
         time.sleep(0.25)
     end = rows[-1]
     ev.write_json(OUT / f"{label}.json", rows)
+    med = lambda k: statistics.median(r["frame"][k] for r in rows)
     cpu = [r["native"].get("cpuUsLast", 0) for r in rows]
     window = {k: end["native"].get(k, 0) - start["native"].get(k, 0) for k in ("drawOpportunities", "framesDrawn", "missedOpportunities")}
+    frames = end["frames"] - frames_of(start)
     return {
         "label": label,
         "mode": end["mode"],
         "frames": window,
+        "windowFrames": frames,
+        "short": frames < SETTLE_FRAMES,
+        "fps": frames / end["t"] if end["t"] > 0 else 0,
         "seconds": round(end["t"], 1),
-        "evalUs": end["frame"]["evalMeanUs"],
-        "publishUs": end["frame"]["publishMeanUs"],
-        "renderUs": end["frame"]["renderMeanUs"],
+        "evalUs": med("evalUs"),
+        "publishUs": med("publishUs"),
+        "renderUs": med("renderUs"),
         "dllCpuUsMedian": statistics.median(cpu),
         "dllCpuUsP95": sorted(cpu)[int(0.95 * (len(cpu) - 1))],
         "budgetSkipped": end["frame"]["budgetSkipped"],
@@ -102,6 +116,7 @@ def as_us(r):
 def main():
     b = Bridge(bridge_port())
     G.static_view(b)
+    vp = b.ok("Draw3D.Project", {"points": [[0, 0, 0]]})["viewport"]  # the lease's game viewport
     results = {}
     set_renderer(b, "Auto")
     try:
@@ -131,10 +146,13 @@ def main():
         "vector": ("≤ 1.0 ms CPU", lambda r: as_us(r) - base <= 1000, lambda r: as_us(r) - base),
     }
     lines = ["# Draw3D performance (spec 08 § Performance budgets)", "",
-             f"Lease instance {ev.lease_instance()}, 1920×1080 window, stadium editor (blank map), "
-             f"{time.strftime('%Y-%m-%d %H:%M')}. Each scenario: {SETTLE_FRAMES} settled frames, then Status sampled "
-             f"every 0.25 s over at least {SETTLE_FRAMES} more frames. AS costs are Status.frame means (~300 samples); "
-             "the DLL cost is the median and p95 of D3Stats.cpuUsLast over the samples.", "",
+             f"Lease instance {ev.lease_instance()}, game viewport {int(vp['w'])}×{int(vp['h'])} (from Draw3D.Project), "
+             f"stadium editor (blank map), static camera, {time.strftime('%Y-%m-%d %H:%M')}. **DEV build** (Openplanet "
+             f"developer mode, DEV plugin build): every figure is a DEV-build measurement. Each scenario: up to "
+             f"{SETTLE_FRAMES} settled frames (or 10 s), then Status sampled every 0.25 s over at least {SETTLE_FRAMES} game "
+             "frames (Status.frame.gameFrame) and 30 samples. AS costs are **medians of the per-sample last values** "
+             "(not the moving means, which carry over between scenarios); the DLL cost is the median and p95 of "
+             "D3Stats.cpuUsLast. A window shorter than the settle length is flagged.", "",
              "**GPU time is not measured:** D3Stats.gpuMsLast is always 0 in v1 (spec 03, no timestamp queries). The "
              "'total' column below is CPU only (AS increase + DLL pass); the GPU share is open.", "",
              "| Scenario | Mode | AS eval µs | AS publish µs | AS render µs | AS total µs | DLL pass µs (median / p95) | "
@@ -143,13 +161,16 @@ def main():
     verdicts = {}
     for k, (budget, ok, measured) in budgets.items():
         r = results[k]
-        verdicts[k] = ok(r)
+        verdicts[k] = ok(r) and not r["short"]
+        verdict = "SHORT WINDOW" if r["short"] else \
+            ("PASS (CPU)" if verdicts[k] and k in ("canonical", "mixed512") else "PASS" if verdicts[k] else "FAIL")
         lines.append(f"| {k} | {r['mode']} | {r['evalUs']:.1f} | {r['publishUs']:.1f} | {r['renderUs']:.1f} | {as_us(r):.1f} | "
-                     f"{r['dllCpuUsMedian']:.1f} / {r['dllCpuUsP95']:.1f} | {budget} | {measured(r) / 1000:.3f} ms | "
-                     f"{'PASS (CPU)' if verdicts[k] and k in ('canonical', 'mixed512') else 'PASS' if verdicts[k] else 'FAIL'} |")
-    lines += ["", "Counters per window (draw opportunities / frames drawn / missed), budgetSkipped:", ""]
+                     f"{r['dllCpuUsMedian']:.1f} / {r['dllCpuUsP95']:.1f} | {budget} | {measured(r) / 1000:.3f} ms | {verdict} |")
+    lines += ["", "Window per scenario (game frames, fps, D3Stats counters, budgetSkipped):", ""]
     for k, r in results.items():
-        lines.append(f"- {k}: {r['frames']}, budgetSkipped {r['budgetSkipped']}, {r['samples']} samples over {r['seconds']} s")
+        lines.append(f"- {k}: {r['windowFrames']} game frames in {r['seconds']} s ({r['fps']:.0f} fps)"
+                     f"{' **SHORT**' if r['short'] else ''}; {r['frames']}; budgetSkipped {r['budgetSkipped']}; "
+                     f"{r['samples']} samples")
     lines += ["", "Raw samples: `docs/evidence/raw/perf/<scenario>.json` (not committed).", ""]
     MD.write_text("\n".join(lines))
     print("\n".join(lines))

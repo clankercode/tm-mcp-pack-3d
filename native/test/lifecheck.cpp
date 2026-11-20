@@ -214,7 +214,8 @@ DWORD WINAPI other_thread(void *) {
              a.BindingInfo(&binding, sizeof(binding)) == D3_ERR_STATE && a.Detach(0) == D3_ERR_STATE &&
              a.SubmitFrame(nullptr, 0, 0) == D3_ERR_STATE && a.DrawNow(0) == D3_ERR_STATE &&
              a.SetOptions(D3_MSAA, 1) == D3_ERR_STATE && a.Stats(&out, sizeof(out)) == D3_ERR_STATE &&
-             a.Images(&image, sizeof(image)) == D3_ERR_STATE);
+             a.Images(&image, sizeof(image)) == D3_ERR_STATE &&
+             a.CopyBytes(&out, &binding, 4) == D3_ERR_STATE);
 }
 void wrong_thread_returns_state() {
     auto f = fixture->make();
@@ -228,7 +229,7 @@ void wrong_thread_returns_state() {
         CHECK(GetExitCodeThread(t, &exit) && exit == 0);
         CloseHandle(t);
     }
-    CHECK(a.stats().wrongThreadCalls == 11);
+    CHECK(a.stats().wrongThreadCalls == 12);
     CHECK(a.binding().token == token);
     CHECK(a.Detach(token) == D3_OK && f.balanced());
 }
@@ -498,6 +499,38 @@ int draw_from_present(void *arg) {
     call->rc = a.DrawNow(call->token);
     return 0;
 }
+// D3_CopyBytes (additive, R76): a checked memmove for the producer's cached packet bytes; no binding needed.
+void copy_bytes_checks() {
+    unsigned char src[64], dst[64];
+    for (int i = 0; i < 64; ++i) { src[i] = static_cast<unsigned char>(i * 7 + 1); dst[i] = 0; }
+    CHECK(a.CopyBytes(dst, src, 64) == D3_OK && std::memcmp(dst, src, 64) == 0);
+    CHECK(a.CopyBytes(dst, src, 0) == D3_OK);
+    CHECK(a.CopyBytes(dst + 8, dst, 16) == D3_OK && dst[8] == src[0] && dst[23] == src[15]);  // overlap is a memmove
+    CHECK(a.CopyBytes(dst, nullptr, 4) == D3_ERR_ARGS);
+    CHECK(a.CopyBytes(nullptr, src, 4) == D3_ERR_ARGS);
+    CHECK(a.CopyBytes(dst, src, D3_PACKET_MAX_BYTES + 1) == D3_ERR_ARGS);
+    // A read-only page is not a destination; a no-access page is not a source.
+    void *page = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    CHECK(page != nullptr);
+    if (page) {
+        DWORD old = 0;
+        CHECK(VirtualProtect(page, 4096, PAGE_READONLY, &old));
+        CHECK(a.CopyBytes(page, src, 16) == D3_ERR_ARGS);
+        CHECK(a.CopyBytes(dst, page, 16) == D3_OK);
+        CHECK(VirtualProtect(page, 4096, PAGE_NOACCESS, &old));
+        CHECK(a.CopyBytes(dst, page, 16) == D3_ERR_ARGS);
+        CHECK(VirtualFree(page, 0, MEM_RELEASE));
+    }
+    // A range running off the end of the committed region is refused whole.
+    unsigned char *two = static_cast<unsigned char *>(VirtualAlloc(nullptr, 8192, MEM_RESERVE, PAGE_NOACCESS));
+    CHECK(two != nullptr);
+    if (two) {
+        CHECK(VirtualAlloc(two, 4096, MEM_COMMIT, PAGE_READWRITE) != nullptr);
+        CHECK(a.CopyBytes(two + 4096 - 8, src, 16) == D3_ERR_ARGS);
+        CHECK(a.CopyBytes(two + 4096 - 8, src, 8) == D3_OK);
+        CHECK(VirtualFree(two, 0, MEM_RELEASE));
+    }
+}
 void present_nesting_diagnostic() {
     using SetCallback = void (*)(int (*)(void *), void *);
     const auto setCallback = reinterpret_cast<SetCallback>(GetProcAddress(fixture->dxgi, "fake_set_present_callback"));
@@ -573,6 +606,7 @@ int main(int argc, char **argv) {
     run("unknown_registry_version_returns_registry", unknown_registry_version_returns_registry);
     run("stale_token_args", stale_token_args);
     run("present_nesting_diagnostic", present_nesting_diagnostic);
+    run("copy_bytes_checks", copy_bytes_checks);
     {
         char third[MAX_PATH];
         std::snprintf(third, sizeof(third), "build\\unloaded-%lu.dll", GetCurrentProcessId());

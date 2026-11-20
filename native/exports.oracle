@@ -1,6 +1,7 @@
 D3_AbiVersion
 D3_Bind
 D3_BindingInfo
+D3_CopyBytes
 D3_Detach
 D3_DrawNow
 D3_Images

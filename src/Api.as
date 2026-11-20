@@ -130,6 +130,7 @@ namespace Draw3D {
         frame["publishMeanUs"] = g_frameTimes.publishMeanUs;
         frame["renderUs"] = g_frameTimes.renderUs;    // Render(): D3_DrawNow (or vector) + callouts
         frame["renderMeanUs"] = g_frameTimes.renderMeanUs;
+        frame["gameFrame"] = double(Time::FrameCount); // the game's frame counter, for windows in either mode
         frame["budgetSkipped"] = int(g_native.budgetSkipped);
         o["frame"] = frame;
         o["mapEpoch"] = int(g_epoch.epoch);

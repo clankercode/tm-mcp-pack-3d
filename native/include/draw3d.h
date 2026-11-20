@@ -108,6 +108,9 @@ D3_API int32_t __cdecl D3_SetOptions(uint32_t key, float value);
 D3_API int32_t __cdecl D3_Stats(void *out, uint32_t capacity);
 D3_API int32_t __cdecl D3_Images(void *out, uint32_t capacity);
 D3_API const char *__cdecl D3_LastError(void);
+/* Additive in 1.0 (T14b, R76): copy `bytes` from src to dst after checking both ranges (src readable, dst
+ * writable); the producer moves cached packet bytes into its packet block with one call. */
+D3_API int32_t __cdecl D3_CopyBytes(void *dst, const void *src, uint32_t bytes);
 
 #ifdef __cplusplus
 }  // extern "C"

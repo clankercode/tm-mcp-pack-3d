@@ -7,7 +7,6 @@ import time
 
 import pytest
 
-from fixture import DEFAULT_OP_DIR  # noqa: F401  (OPENPLANET_DIR is read by build.sh / fixture.py)
 
 SPHERE = {"id": "s", "kind": "sphere", "center": [0, 0, 0], "radiusM": 2}
 

@@ -15,11 +15,13 @@ CALL = ROOT.parent / "tm-control-mcp/tools/call.py"
 HOST = "127.0.0.1"
 PROC_ROOT = Path("/proc")
 SLUG = "tm-mcp-pack-3d"
-DEFAULT_OPENPLANET_DIR = Path("/home/xertrov/.steam/debian-installation/steamapps/compatdata/2225070/pfx/drive_c/users/steamuser/OpenplanetNext")
 
 
 def bridge_port():
-    port = int(os.environ.get("TM_MCP_PORT") or "30006")
+    raw = os.environ.get("TM_MCP_PORT", "").strip()
+    if not raw:  # fail closed: no default port (30006 is the user's primary game)
+        raise ValueError("TM_MCP_PORT must be set explicitly")
+    port = int(raw)
     if not 1 <= port <= 65535:
         raise ValueError("TM_MCP_PORT must be between 1 and 65535")
     return port
@@ -231,7 +233,9 @@ def reload(dest):
 
 
 if __name__ == "__main__":
-    op_dir = Path(os.environ.get("OPENPLANET_DIR") or DEFAULT_OPENPLANET_DIR)
+    if not os.environ.get("OPENPLANET_DIR", "").strip() or not os.environ.get("TM_MCP_PORT", "").strip():
+        sys.exit("Managed reload refused: set OPENPLANET_DIR and TM_MCP_PORT explicitly (no primary defaults)")
+    op_dir = Path(os.environ["OPENPLANET_DIR"])
     dest = Path(sys.argv[1]) if len(sys.argv) > 1 else op_dir / "Plugins" / SLUG
     log = dest.parent.parent / "Openplanet.log"
     try:

@@ -9,12 +9,14 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests" / "fixtures" / "draw3d-consumer"
-DEFAULT_OP_DIR = "/home/xertrov/.steam/debian-installation/steamapps/compatdata/2225070/pfx/drive_c/users/steamuser/OpenplanetNext"
 FIXTURES = {"draw3d-consumer": "D3Fixture", "draw3d-consumer-b": "D3FixtureB"}
 
 
 def plugins_dir():
-    return Path(os.environ.get("OPENPLANET_DIR") or DEFAULT_OP_DIR) / "Plugins"
+    op = os.environ.get("OPENPLANET_DIR", "").strip()
+    if not op:  # fail closed: never stage into a default (the user's primary) prefix
+        raise RuntimeError("OPENPLANET_DIR must be set explicitly to the lease's OpenplanetNext")
+    return Path(op) / "Plugins"
 
 
 def stage(plugin_id):

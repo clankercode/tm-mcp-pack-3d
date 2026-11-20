@@ -9,6 +9,11 @@ esac
 
 root="$(cd "$(dirname "$0")" && pwd)"
 slug=tm-mcp-pack-3d
+# dev stages AND reloads, so it needs an explicit target (fail closed); release-check keeps the primary default.
+if [[ "$mode" == dev && ( -z "${OPENPLANET_DIR:-}" || -z "${TM_MCP_PORT:-}" ) ]]; then
+    printf 'build.sh dev: set OPENPLANET_DIR and TM_MCP_PORT explicitly (no primary default).\n' >&2
+    exit 2
+fi
 op_dir="${OPENPLANET_DIR:-/home/xertrov/.steam/debian-installation/steamapps/compatdata/2225070/pfx/drive_c/users/steamuser/OpenplanetNext}"
 plugins_dir="$op_dir/Plugins"
 dest="$plugins_dir/$slug"

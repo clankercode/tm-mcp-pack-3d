@@ -24,7 +24,12 @@ MAX_CLI_INPUT = 100_000  # bytes of JSON sent as one call.py argument; larger in
 
 
 def bridge_port():
-    port = int(os.environ.get("TM_MCP_PORT") or "30500")
+    """The bridge port from TM_MCP_PORT. There is no default: an unset port skips the live tests (fail closed),
+    so a plain `pytest` never reaches whichever game happens to listen on a well-known port."""
+    raw = os.environ.get("TM_MCP_PORT", "").strip()
+    if not raw:
+        return None
+    port = int(raw)
     if not 1 <= port <= 65535:
         raise ValueError("TM_MCP_PORT must be between 1 and 65535")
     return port
@@ -99,6 +104,10 @@ def probe(port):
 @pytest.fixture(scope="session")
 def bridge():
     port = bridge_port()
+    if port is None:
+        pytest.skip("game not available (TM_MCP_PORT not set; live tests need an explicit lease port)")
+    if not os.environ.get("OPENPLANET_DIR", "").strip():
+        pytest.skip("game not available (OPENPLANET_DIR not set; live tests stage fixtures into the lease prefix)")
     alive, why = probe(port)
     if not alive:
         pytest.skip(f"game not available ({why})")

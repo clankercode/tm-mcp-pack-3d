@@ -3,9 +3,11 @@
 # Reload a DEV generation and check only SELFCHECK lines it adds to the log.
 set -euo pipefail
 
+# Usage: tools/run-plugin-tests.sh --count   (registry check only; stages nothing)
+#        OPENPLANET_DIR=<lease> TM_MCP_PORT=<port> tools/run-plugin-tests.sh   (stage, reload, check the suite)
 root="$(cd "$(dirname "$0")/.." && pwd)"
-op_dir="${OPENPLANET_DIR:-/home/xertrov/.steam/debian-installation/steamapps/compatdata/2225070/pfx/drive_c/users/steamuser/OpenplanetNext}"
-log="$op_dir/Openplanet.log"
+count_only=0
+[[ "${1:-}" != --count ]] || count_only=1
 suite=tm-mcp-pack-3d
 
 # Compare multisets so omitted, stale, or duplicated registrations fail.
@@ -19,7 +21,14 @@ if [[ -z "$declared" || "$declared" != "$registered" || -n $(uniq -d <<< "$decla
 fi
 count="$(grep -c . <<< "$declared")"
 printf 'registry: %s [Test] functions, all registered\n' "$count"
+(( count_only == 0 )) || exit 0
 
+# Fail closed: staging and reload need an explicit lease; there is no default (the user's primary) prefix.
+[[ -n "${OPENPLANET_DIR:-}" && -n "${TM_MCP_PORT:-}" ]] || {
+    printf 'Refusing to stage: set OPENPLANET_DIR and TM_MCP_PORT explicitly (or use --count).\n' >&2; exit 2;
+}
+op_dir="$OPENPLANET_DIR"
+log="$op_dir/Openplanet.log"
 [[ -r "$log" ]] || { printf 'No readable Openplanet log at %s (set OPENPLANET_DIR).\n' "$log" >&2; exit 1; }
 read -r identity before < <(stat -Lc '%d:%i %s' "$log")
 "$root/build.sh" dev

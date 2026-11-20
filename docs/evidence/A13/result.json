@@ -1,20 +1,44 @@
 {
- "result": "PASS (a, b); c: idle check only",
+ "result": "a PASS; b PARTIAL (empty packet, then nothing, asserted; marks early in the fade not grabbable: window grabs lag ~3 s against a 0.2 s fade); c PARTIAL (idle check only: no live stall seam)",
  "a": {
   "lastPacketBytes": 160,
-  "framesDrawnDelta": 7,
+  "framesDrawnDelta": 9,
   "magentaAfter": 0
  },
  "b": {
   "reuseSuccess": true,
   "lastPacketBytes": 160,
-  "magentaAfter": 0
+  "magentaAfter": 0,
+  "packetsAcceptedDelta": 20,
+  "packetsAfterEmpty": 0,
+  "fadeSamples": [
+   {
+    "t": 0.253,
+    "lastPacketBytes": 160,
+    "packetsAccepted": 25882,
+    "framesDrawn": 24353
+   },
+   {
+    "t": 0.5,
+    "lastPacketBytes": 160,
+    "packetsAccepted": 25882,
+    "framesDrawn": 24353
+   },
+   {
+    "t": 0.803,
+    "lastPacketBytes": 160,
+    "packetsAccepted": 25882,
+    "framesDrawn": 24353
+   }
+  ],
+  "geometryDrawnDuringFade": 0,
+  "earlyFade": "not observed: no geometry packet sampled between CloseScene and the empty packet"
  },
  "c": {
   "note": "no live stall seam; idle 2 s with nothing published",
   "framesDrawnDelta": 0,
-  "missedDelta": 86
+  "missedDelta": 90
  },
  "row": "A13",
- "at": "2026-11-20 17:15:21"
+ "at": "2026-11-20 20:48:33"
 }

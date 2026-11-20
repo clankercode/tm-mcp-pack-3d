@@ -3,49 +3,56 @@
  "rows": [
   {
    "x": -80,
-   "magentaPx": 1489,
-   "span": 242,
+   "magentaPx": 1430,
+   "clumpedPx": 1429,
+   "span": 45,
    "route": "partial",
    "callout": "shown"
   },
   {
    "x": -60,
-   "magentaPx": 19,
-   "span": 7,
+   "magentaPx": 22,
+   "clumpedPx": 20,
+   "span": 6,
    "route": "partial",
    "callout": "shown"
   },
   {
    "x": -40,
-   "magentaPx": 31,
+   "magentaPx": 35,
+   "clumpedPx": 35,
    "span": 7,
    "route": "partial",
    "callout": "shown"
   },
   {
    "x": -20,
-   "magentaPx": 68,
-   "span": 241,
+   "magentaPx": 60,
+   "clumpedPx": 59,
+   "span": 10,
    "route": "partial",
    "callout": "shown"
   },
   {
    "x": 0,
-   "magentaPx": 169,
+   "magentaPx": 171,
+   "clumpedPx": 171,
    "span": 15,
    "route": "partial",
    "callout": "shown"
   },
   {
    "x": 20,
-   "magentaPx": 404,
-   "span": 23,
+   "magentaPx": 384,
+   "clumpedPx": 384,
+   "span": 21,
    "route": "partial",
    "callout": "hiddenBehind"
   },
   {
    "x": 40,
-   "magentaPx": 1590,
+   "magentaPx": 1524,
+   "clumpedPx": 1522,
    "span": 45,
    "route": "partial",
    "callout": "hiddenBehind"
@@ -53,13 +60,15 @@
   {
    "x": 60,
    "magentaPx": 0,
+   "clumpedPx": 0,
    "span": 0,
    "route": "partial",
    "callout": "hiddenBehind"
   },
   {
    "x": 80,
-   "magentaPx": 0,
+   "magentaPx": 1,
+   "clumpedPx": 0,
    "span": 0,
    "route": "behind",
    "callout": "hiddenBehind"
@@ -68,40 +77,45 @@
  "inside": [
   {
    "x": -40,
-   "magentaPx": 31,
+   "magentaPx": 35,
+   "clumpedPx": 35,
    "span": 7,
    "route": "partial",
    "callout": "shown"
   },
   {
    "x": -20,
-   "magentaPx": 68,
-   "span": 241,
+   "magentaPx": 60,
+   "clumpedPx": 59,
+   "span": 10,
    "route": "partial",
    "callout": "shown"
   },
   {
    "x": 0,
-   "magentaPx": 169,
+   "magentaPx": 171,
+   "clumpedPx": 171,
    "span": 15,
    "route": "partial",
    "callout": "shown"
   },
   {
    "x": 20,
-   "magentaPx": 404,
-   "span": 23,
+   "magentaPx": 384,
+   "clumpedPx": 384,
+   "span": 21,
    "route": "partial",
    "callout": "hiddenBehind"
   },
   {
    "x": 40,
-   "magentaPx": 1590,
+   "magentaPx": 1524,
+   "clumpedPx": 1522,
    "span": 45,
    "route": "partial",
    "callout": "hiddenBehind"
   }
  ],
  "row": "A3",
- "at": "2026-11-20 16:57:20"
+ "at": "2026-11-20 20:55:51"
 }

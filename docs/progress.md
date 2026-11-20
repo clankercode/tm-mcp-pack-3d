@@ -1124,9 +1124,11 @@ Running report: `.superpowers/sdd/2026-11-19-draw3d-pack/task-14-report.md`.
 - **Eligibility** (R74): `kGatesPassed = {G0, G1, G2, G3, G4}`; budgets are a separate quality bar (T14b).
   The user's main game is unaffected either way: non-dev mode has no `Dev::` and renders vector.
 - **Performance:** all four spec 08 budgets missed (`docs/evidence/perf.md`) → T14b.
-- **Acceptance** (`tests/live/test_acceptance.py`, `docs/evidence/A<n>/result.json`): A1–A6, A8–A11, A13
-  (a, b; c idle-only: no live stall seam), A14 PASS; A12 PASS (team-lead taste review); A7 SKIP (owner's lease
-  configuration); A16 SKIP (covered by AS `UnknownBuild_NoRead`); A15 PASS 12/12 (extent 0.50–0.67); A17 PASS 6/6.
+- **Acceptance** (`tests/live/test_acceptance.py`, `docs/evidence/A<n>/result.json`; dispositions match result.json):
+  A1, A3–A6, A8–A11, A14 PASS; A2 PARTIAL (test-drive PASS, solo play not tested); A12 PASS (team-lead taste
+  review); A13 a PASS, b PARTIAL (empty packet then nothing asserted; marks early in the 0.2 s fade not grabbable),
+  c PARTIAL (idle only: no live stall seam); A7 SKIP (owner's lease configuration); A16 SKIP (covered by AS
+  `UnknownBuild_NoRead`); A15 PASS 12/12 (extent 0.50–0.67); A17 PASS 6/6.
   Harness fixes (not product): A3 pure-magenta mask; A4 tint over the 3D view only; A15 extent from projected
   drawn geometry (Inspect screenBox is a bounding sphere), replay waits for marks gone/back and compares on the
   mark pixels; A17 evaluator mirrors the whole-lap end pose. The new lease runs on a nested KWin/Xwayland
@@ -1134,3 +1136,14 @@ Running report: `.superpowers/sdd/2026-11-19-draw3d-pack/task-14-report.md`.
   viewport from `Draw3D.Project`.
 - **Spec 04** (R75): follow evaluator step 2 now states that a `loop` exactly on a completed lap shows the path
   end (0c7e45c), matching Clock.as.
+- **Fix round 1** (T14 review: Spec FAIL narrow / Quality Needs fixes). `evidence.capture` rejects any grab
+  byte-identical to an earlier one in the run (retry, then `StaleGrab`): the first A8 compared two identical grabs
+  and A5 had repeated orbit frames. Reruns on DLL draw3d_0100_f58a7508 (DEV 201/0): A8 PASS (native vs vector differ
+  0.39 %, vector covers 99.99 % of the native footprint), A5 PASS (fresh frames, 0 duplicates in 54 raws), A3 PASS
+  (span of drawn geometry asserted, max 45 px; lone UI-edge pixels excluded by a clump rule), A13 (b) asserts lastPacketBytes 160, a
+  packetsAccepted delta and nothing after the empty packet, A14 PASS with budgetSkipped 0 after the empty packet,
+  A17 PASS with a live once-arrival bracket and a capture per case. Dispositions corrected (A2, A13). Minors: M1
+  spec 03 drawThreadId is the recorded calling thread; M4 unbind clears presentNested/drawThreadId (lifecheck +10
+  checks, 556); M5 budgetSkipped reset on the empty path; M6 A14 comment (56 = 66 − 10 culled); M8 G2 covers 12 %
+  of the frame (gates.md); M9 x_env keeps the game's XAUTHORITY when it has one. Native ladder green (unit 35, packet
+  1128, lifecheck 556, device 16, loadcheck 35, render 496).

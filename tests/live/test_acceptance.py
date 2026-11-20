@@ -182,18 +182,28 @@ def test_a3_route_through_near_plane(editor, run_token):
             # Pure #FF00FF only: shading keeps green <= 4 on drawn tube pixels (p95), while dim purple scenery that
             # the loose G.magenta test also catches sits at green 39-68 (l5, 2026-11-20).
             m = G.magenta(im) & (im[..., 1] < 30)
-            ys, xs = np.nonzero(m)
+            # Drawn geometry is clumps; a lone pixel on an editor UI panel's anti-aliased edge also passes the
+            # colour test (l5 2026-11-20: one px at a white|blue panel edge, in one of the two settled grabs).
+            pad = np.pad(m, 1).astype(np.uint8)
+            near = sum(pad[1 + dy:pad.shape[0] - 1 + dy, 1 + dx:pad.shape[1] - 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+            clumped = m & (near >= 3)
+            ys, xs = np.nonzero(clumped)  # the span of drawn geometry, not of stray UI-edge pixels
             o = objs_by_id(inspect(b, scene))
             # Stretched/mirrored geometry shows as magenta spanning (nearly) the whole frame width at a single row band,
             # or magenta when the whole route is behind the camera.
             span = int(xs.max() - xs.min()) if len(xs) else 0
-            rows.append({"x": x, "magentaPx": int(m.sum()), "span": span, "route": o["r"]["state"], "callout": o["c"]["callout"]})
+            rows.append({"x": x, "magentaPx": int(m.sum()), "clumpedPx": int(clumped.sum()), "span": span,
+                         "route": o["r"]["state"], "callout": o["c"]["callout"]})
             shots.append(p)
         record("A3", rows=rows)
         for r in rows:
             if r["route"] == "behind":
-                assert r["magentaPx"] == 0, r  # nothing drawn from geometry behind the camera
+                assert r["clumpedPx"] == 0, r  # nothing drawn from geometry behind the camera
         inside = [r for r in rows if -60 < r["x"] < 60]
+        # Stretched/mirrored geometry is a band across (nearly) the whole width; the tube seen end-on stays local
+        # (max 242 px of 1920 on l5, 2026-11-20).
+        width = G.rgb(shots[0]).shape[1]
+        assert all(r["span"] < 0.5 * width for r in rows), rows
         assert all(r["callout"] != "shown" or r["route"] != "behind" for r in rows)
         # The callout's anchor (route centre) is behind the camera once we have passed it: it hides.
         assert any(r["callout"].startswith("hidden") for r in rows if r["x"] > 0), rows
@@ -308,14 +318,27 @@ def test_a8_vector_fallback(editor, run_token):
         b.ok("SetPluginSetting", {"id": "tm-mcp-pack-3d", "varName": "Renderer", "value": 2, "save": False})
         ev.wait_status(b, lambda s: s["renderer"]["mode"] == "vector", 20, "vector")
         s = ev.status(b)
-        vector = grab(b, "A8", "vector")
-        A, V = G.rgb(native), G.rgb(vector)
-        # Recognisable: the drawn marks cover the same screen regions (compare the masks of strongly tinted pixels
-        # against the scene-free frame is not available here, so compare the two renders' stroke/box footprints).
-        diff = np.abs(A - V).max(axis=2) > 40
-        record("A8", result="PASS", renderer=s["renderer"], differingFraction=float(diff.mean()))
+        # Grabs lag the renderer switch (gates.settled); wait until the 3D band differs from the native grab.
+        vector = until_band_changes(b, RAW / "A8" / "vector.png", native)
+        ev.preview(vector, EVID / "A8" / "vector.jpg")
+        b.call("Draw3D.CloseScene", {"scene": scene})
+        bare = until_band_changes(b, RAW / "A8" / "no-marks.png", vector)
+        A, V, Z = (G.rgb(p)[BAND] for p in (native, vector, bare))
+        # The marks' footprint: native pixels that differ from the scene-free grab. Vector must draw on most of the
+        # same footprint (recognisable) while the two renders are not the same frame (a stale grab is identical).
+        marks = np.abs(A - Z).max(axis=2) > 40
+        vec_marks = np.abs(V - Z).max(axis=2) > 40
+        overlap = float((marks & vec_marks).sum() / max(1, marks.sum()))
+        diff = float((np.abs(A - V).max(axis=2) > 40).mean())
+        ok = s["renderer"]["mode"] == "vector" and s["renderer"].get("reason") == "disabled_by_setting" \
+            and marks.sum() > 2000 and 0 < diff < 0.05 and overlap > 0.5
+        record("A8", result="PASS" if ok else "FAIL", renderer=s["renderer"], differingFraction=diff,
+               markPx=int(marks.sum()), vectorOverlap=overlap,
+               md5={"native": ev.pixel_md5(native), "vector": ev.pixel_md5(vector), "noMarks": ev.pixel_md5(bare)})
         assert s["renderer"]["mode"] == "vector" and s["renderer"].get("reason") == "disabled_by_setting", s["renderer"]
-        assert diff.mean() < 0.05, float(diff.mean())
+        assert marks.sum() > 2000, int(marks.sum())
+        assert 0 < diff < 0.05, diff          # different frames (not a stale repeat), same picture
+        assert overlap > 0.5, overlap         # vector draws over most of the native footprint
     finally:
         b.ok("SetPluginSetting", {"id": "tm-mcp-pack-3d", "varName": "Renderer", "value": 0, "save": False})
         b.call("Draw3D.CloseScene", {"scene": scene})
@@ -407,19 +430,37 @@ def test_a13_frame_freshness(editor, run_token):
     out["a"] = {"lastPacketBytes": n1["lastPacketBytes"], "framesDrawnDelta": n1["framesDrawn"] - n0["framesDrawn"],
                 "magentaAfter": int(G.magenta(G.rgb(after)).sum())}
     assert n1["lastPacketBytes"] == 160, n1  # header-only packet: the empty packet
-    # (b) default fade: the name is reusable at once; marks visible early in the fade, gone after 0.2 s.
+    # (b) default fade (0.2 s): the name is reusable at once; marks still drawn early in the fade, gone after,
+    # then exactly one empty packet. Window grabs lag ~3 s, so "early in the fade" is observed on the packet
+    # stream (geometry packets drawn after CloseScene, before the empty one), not on pixels.
     scene = f"{run_token}-a13b"
     create(b, scene, geo)
     time.sleep(1.5)
+    n0 = ev.status(b)["native"]
     b.ok("Draw3D.CloseScene", {"scene": scene})
     reuse = b.call("Draw3D.CreateScene", {"scene": scene, "scope": "session", "ttlSec": 60, "objects": [], "replace": False})
     out["b"] = {"reuseSuccess": reuse.get("success")}
     assert reuse.get("success"), reuse
     b.call("Draw3D.CloseScene", {"scene": scene})
-    time.sleep(1.0)
+    fading, t0 = [], time.monotonic()
+    while time.monotonic() - t0 < 0.6:
+        n = ev.status(b)["native"]
+        fading.append({"t": round(time.monotonic() - t0, 3), "lastPacketBytes": n["lastPacketBytes"],
+                       "packetsAccepted": n["packetsAccepted"], "framesDrawn": n["framesDrawn"]})
+    time.sleep(0.5)
     nb = ev.status(b)["native"]
+    time.sleep(1.5)
+    nz = ev.status(b)["native"]
     gone = G.settled(b, RAW / "A13" / "b-after.png", expect_mark=False)
-    out["b"].update({"lastPacketBytes": nb["lastPacketBytes"], "magentaAfter": int(G.magenta(G.rgb(gone)).sum())})
+    early = [f for f in fading if f["lastPacketBytes"] > 160 and f["framesDrawn"] > n0["framesDrawn"]]
+    out["b"].update({"lastPacketBytes": nb["lastPacketBytes"], "magentaAfter": int(G.magenta(G.rgb(gone)).sum()),
+                     "packetsAcceptedDelta": nb["packetsAccepted"] - n0["packetsAccepted"],
+                     "packetsAfterEmpty": nz["packetsAccepted"] - nb["packetsAccepted"],
+                     "fadeSamples": fading, "geometryDrawnDuringFade": len(early)})
+    assert nb["lastPacketBytes"] == 160, nb                         # the last packet is the empty one
+    assert nb["packetsAccepted"] - n0["packetsAccepted"] >= 1, out["b"]
+    assert nz["packetsAccepted"] == nb["packetsAccepted"], out["b"]   # exactly one empty packet, then nothing
+    assert out["b"]["magentaAfter"] == 0, out["b"]
     # (c) a 2 s publish stall: no packet drawn twice, later frames show no stale marks. The DEV build exposes no
     # stall seam on the live path; the DLL's claim-once rule is exercised by the native packet tests
     # (packet_claim: a slot is claimed once; missedOpportunities counts frames without a new packet).
@@ -430,7 +471,11 @@ def test_a13_frame_freshness(editor, run_token):
                 "missedDelta": z["missedOpportunities"] - a["missedOpportunities"]}
     assert z["framesDrawn"] == a["framesDrawn"], out["c"]  # nothing redrawn from an old packet
     ev.preview(after, EVID / "A13" / "a-after.jpg")
-    record("A13", result="PASS (a, b); c: idle check only", **out)
+    out["b"]["earlyFade"] = ("geometry packets drawn after CloseScene, before the empty packet" if early else
+                             "not observed: no geometry packet sampled between CloseScene and the empty packet")
+    record("A13", result="a PASS; b PARTIAL (empty packet, then nothing, asserted; marks early in the fade not "
+           "grabbable: window grabs lag ~3 s against a 0.2 s fade); "
+           "c PARTIAL (idle check only: no live stall seam)", **out)
 
 
 # ---- A14 --------------------------------------------------------------------------------------------------------
@@ -439,7 +484,8 @@ def test_a14_over_budget_scene(editor, run_token):
     b, scene = editor, f"{run_token}-a14"
     # The 300 K solid-vertex budget: a sphere tessellates to 16 × 7 × 6 = 672 solid vertices (Tessellate.as), so
     # 512 spheres (the per-scene object limit) need 344 064; whole spheres are admitted in draw order up to
-    # floor(300000 / 672) = 446 and the remaining 66 are skipped for the frame.
+    # floor(300000 / 672) = 446 (solidVerts 299 712). Of the 66 after them, budgetSkipped counts only those that would
+    # have drawn (on screen, partial or too small; Tessellate.Drawable): 56 on l5, the other 10 are culled anyway.
     objs = [{"id": f"s{i}", "kind": "sphere", "center": [TX - 40 + (i % 32) * 2.5, TY + 2, TZ - 20 + (i // 32) * 2.5],
              "radiusM": 0.6, "outlinePx": 0, "color": "info"} for i in range(512)]
     try:
@@ -456,6 +502,14 @@ def test_a14_over_budget_scene(editor, run_token):
         assert s["frame"]["budgetSkipped"] > 0, s["frame"]
         assert n["solidVerts"] <= 300000 < n["solidVerts"] + 672, n
         assert n["packetsRejected"] == 0, n
+        # The empty packet resets the count (T14 review M5): nothing visible, nothing skipped.
+        b.call("Draw3D.CloseScene", {"scene": scene})
+        ev.wait_status(b, lambda st: st["native"]["lastPacketBytes"] == 160, 10, "empty packet")
+        after = ev.status(b)["frame"]["budgetSkipped"]
+        record("A14", result="PASS" if after == 0 else "FAIL", budgetSkipped=s["frame"]["budgetSkipped"],
+               solidVerts=n["solidVerts"], packetsRejected=n["packetsRejected"], budgetSkippedAfterEmpty=after,
+               capture=str(p.relative_to(ev.ROOT)))
+        assert after == 0, after
     finally:
         b.call("Draw3D.CloseScene", {"scene": scene})
 
@@ -588,8 +642,8 @@ def follow_fraction(scene_time, D, loop, kind, start_t, delay):
     if loop == "once":
         q = min(p, 1.0)
     elif loop == "loop":
-        # A lap that has just completed shows the end, as once does at its arrival (Clock.as, reviewed in Task 6
-        # round 1, 0c7e45c; spec 04 step 2 still reads p - floor(p), which would show the start).
+        # A lap that has just completed shows the end, as once does at its arrival (spec 04 step 2, R75; Clock.as
+        # 0c7e45c).
         q = 1.0 if p >= 1 and abs(p - round(p)) <= 1e-6 else p - math.floor(p)
     else:
         r = p - 2 * math.floor(p / 2)
@@ -619,25 +673,42 @@ def test_a17_follow_matches_evaluator(editor, run_token, loop, kind, start_t, de
              "follow": {"path": "r", "durationSec": D, "loop": loop, "ease": kind, "startT": start_t, "delaySec": delay}}],
             fade=0)
         length = b.ok("Draw3D.SamplePath", {"scene": scene, "id": "r", "at": [1.0]})["lengthM"]
-        rows = []
-        for T in times:
+
+        def sphere_px(T, f):
+            """Live sphere centre and the expected pixel of path fraction f, at manual scene time T."""
             b.ok("Draw3D.SetPlayback", {"scene": scene, "action": "manual", "timeSec": T})
-            f = follow_fraction(T, D, loop, kind, start_t, delay)
             want = b.ok("Draw3D.SamplePath", {"scene": scene, "id": "r", "at": [f]})["samples"][0]["pos"]
             proj = b.ok("Draw3D.Project", {"points": [want]})
-            px = proj["points"][0]["px"]
-            o = objs_by_id(inspect(b, scene))["s"]
             vp = proj["viewport"]["w"], proj["viewport"]["h"]  # the lease's game viewport (1920x1058 on a nested KWin)
-            bb = o["screenBox"]
-            cx, cy = (bb[0] + bb[2]) / 2 * vp[0], (bb[1] + bb[3]) / 2 * vp[1]
-            err = math.hypot(cx - px[0], cy - px[1])
-            rows.append({"t": T, "fraction": f, "expectedPx": px, "spherePx": [cx, cy], "errPx": err})
-        row = f"A17/{loop}-{start_t}-d{delay}"
-        record(row, result="PASS" if all(r["errPx"] <= 1.0 for r in rows) else "FAIL", lengthM=length, rows=rows)
-        assert all(r["errPx"] <= 1.0 for r in rows), rows
+            bb = objs_by_id(inspect(b, scene))["s"]["screenBox"]
+            return [(bb[0] + bb[2]) / 2 * vp[0], (bb[1] + bb[3]) / 2 * vp[1]], proj["points"][0]["px"]
+
+        rows = []
+        for T in times:
+            f = follow_fraction(T, D, loop, kind, start_t, delay)
+            c, px = sphere_px(T, f)
+            rows.append({"t": T, "fraction": f, "expectedPx": px, "spherePx": c, "errPx": math.hypot(c[0] - px[0], c[1] - px[1])})
+        ok = all(r["errPx"] <= 1.0 for r in rows)
+        bracket = None
         if loop == "once":
+            # Arrival bracket on the live sphere: short of the end just before the spec's arrival time, at the end
+            # at it and after it (spec 04: once arrives at delaySec + (1 − E⁻¹(startT)) × D and holds).
             arrive = delay + (1 - ease_inv(start_t, kind)) * D
-            assert follow_fraction(arrive, D, loop, kind, start_t, delay) == pytest.approx(1.0)
+            bracket = []
+            # 0.5 s before: inOut is nearly still at the end (E'(1) = 0), so 0.1 s before is under a pixel away.
+            for T in (arrive - 0.5, arrive, arrive + 0.5):
+                c, end = sphere_px(T, 1.0)
+                bracket.append({"t": T, "spherePx": c, "endPx": end, "distPx": math.hypot(c[0] - end[0], c[1] - end[1])})
+            ok = ok and bracket[0]["distPx"] > 2.0 and bracket[1]["distPx"] <= 1.0 and bracket[2]["distPx"] <= 1.0
+        b.ok("Draw3D.SetPlayback", {"scene": scene, "action": "manual", "timeSec": times[len(times) // 2]})
+        row = f"A17/{loop}-{start_t}-d{delay}"
+        shot = grab(b, row, "follow", preview=True)
+        record(row, result="PASS" if ok else "FAIL", lengthM=length, rows=rows, arrival=bracket,
+               capture=str(shot.relative_to(ev.ROOT)))
+        assert all(r["errPx"] <= 1.0 for r in rows), rows
+        if bracket:
+            assert bracket[0]["distPx"] > 2.0, bracket   # not yet at the end just before arrival
+            assert bracket[1]["distPx"] <= 1.0 and bracket[2]["distPx"] <= 1.0, bracket  # arrives, then holds
     finally:
         b.call("Draw3D.CloseScene", {"scene": scene})
 

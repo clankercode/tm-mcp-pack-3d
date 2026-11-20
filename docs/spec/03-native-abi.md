@@ -220,13 +220,16 @@ with no ABI version change (ruling R68): a caller that passes 92 bytes gets the 
 with 100 bytes or more it gets the trailing fields too, and readers use them only when `size` ≥ 100.
 
 **Gate G0 diagnostic.** With `DIAG_PRESENT` on (DEV builds set it before `D3_Bind`), the first
-`D3_DrawNow` of each binding records `drawThreadId` and scans its own live stack, from its frame to the thread's
+`D3_DrawNow` of each binding records the calling thread as `drawThreadId` (the thread that draws; the native side has
+no other notion of a draw thread) and scans its own live stack, from its frame to the thread's
 stack base (at most 256 KiB). `RtlCaptureStackBackTrace` is not used: live, it stops two frames up, at
 Openplanet's script-call stub, which has no unwind data. `presentNested` is 1 when a stack slot holds a return
 address (the bytes before it are a call) inside the routine that the swapchain's Present slot (vtable slot 8) points
 at, i.e. inside whatever Present hook runs Openplanet's frame and plugin `Render()` before the original Present;
-2 when none does; 0 when the slot cannot be read, when the scan runs on any thread other than `drawThreadId`, or when
-the stack bounds cannot be read (0, never 2). Module identity alone is not used, because AngelScript calls
+2 when none does; 0 when the slot cannot be read or the stack bounds cannot be read (0, never 2). The scan's thread
+check compares against the id just recorded, so in `D3_DrawNow` it always matches: it guards the scan routine's other
+callers (tested off-thread → 0), not a separate draw-thread identity. Unbinding clears both fields (0, 0), so a rebind
+reads 0 until its own first draw. Module identity alone is not used, because AngelScript calls
 from `Update()` also run on Openplanet.dll frames. The routine's body is taken to lie within 4 KiB of its entry
 (a larger body reads as 2); a stale return address left in a live frame could read as 1, which the `Update()`
 control in the T14 probe did not show.

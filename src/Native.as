@@ -457,6 +457,7 @@ namespace Draw3D {
             uint bytes = 0;
             bool empty = snap is null || snap.empty || snap.cam is null || !snap.cam.ok;
             if (empty) {
+                budgetSkipped = 0; // nothing visible, nothing skipped (Status.frame must not keep the last count)
                 if (lastSubmitEmpty) return;
                 bytes = writer.EncodeEmpty(seq + 1);
             } else {

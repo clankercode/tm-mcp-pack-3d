@@ -94,6 +94,10 @@ Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGates
 - B window counters: {'drawOpportunities': 504, 'framesDrawn': 504, 'missedOpportunities': 0, 'packetsAccepted': 504, 'packetsRejected': 0}
 - B window counters: {'drawOpportunities': 500, 'framesDrawn': 500, 'missedOpportunities': 0, 'packetsAccepted': 500, 'packetsRejected': 0}
 - R39 parked gaps stay parked (not re-tested here).
+- **Limitation (T14 review M8):** the live comparison covers only the opaque game UI, 12% of the frame. The 3D view drifts
+  up to 255 LSB between grabs, so state leaking into the game's 3D pass (blend, depth, rasterizer on scene geometry) is not
+  observed live; that part of G2 rests on the per-path native sentinels (`state_restore_sentinels`). Also, grabs were not
+  then rejected for byte-identical repeats (fix round 1 added that to `evidence.capture`).
 - Captures (raw, not committed): `docs/evidence/raw/gates/G2/try0/A-0.png`, `docs/evidence/raw/gates/G2/try0/A-2.png`, `docs/evidence/raw/gates/G2/try0/A-4.png`, `docs/evidence/raw/gates/G2/try0/A-6.png`, `docs/evidence/raw/gates/G2/try0/A-7.png`, `docs/evidence/raw/gates/G2/try0/A-8.png`, `docs/evidence/raw/gates/G2/try0/B-1.png`, `docs/evidence/raw/gates/G2/try0/B-3.png`, `docs/evidence/raw/gates/G2/try0/B-5.png`, `docs/evidence/raw/gates/G2/try0/A-rot135.png`, `docs/evidence/raw/gates/G2/try0/A-rot225.png`
 - Previews: `docs/evidence/gates/G2/B-pass-every-frame.jpg`
 

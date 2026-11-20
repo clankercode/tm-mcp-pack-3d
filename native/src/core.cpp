@@ -62,6 +62,9 @@ void release_binding() {
     release(g.ctx);
     release(g.device);
     g.stats.msaa = g.stats.overlayW = g.stats.overlayH = g.stats.backbufferFormat = 0;
+    // The G0 diagnostic belongs to this binding: unknown until the next binding's first draw.
+    g.stats.presentNested = D3_NESTED_UNKNOWN;
+    g.stats.drawThreadId = 0;
     g.diagDone = false;
     registry_mark_idle(g.entry);
 }

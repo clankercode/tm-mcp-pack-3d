@@ -535,6 +535,12 @@ void present_nesting_diagnostic() {
     std::memcpy(&size, old, sizeof(size));
     CHECK(size == D3_STATS_SIZE_V1_0 && old[D3_STATS_SIZE_V1_0] == 0xAB);
     CHECK(a.Detach(token) == D3_OK && f.balanced());
+    // Cleared with the binding: a rebind reads UNKNOWN until its own first draw, never the old verdict.
+    CHECK(a.stats().presentNested == D3_NESTED_UNKNOWN && a.stats().drawThreadId == 0);
+    CHECK(bind(a, f, token) == D3_OK);
+    CHECK(a.stats().presentNested == D3_NESTED_UNKNOWN && a.stats().drawThreadId == 0);
+    CHECK(a.DrawNow(token) == D3_OK && a.stats().presentNested == D3_NESTED_NO);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
     CHECK(a.SetOptions(D3_DIAG_PRESENT, 0.f) == D3_OK);
     idle(a);
 }

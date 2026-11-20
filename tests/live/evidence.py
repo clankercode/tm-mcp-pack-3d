@@ -4,6 +4,7 @@ Captures are window grabs of the LEASED instance only: the game's TakeScreenshot
 end-of-frame native drawing or NanoVG. The instance is selected by TM_INSTANCE from OPENPLANET_DIR
 (.../compatdata-<N>/...), never guessed. The Openplanet overlay is hidden for the grab and restored after.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -29,12 +30,16 @@ def x_env(env_bytes):
     """X environment for the game's own display: a lease may run on a nested KWin/Xwayland (:100+N), so the
     inherited desktop DISPLAY/XAUTHORITY would find no window (tmc instance_x_env does the same)."""
     env = dict(os.environ)
-    for kv in env_bytes:
-        if kv.startswith(b"DISPLAY="):
-            d = kv.split(b"=", 1)[1].decode()
-            if d and d != env.get("DISPLAY"):
-                env["DISPLAY"] = d
-                env.pop("XAUTHORITY", None)
+    game = dict(kv.split(b"=", 1) for kv in env_bytes if b"=" in kv)
+    d = game.get(b"DISPLAY", b"").decode()
+    if d and d != env.get("DISPLAY"):
+        env["DISPLAY"] = d
+        # The game's own XAUTHORITY when it has one; a nested Xwayland started without auth has none.
+        xa = game.get(b"XAUTHORITY", b"").decode()
+        if xa:
+            env["XAUTHORITY"] = xa
+        else:
+            env.pop("XAUTHORITY", None)
     return env
 
 
@@ -82,8 +87,38 @@ def describe(bridge):
     }
 
 
-def capture(bridge, out, frames=1, interval_ms=500, hide_overlay=True):
-    """Window-grab the lease into `out` (a .png path, or a prefix for frames > 1). Returns the written paths."""
+SEEN = {}  # pixel md5 -> first file, for every grab in this run
+
+
+def pixel_md5(path):
+    from PIL import Image
+    return hashlib.md5(Image.open(path).convert("RGB").tobytes()).hexdigest()
+
+
+class StaleGrab(RuntimeError):
+    pass
+
+
+def capture(bridge, out, frames=1, interval_ms=500, hide_overlay=True, retries=4):
+    """Window-grab the lease into `out` (a .png path, or a prefix for frames > 1). Returns the written paths.
+
+    A live game view never repeats byte for byte (a static editor view changes ~1.4 M px between grabs 0.5 s
+    apart, l5 2026-11-20), so a grab identical to ANY earlier grab in this run is the Wine/X window buffer not
+    yet updated: it is retried, and StaleGrab is raised if it stays identical."""
+    for attempt in range(retries + 1):
+        paths = _capture_once(bridge, out, frames, interval_ms, hide_overlay)
+        sums = [pixel_md5(p) for p in paths]
+        dupes = [(p, SEEN[h]) for p, h in zip(paths, sums) if h in SEEN] + \
+                [(p, q) for i, (p, h) in enumerate(zip(paths, sums)) for q, g in zip(paths[:i], sums[:i]) if g == h]
+        if not dupes:
+            for p, h in zip(paths, sums):
+                SEEN[h] = p
+            return paths
+        time.sleep(1.0 + attempt)
+    raise StaleGrab(f"grab stayed byte-identical to an earlier grab: {dupes[0][0]} == {dupes[0][1]}")
+
+
+def _capture_once(bridge, out, frames, interval_ms, hide_overlay):
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     pid, xid, xenv = lease_window()

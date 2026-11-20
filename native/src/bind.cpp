@@ -150,15 +150,26 @@ uint32_t present_nesting(IDXGISwapChain *swapchain) {
     std::memcpy(slots, vtable, sizeof(slots));
     const auto present = reinterpret_cast<uintptr_t>(slots[kPresentSlot]);
     if (!present || !checked_range(slots[kPresentSlot], 1, executable_protection)) return D3_NESTED_UNKNOWN;
-    // Nested means a return address inside the Present routine itself (the hook Openplanet installed in slot 8,
-    // which calls plugin Render() and then the original Present). Module identity is not enough: AngelScript
-    // calls from Update() also have Openplanet.dll frames. The routine's body is assumed to lie within 4 KiB of
-    // its entry; a larger body would read as NO (a false negative, never a false positive).
-    void *frames[62];
-    const USHORT n = RtlCaptureStackBackTrace(0, 62, frames, nullptr);
-    for (USHORT i = 0; i < n; ++i) {
-        const auto pc = reinterpret_cast<uintptr_t>(frames[i]);
-        if (pc > present && pc - present < 0x1000) return D3_NESTED_YES;
+    // Nested means a return address inside the Present routine itself (whatever hook sits in slot 8, which runs
+    // Openplanet's frame and plugin Render() before the original Present). Module identity is not enough:
+    // AngelScript calls from Update() also have Openplanet.dll frames. RtlCaptureStackBackTrace cannot be used:
+    // live, it stops at Openplanet's script-call stub (no unwind data), two frames up. So the live stack is
+    // scanned raw, from here to the thread's stack base: a slot counts when it lies within 4 KiB after the
+    // routine's entry and the bytes before it are a call (e8 rel32, or ff /2 of 2, 3, 6 or 7 bytes). A larger
+    // routine reads as NO; a stale slot in a live frame could read as YES (the Update() control on l5 had none).
+    const auto *tib = reinterpret_cast<const NT_TIB *>(NtCurrentTeb());
+    const auto top = reinterpret_cast<uintptr_t>(tib->StackBase);
+    auto at = reinterpret_cast<uintptr_t>(__builtin_frame_address(0)) & ~uintptr_t(7);
+    constexpr uintptr_t kScanBytes = 256 * 1024;
+    const uintptr_t end = top - at > kScanBytes ? at + kScanBytes : top;
+    for (; at + sizeof(uintptr_t) <= end; at += sizeof(uintptr_t)) {
+        uintptr_t pc;
+        std::memcpy(&pc, reinterpret_cast<const void *>(at), sizeof(pc));
+        if (pc <= present || pc - present >= 0x1000 || pc - present < 8) continue;
+        if (!checked_range(reinterpret_cast<const void *>(pc - 7), 7, executable_protection)) continue;
+        const auto *c = reinterpret_cast<const unsigned char *>(pc);
+        const auto ff2 = [c](int len) { return c[-len] == 0xff && (c[-len + 1] & 0x38) == 0x10; };
+        if (c[-5] == 0xe8 || ff2(2) || ff2(3) || ff2(6) || ff2(7)) return D3_NESTED_YES;
     }
     return D3_NESTED_NO;
 }

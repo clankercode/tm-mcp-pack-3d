@@ -117,9 +117,12 @@ namespace Tests {
         if (r != "disabled_by_setting") throw("vector setting: " + r);
         r = n.Gate(Draw3D::RendererChoice::Auto, false, true, false);
         if (r != "signature_mode") throw("signature mode: " + r);
-        r = n.Gate(Draw3D::RendererChoice::Auto, true, false, false);
-        if (r != "gate_failed:G0") throw("release without gate evidence: " + r);
         if (n.libTried) throw("No DLL load before the gates pass");
+        // Release: the first of G0–G3 missing from the table, in order; the compiled table has all four.
+        const array<string> noG0 = {"G1", "G2", "G3", "G4"}, noG2 = {"G0", "G1", "G3"};
+        if (Draw3D::FirstFailedGate(false, noG0) != "G0") throw("release without G0 evidence");
+        if (Draw3D::FirstFailedGate(false, noG2) != "G2") throw("release without G2 evidence");
+        if (Draw3D::FirstFailedGate(false) != "") throw("release with G0–G3 compiled in is eligible");
         if (env.samples != 0) throw("Gating made private reads");
         if (Draw3D::FirstFailedGate(true) != "") throw("DEV builds are eligible so the gates can run");
     }

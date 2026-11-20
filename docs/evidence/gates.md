@@ -1,4 +1,21 @@
+# Draw3D runtime gates (spec 08 § Runtime gates)
 
+<!-- SUMMARY BEGIN -->
+
+| Gate | Question | Result | Claim |
+|---|---|---|---|
+| G0 | D3_DrawNow() from Render() inside the game's Present | **PASS** | Observed |
+| G1 | alignment during fast motion; packet freshness | **PASS** | Observed |
+| G2 | context state restored | **PASS** | Observed (live, over the static pixels) + Exercised (per-path sentinels) |
+| G3 | callouts above native marks | **PASS** | Observed |
+| G4 | export owner attribution | **PASS** | Observed |
+| G5 | map epoch transitions | **PASS** | Observed |
+| G6 | .op install loads its DLL | **NOT TESTED** |  |
+| G7 | coexistence with EppLines | **PASS** | Observed |
+
+Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGatesPassed` in `src/BuildProfiles.as`. Sections below are appended per run; the newest section for a gate is the result.
+
+<!-- SUMMARY END -->
 ## G1: PASS (Observed)
 
 *Does the native draw stay aligned with the snapshot camera during fast motion, and do frames get their packet?*
@@ -687,5 +704,117 @@
    "card": 44177
   }
  ]
+}
+```
+
+## G0: FAIL (Observed)
+
+*Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
+
+- box: projected corner bounds (np.float64(818.3), np.float64(375.1), np.float64(1101.7), np.float64(615.4)), magenta pixel bounds (np.int64(818), np.int64(375), np.int64(1102), np.int64(615)), worst edge error 0.4 px (budget 4 px), 49398 px
+- path: nearest green pixel to each projected vertex [0.2, 0.5, 0.6] px (budget 5 px)
+- 600-frame window: {'drawOpportunities': 1442, 'framesDrawn': 1442, 'missedOpportunities': 0, 'packetsAccepted': 1442, 'packetsRejected': 0}; box pixel counts across 8 grabs [49398, 49412, 49439, 49474, 49452, 49428, 49469, 49482] (spread 0.0017, budget 0.01)
+- wrongThreadCalls 0 (must be 0: every D3_* call on the one owner thread)
+- game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live empty-packet diff (G2); see G2
+- nested inside Present (DEV diagnostic, first D3_DrawNow of the binding, a return address inside the swapchain's Present-slot routine): no; drawThreadId 1172; binds 1
+- Captures (raw, not committed): `docs/evidence/raw/gates/G0/static.png`
+- Previews: `docs/evidence/gates/G0/static.jpg`
+
+```json
+{
+ "window": {
+  "drawOpportunities": 1442,
+  "framesDrawn": 1442,
+  "missedOpportunities": 0,
+  "packetsAccepted": 1442,
+  "packetsRejected": 0
+ },
+ "final": {
+  "presentNested": 2,
+  "strokeSegs": 16,
+  "msaa": 4,
+  "overlayH": 1080,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 1648,
+  "binds": 1,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 1967,
+  "deviceLost": 0,
+  "cpuUsLast": 34.5,
+  "drawThreadId": 1172,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 100,
+  "missedOpportunities": 0,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 1967,
+  "packetsRejected": 0,
+  "solidVerts": 36,
+  "packetsAccepted": 1967,
+  "gpuMsLast": 0,
+  "resizes": 0
+ }
+}
+```
+
+> **Superseded (detector false negative, not a product failure).** A scratch probe on l5 (output in
+> `docs/evidence/gates/G0/probe/`) showed `RtlCaptureStackBackTrace` stops two frames up, at Openplanet's
+> script-call stub (`Openplanet.dll+0x45ccfe`, no unwind data), so it never saw the Present chain. A raw stack scan
+> from `Render()` found it: Trackmania.exe → slot-8 routine (`epp_lines-10731.dll+0x4ff0`, EppLines' hook over
+> Openplanet's; return address +0x25d) → xpp_render → Openplanet JIT thunk → frame driver → plugin `Render()`;
+> the `Update()` control had no return address in the slot-8 routine. The detector now scans the live stack
+> (spec 03 § Gate G0 diagnostic; `draw3d_0100_9d15d387.dll`); the rerun below reads `yes`.
+
+## G0: PASS (Observed)
+
+*Can D3_DrawNow() from Render() produce correct pixels, inside the game's Present?*
+
+- box: projected corner bounds (np.float64(818.3), np.float64(375.1), np.float64(1101.7), np.float64(615.4)), magenta pixel bounds (np.int64(818), np.int64(375), np.int64(1102), np.int64(615)), worst edge error 0.4 px (budget 4 px), 49399 px
+- path: nearest green pixel to each projected vertex [0.2, 0.5, 0.6] px (budget 5 px)
+- 600-frame window: {'drawOpportunities': 1222, 'framesDrawn': 1222, 'missedOpportunities': 0, 'packetsAccepted': 1222, 'packetsRejected': 0}; box pixel counts across 8 grabs [49399, 49439, 49472, 49443, 49435, 49435, 49481, 49483] (spread 0.0017, budget 0.01)
+- wrongThreadCalls 0 (must be 0: every D3_* call on the one owner thread)
+- game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live empty-packet diff (G2); see G2
+- nested inside Present (DEV diagnostic, first D3_DrawNow of the binding, a return address inside the swapchain's Present-slot routine): yes; drawThreadId 1172; binds 1
+- Captures (raw, not committed): `docs/evidence/raw/gates/G0/static.png`
+- Previews: `docs/evidence/gates/G0/static.jpg`
+
+```json
+{
+ "window": {
+  "drawOpportunities": 1222,
+  "framesDrawn": 1222,
+  "missedOpportunities": 0,
+  "packetsAccepted": 1222,
+  "packetsRejected": 0
+ },
+ "final": {
+  "presentNested": 1,
+  "strokeSegs": 16,
+  "msaa": 4,
+  "overlayH": 1080,
+  "wrongThreadCalls": 0,
+  "lastPacketBytes": 1648,
+  "binds": 1,
+  "pinned": 1,
+  "abiVersion": 65536,
+  "drawOpportunities": 1727,
+  "deviceLost": 0,
+  "cpuUsLast": 48.8,
+  "drawThreadId": 1172,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 100,
+  "missedOpportunities": 0,
+  "translucentVerts": 0,
+  "overlayW": 1920,
+  "framesDrawn": 1727,
+  "packetsRejected": 0,
+  "solidVerts": 36,
+  "packetsAccepted": 1727,
+  "gpuMsLast": 0,
+  "resizes": 0
+ }
 }
 ```

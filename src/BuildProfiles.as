@@ -35,17 +35,21 @@ namespace Draw3D {
     }
 
     // Gate results (spec 02 § Draw path, spec 08): the gates observed PASS on the owner's machine, compiled in as
-    // data (evidence: docs/evidence/gates.md, Task 14, 2026-11-20, Openplanet 1.29.14, DLL draw3d_0100_42a170b8).
-    // G0 is PARTIAL (pixels, alignment, one thread and steadiness observed; nesting inside Present not yet
-    // observed), so release builds stay on vector with gate_failed:G0 until it passes. DEV builds may go native.
-    const array<string> kGatesPassed = {"G1", "G2", "G3", "G4"};
+    // data (evidence: docs/evidence/gates.md, Task 14, 2026-11-20, Openplanet 1.29.14; G0 with its nesting
+    // diagnostic on DLL draw3d_0100_9d15d387). G5 and G7 also passed but gate nothing here; G6 was not tested.
+    const array<string> kGatesPassed = {"G0", "G1", "G2", "G3", "G4"};
     const array<string> kNativeGates = {"G0", "G1", "G2", "G3"};
 
     // "" when the native path is eligible, else the first failing gate.
     string FirstFailedGate(bool dev) {
+        return FirstFailedGate(dev, kGatesPassed);
+    }
+
+    // As above, against a given gate table (tests pass one).
+    string FirstFailedGate(bool dev, const array<string> &in passed) {
         if (dev) return "";
         for (uint i = 0; i < kNativeGates.Length; i++) {
-            if (kGatesPassed.Find(kNativeGates[i]) < 0) return kNativeGates[i];
+            if (passed.Find(kNativeGates[i]) < 0) return kNativeGates[i];
         }
         return "";
     }

@@ -50,12 +50,21 @@ Rules:
 - Exports are callable from any of the caller's callbacks, including `Render`. They are cheap: validation
   plus a publish, with no drawing and no native calls. `Status {rebind}` only queues a request.
 - **Owner.** An export that resolves a scene reads `Meta::ExecutingPlugin().ID` at entry and uses
-  `plugin:<id>` as the owner. A null or empty id, or this pack's own id, returns `owner_unavailable`.
+  `plugin:<id>` as the owner. A null or empty id, or this pack's own id (cached once in `Main`, because inside
+  an export `Meta::ExecutingPlugin()` is the caller), returns `owner_unavailable`.
   Scene names are resolved only in that namespace (`04-scene-model.md` § Scenes). **Gate G4** proves the
   binding for every scene operation, for two consumers that use the same scene name, for calls made from a
-  consumer's own tool-pack dispatch handler, and for cleanup when one consumer unloads. Until G4 passes,
+  consumer's own coroutine, and for cleanup when one consumer unloads. Until G4 passes,
   the scene operations return `owner_unavailable`; the authoritative list is in `04-scene-model.md`
   § Scenes. The builders always work, because they run in the consumer. There is no owner hint.
+
+- **Attribution and dispatch nesting (ruling R66).** Attribution follows the executing plugin. A consumer's
+  tool-pack dispatch handler runs inside tm-control-mcp's dispatcher, so a scene export called *there* is
+  attributed to `plugin:tm-control-mcp`, not to the consumer (measured live, T13). The consumer idiom is to
+  call scene-mutating exports from its own context: `Main`, its own callbacks, or a coroutine it started
+  itself (a handler queues the request; a worker started from `Main` runs it). `Status`, `Project` and inline
+  `SamplePath` need no owner and are fine anywhere. The test fixture (`tests/fixtures/draw3d-consumer`) is the
+  reference: `Call`/`Typed` queue, a worker started in `Main` runs the export, `Result` polls.
 
 `Demo` has no export: compositions belong to the consumer.
 

@@ -1,5 +1,6 @@
 """Task 9 live conformance through tools/call.py (skipped without a game; see conftest.py)."""
 import copy
+import time
 
 import pytest
 
@@ -78,6 +79,13 @@ def test_closescene_missing_is_ok(bridge, run_token):
 
 
 def test_inspect_suggested_view_feeds_lookat(bridge, scene_name):
+    # Needs a camera to drive (Visual.LookAt): the map editor, an editor test run, or a race — not the Menu.
+    mode = bridge.ok("GetMode", {}).get("mode", "")
+    if mode == "Menu":
+        bridge.ok("EditNewMap", {"vista": "stadium155-day"})
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and not bridge.ok("GetReadiness", {"want": "editor"}).get("ready"):
+            time.sleep(1)
     request = copy.deepcopy(CANONICAL)
     request["scene"] = scene_name
     bridge.ok("Draw3D.CreateScene", request)

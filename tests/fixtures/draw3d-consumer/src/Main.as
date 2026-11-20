@@ -1,8 +1,12 @@
-// Draw3D consumer fixture: calls the pack's exports from its own tool-pack dispatch handler, so the live
-// tests can compare Draw3D::X(I) with MCP Draw3D.X(I) (spec 06 § Parity) and check owner attribution (G4).
-// Tools (pack id = this plugin's id with "-" removed, e.g. D3Fixture / D3FixtureB, from kPackIds):
-//   Call     {tool, input}   -> Draw3D::Call(tool, input)
-//   Typed    {tool, input}   -> the named export (Draw3D::CreateScene(input), ...)
+// Draw3D consumer fixture: calls the pack's exports from ITS OWN coroutine (spec 06 § Attribution, ruling R66),
+// so the live tests can compare Draw3D::X(I) with MCP Draw3D.X(I) (spec 06 § Parity) and check owner
+// attribution (G4). A tool-pack dispatch handler runs inside tm-control-mcp's dispatcher, where
+// Meta::ExecutingPlugin() is tm-control-mcp; so Call/Typed only queue the request, and a worker started from
+// this plugin's Main runs the export next frame. Poll Result for the export's result.
+// Tools (pack id D3Fixture / D3FixtureB, from the plugin id):
+//   Call     {tool, input}   -> {ticket}; the worker runs Draw3D::Call(tool, input)
+//   Typed    {tool, input}   -> {ticket}; the worker runs the named export (Draw3D::CreateScene(input), ...)
+//   Result   {ticket}        -> {pending:true} or {done:true, result, executing}
 //   Versions {}              -> {api, schema}
 //   Build    {}              -> fragments from the typed builders (Exports/Draw3DBuild.as)
 // Scenes are closed on unload by the pack (owner loss); the fixture does nothing on unload.
@@ -66,6 +70,34 @@ Json::Value@ Ok(Json::Value@ output) {
     return r;
 }
 
+class Job {
+    uint ticket;
+    bool typed;
+    string tool;
+    Json::Value@ input;
+    Json::Value@ result;
+    string executing; // Meta::ExecutingPlugin() inside the worker, for the attribution check
+    bool done;
+}
+
+array<Job@> g_jobs;
+uint g_nextTicket = 1;
+
+// Started from Main: this plugin's own context.
+void Worker() {
+    while (true) {
+        for (uint i = 0; i < g_jobs.Length; i++) {
+            auto j = g_jobs[i];
+            if (j.done) continue;
+            auto self = Meta::ExecutingPlugin();
+            j.executing = self is null ? "" : self.ID;
+            @j.result = j.typed ? Typed(j.tool, j.input) : Draw3D::Call(j.tool, j.input);
+            j.done = true;
+        }
+        yield();
+    }
+}
+
 Json::Value@ Dispatch(const string &in name, Json::Value &in input) {
     Json::Value@ req = @input;
     if (name == "Versions") {
@@ -76,19 +108,40 @@ Json::Value@ Dispatch(const string &in name, Json::Value &in input) {
         return Ok(o);
     }
     if (name == "Build") return Ok(Builders());
-    string tool = req.HasKey("tool") ? string(req["tool"]) : "";
-    Json::Value@ payload = req.HasKey("input") ? req["input"] : null;
-    if (payload !is null && payload.GetType() == Json::Type::Null) @payload = null;
-    // The export's own result, wrapped so the bridge passes it through unchanged.
-    auto r = name == "Typed" ? Typed(tool, payload) : Draw3D::Call(tool, payload);
-    return Ok(r);
+    if (name == "Result") {
+        uint ticket = req.HasKey("ticket") ? uint(double(req["ticket"])) : 0;
+        auto o = Json::Object();
+        for (uint i = 0; i < g_jobs.Length; i++) {
+            if (g_jobs[i].ticket != ticket) continue;
+            if (!g_jobs[i].done) { o["pending"] = true; return Ok(o); }
+            o["done"] = true;
+            o["result"] = g_jobs[i].result;
+            o["executing"] = g_jobs[i].executing;
+            g_jobs.RemoveAt(i);
+            return Ok(o);
+        }
+        o["error"] = "unknown ticket";
+        return Ok(o);
+    }
+    auto j = Job();
+    j.ticket = g_nextTicket++;
+    j.typed = name == "Typed";
+    j.tool = req.HasKey("tool") ? string(req["tool"]) : "";
+    @j.input = req.HasKey("input") ? Json::Parse(Json::Write(req["input"])) : null; // detached from the bridge
+    if (j.input !is null && Json::Write(j.input) == "null") @j.input = null;
+    g_jobs.InsertLast(j);
+    auto o = Json::Object();
+    o["ticket"] = j.ticket;
+    return Ok(o);
 }
 
 void Main() {
+    startnew(Worker); // this plugin's own context: exports called here attribute to plugin:<this id>
     auto b = TmMcp::ToolPackBuilder(PackId());
     const string anyInput = '{"type":"object","properties":{"tool":{"type":"string"},"input":{}},"additionalProperties":false}';
-    b.AddTool("Call", "Draw3D::Call(tool, input) from this consumer.", anyInput);
-    b.AddTool("Typed", "The named Draw3D export from this consumer.", anyInput);
+    b.AddTool("Call", "Queue Draw3D::Call(tool, input) on this consumer's own coroutine; returns {ticket}.", anyInput);
+    b.AddTool("Typed", "Queue the named Draw3D export on this consumer's own coroutine; returns {ticket}.", anyInput);
+    b.AddTool("Result", "The queued export's result: {pending} or {done, result, executing}.", '{"type":"object","properties":{"ticket":{"type":"integer"}},"required":["ticket"],"additionalProperties":false}');
     b.AddTool("Versions", "Draw3D::ApiVersion and SchemaVersion.", '{"type":"object","additionalProperties":false}');
     b.AddTool("Build", "Fragments from the Draw3D typed builders.", '{"type":"object","additionalProperties":false}');
     b.SetDispatch(Dispatch);

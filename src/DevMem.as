@@ -1,5 +1,6 @@
 namespace Draw3D {
-    // Every Dev::Allocate / Dev::Free of this plugin goes through g_devMem.
+    // Every Dev::Allocate / Dev::Free of this plugin goes through g_devMem. Never allocate from an export path:
+    // Dev::Allocate records the block on the EXECUTING plugin's list, which inside an export is the caller.
     //
     // Openplanet's Dev::Free (Openplanet.dll 1.29.14, RemoveAllocation at RVA 0x16db70) finds the pointer in the
     // executing plugin's allocation list, shifts the later entries down one slot, and only then deletes the

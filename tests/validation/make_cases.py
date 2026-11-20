@@ -92,8 +92,11 @@ CASES = {
                                                             size=[1, 1, 1])), "bad_value", "objects[0].center", "Use min and max for an axis-aligned box, or center, size and angles for an oriented one."),
     "create-coordinate-too-large": case("CreateScene", create(obj(id="s", kind="sphere", center=[0, 200000, 0])),
                                         "bad_value", "objects[0].center[1]", "Use a finite number between -100000 and 100000 (inclusive)."),
-    "create-sphere-radius-range": case("CreateScene", create(obj(id="s", kind="sphere", center=[0, 0, 0], radiusM=0)),
+    "create-sphere-radius-range": case("CreateScene", create(obj(id="s", kind="sphere", center=[0, 0, 0], radiusM=101)),
                                        "bad_value", "objects[0].radiusM", num_range("0.02", "100")),
+    # A size of exactly 0 is degenerate geometry, not an out-of-range number (T13 fix batch AS item 1).
+    "create-sphere-radius-zero": case("CreateScene", create(obj(id="s", kind="sphere", center=[0, 0, 0], radiusM=0)),
+                                      "degenerate_geometry", "objects[0].radiusM", "Use 0.02 to 100."),
     "create-path-one-point": case("CreateScene", create(obj(id="p", kind="path", points=[[0, 0, 0]])),
                                   "bad_value", "objects[0].points", "Use 2 to 2048 points."),
     "create-chevron-on-tube": case("CreateScene", create(obj(id="p", kind="path", points=P, stroke={"style": "tube"},

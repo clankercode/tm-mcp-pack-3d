@@ -53,7 +53,15 @@ def unload(bridge, plugin_id):
     return bridge.raw("ControlPlugin", {"action": "unload", "id": plugin_id}, timeout=30.0)
 
 
-def export(bridge, pack, tool, payload, typed=False):
-    """The export's own result object for Draw3D::<tool>(payload), called from the fixture's dispatch."""
-    out = bridge.ok(f"{pack}.{'Typed' if typed else 'Call'}", {"tool": tool, "input": payload})
-    return out
+def export(bridge, pack, tool, payload, typed=False, timeout_s=10.0, with_executing=False):
+    """The export's own result object for Draw3D::<tool>(payload). The fixture runs the export on its own
+    coroutine (spec 06 § Attribution, R66): Call/Typed queue it and return a ticket, Result polls it."""
+    ticket = bridge.ok(f"{pack}.{'Typed' if typed else 'Call'}", {"tool": tool, "input": payload})["ticket"]
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        out = bridge.ok(f"{pack}.Result", {"ticket": ticket})
+        if out.get("done"):
+            return (out["result"], out["executing"]) if with_executing else out["result"]
+        assert "error" not in out, out
+        time.sleep(0.02)
+    raise AssertionError(f"{pack}.{tool}: no result for ticket {ticket} within {timeout_s} s")

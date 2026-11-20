@@ -18,7 +18,10 @@ ROOT = Path(__file__).resolve().parents[2]
 CASES = sorted((ROOT / "tests" / "parity").glob("[0-9][0-9]-*.json"))
 # Fields that differ by design (owner) or with time and the camera between the two calls.
 VOLATILE = {"owner", "frame", "ttlRemainingSec", "timeSec", "distanceM", "screen", "queuedAtMs", "finishedAtMs",
-            "expired", "createdSeq", "camera"}  # camera: Inspect's live view, which can move between the calls
+            "expired", "createdSeq", "camera",  # camera: Inspect's live view, which can move between the calls
+            "render"}  # render: {mode, reason} follows the renderer, which can finish binding between the two calls
+# Inspect fields of objects whose position animates (follow/pulse/reveal) move between the two calls.
+ANIMATED_INSPECT = {"pixelSize", "screenBox", "screen", "state"}
 # Status-only keys: process-wide state (per-owner scene counts, stats) that moves between the two calls.
 STATUS_VOLATILE = {"native", "images", "mapEpoch", "scenes", "warnings", "pack"}
 
@@ -31,6 +34,31 @@ def scrub(value, scene=None, drop=frozenset(VOLATILE)):
     if isinstance(value, str) and scene:
         return value.replace(scene, "{scene}")
     return value
+
+
+def animated_ids(case):
+    ids = set()
+    for setup in case.get("setup", []):
+        for o in setup.get("objects", []):
+            if any(k in o for k in ("follow", "pulse", "reveal")):
+                ids.add(o["id"])
+    return ids
+
+
+def scrub_animated(result, case):
+    """Inspect: drop the screen-space fields of objects that move with scene time (the two calls are frames apart)."""
+    ids = animated_ids(case)
+    out = result.get("output") if isinstance(result, dict) else None
+    if not ids or not isinstance(out, dict) or not isinstance(out.get("objects"), list):
+        return result
+    result = copy.deepcopy(result)
+    for o in result["output"]["objects"]:
+        if o.get("id") in ids:
+            for k in ANIMATED_INSPECT:
+                o.pop(k, None)
+    for k in ("center", "suggestedView"):  # framing depends on the animated objects' current positions
+        result["output"].pop(k, None)
+    return result
 
 
 def fill(value, scene):
@@ -73,6 +101,8 @@ def test_export_matches_mcp(bridge, consumer, run_token, path):
         results.append(only_scene(call(tool, payload), scene))
         call("CloseScene", {"scene": scene})
     drop = VOLATILE | STATUS_VOLATILE if tool == "Status" else VOLATILE
+    if tool == "Inspect":
+        results = [scrub_animated(r, case) for r in results]
     mcp, exp = (scrub(r, scene, drop) for r in results)
     if tool == "ListScenes":
         # Each side lists exactly this case's scene (from its setup), in its own namespace.
@@ -88,7 +118,11 @@ def test_export_matches_mcp(bridge, consumer, run_token, path):
 
 def test_owner_is_the_consumer(bridge, consumer, run_token):
     scene = f"{run_token}-own"
-    out = export(bridge, consumer, "CreateScene", {"scene": scene, "objects": [], "scope": "session", "ttlSec": 60})
+    out, executing = export(bridge, consumer, "CreateScene", {"scene": scene, "objects": [], "scope": "session", "ttlSec": 60},
+                            with_executing=True)
+    # R66: the fixture's worker runs in its own context. If this is tm-control-mcp, own-context attribution is
+    # unimplementable and the owner design escalates (option B).
+    assert executing == "draw3d-consumer", f"worker executing plugin is {executing!r} (R66 escalation)"
     assert out["success"] is True, out
     got = export(bridge, consumer, "GetScene", {"scene": scene})
     assert got["output"]["owner"] == "plugin:draw3d-consumer", got

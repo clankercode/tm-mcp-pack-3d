@@ -53,11 +53,14 @@ def test_same_dll_reload_rebinds(bridge, run_token):
     scene = f"{run_token}-life"
     visible_scene(bridge, scene)
     before = wait_for(lambda: native_mode(bridge), 20, "native mode")
+    # Status images are cached once per second: wait until the bound image is listed before counting.
+    before = wait_for(lambda: (lambda s: s if s and s["images"] else None)(native_mode(bridge)), 5, "images listed")
     binds = before["native"]["binds"]
     images = len(before["images"])
     reload_pack(bridge)
     visible_scene(bridge, scene)  # scenes end with the script generation
     after = wait_for(lambda: native_mode(bridge), 20, "native mode after reload")
+    after = wait_for(lambda: (lambda s: s if s and s["images"] else None)(native_mode(bridge)), 5, "images after reload")
     assert after["native"]["binds"] == binds + 1, (binds, after["native"])
     assert len(after["images"]) == images, "the same pinned image is bound again (no new registry entry)"
     assert [i["state"] for i in after["images"]].count("bound") == 1

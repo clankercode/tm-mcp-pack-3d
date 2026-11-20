@@ -175,6 +175,7 @@ class Corpus(unittest.TestCase):
                 '"Remove or retarget \'" + o.id + "\' in the same request, or point it at an existing object."',
             r"Use 2 to 2048 points\.": '"Use 2 to " + kMaxPathInputPoints + " points."',
             r"Use 1 to 4096\.": '"Use 1 to " + kMaxSamples + "."',
+            r"Use 0\.02 to 100\.": '"Use " + lo + " to " + hi + "."',  # SizeNum's degenerate_geometry hint
             r"Remove count or at\.": '"Remove " + selectors[i] + " or " + selector + "."',
         }
         for name, c in cases().items():

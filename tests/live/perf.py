@@ -137,13 +137,13 @@ def main():
         set_renderer(b, "Auto")
 
     base = as_us(results["none"])
-    budgets = {  # spec 08: increase over no scenes; µs
+    budgets = {  # spec 08 v1 budgets (amended by R76; v2 targets in brackets): increase over no scenes; µs
         "none": ("≤ 0.05 ms CPU (AngelScript)", lambda r: as_us(r) <= 50, lambda r: as_us(r)),
-        "canonical": ("≤ 0.5 ms total (CPU + GPU)", lambda r: as_us(r) - base + r["dllCpuUsMedian"] <= 500,
+        "canonical": ("≤ 5.0 ms CPU [v2 ≤ 0.5 ms total]", lambda r: as_us(r) - base + r["dllCpuUsMedian"] <= 5000,
                       lambda r: as_us(r) - base + r["dllCpuUsMedian"]),
-        "mixed512": ("≤ 2.5 ms total (CPU + GPU)", lambda r: as_us(r) - base + r["dllCpuUsMedian"] <= 2500,
+        "mixed512": ("≤ 20 ms CPU [v2 ≤ 2.5 ms total]", lambda r: as_us(r) - base + r["dllCpuUsMedian"] <= 20000,
                      lambda r: as_us(r) - base + r["dllCpuUsMedian"]),
-        "vector": ("≤ 1.0 ms CPU", lambda r: as_us(r) - base <= 1000, lambda r: as_us(r) - base),
+        "vector": ("≤ 3.0 ms CPU [v2 ≤ 1.0 ms]", lambda r: as_us(r) - base <= 3000, lambda r: as_us(r) - base),
     }
     lines = ["# Draw3D performance (spec 08 § Performance budgets)", "",
              f"Lease instance {ev.lease_instance()}, game viewport {int(vp['w'])}×{int(vp['h'])} (from Draw3D.Project), "

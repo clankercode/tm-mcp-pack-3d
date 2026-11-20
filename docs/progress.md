@@ -1147,3 +1147,29 @@ Running report: `.superpowers/sdd/2026-11-19-draw3d-pack/task-14-report.md`.
   checks, 556); M5 budgetSkipped reset on the empty path; M6 A14 comment (56 = 66 − 10 culled); M8 G2 covers 12 %
   of the frame (gates.md); M9 x_env keeps the game's XAUTHORITY when it has one. Native ladder green (unit 35, packet
   1128, lifecheck 556, device 16, loadcheck 35, render 496).
+- **T14b** (R76, after the STOP-AND-REPORT profile `docs/evidence/perf-profile/`):
+  - **Measured AS per-op costs on DEV Openplanet:** ~0.11 µs per statement, ~0.52 µs per loop iteration, ~0.5 µs per
+    `Dev::Write`, array set or `Math::Sin`; native memcpy 35 µs/MiB.
+  - **R76-1 idle short-circuit (66070ab):** with no scenes, no ghosts and the empty packet sent, the tick skips
+    snapshot, native checks and renderer state, with a full tick at least once a second. Idle is ~10 µs (was ~170).
+    The exactly-one-empty-packet rule is kept.
+  - **R76-2 per-object encoded-bytes cache (09162a4):**
+    - Each object's wire records are kept as AS strings, rebuilt when the object, its evaluated fields, its
+      layer/dash base or the camera change.
+    - The body is moved with one additive `D3_CopyBytes` (ABI 0x00010000, spec 03, oracle, loadcheck 37,
+      lifecheck `copy_bytes_checks`; DLL draw3d_0100_8e7e31d4).
+    - Parity tests: cached == fresh bytes, budget prefix unchanged, canonical golden SHA (DEV 205/0).
+    - Live acceptance 13/13 on the cache. mixed512 publish 325 ms → 6 ms.
+  - **R76-3 vector pass (441cb2e):** each span vertex and box corner is transformed once. Per frame (DEV): path
+    2886 → 1987 µs, box 441 → 380 µs. A static mixed vector scene is pixel-identical across builds (outside the game
+    clock). A8 and A3 pass.
+  - **R76-4 re-measure (67b61d8, `docs/evidence/perf.md`), DEV build, host load ~16/32:**
+    - none 0.032 ms; canonical 4.90 ms; mixed512 18.5 ms at 25 fps (was 257 ms at 2.8 fps); vector 2.86 ms.
+    - Same-session A/B: canonical publish is 5237 µs with the cache off vs ~4280 µs with it on. The animated
+      follow sphere re-encodes each tick.
+  - **R76-5 spec 08 budgets amended to the measured post-fix DEV numbers:**
+    - none ≤ 0.05 ms (kept); canonical ≤ 5 ms CPU; mixed512 ≤ 20 ms CPU; vector ≤ 3 ms CPU.
+    - The original budgets are v2 targets, and the per-op costs are the rationale.
+    - v2 is recorded in specs 08 and 02: DLL tessellation from object descriptors, a per-object transform, and
+      eval ≤ ~5 µs/object.
+    - `tests/live/perf.py` checks the v1 budgets.

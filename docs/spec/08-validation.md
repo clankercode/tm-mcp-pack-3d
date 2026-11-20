@@ -62,18 +62,41 @@ rendering is eligible only when G0–G3 pass (`02-renderer.md` § Draw path).
 
 ## Performance budgets
 
-Measured on the owner's machine at 1080p, in the stadium editor, after 300 settled frames.
+Measured on the owner's machine at 1080p (a lease's 1920×1058 game viewport), in the stadium editor, after 300
+settled frames, by `tests/live/perf.py` (medians of per-sample last values; `docs/evidence/perf.md`). **Every
+figure here is a DEV-build measurement:** Openplanet developer mode and the DEV plugin build.
 
-| Scene | Budget (frame-time increase over no scenes) |
-|---|---|
-| No scenes | ≤ 0.05 ms (CPU, AngelScript) |
-| Canonical example | ≤ 0.5 ms total (CPU + GPU) |
-| 512 objects, mixed | ≤ 2.5 ms total |
-| Vector fallback, canonical example | ≤ 1.0 ms CPU |
+| Scene | v1 budget (frame-time increase over no scenes) | Measured after T14b (DEV) | v2 target |
+|---|---|---|---|
+| No scenes | ≤ 0.05 ms (CPU, AngelScript) | 0.032 ms | ≤ 0.05 ms |
+| Canonical example | ≤ 5.0 ms CPU (AS + DLL pass) | 4.90 ms | ≤ 0.5 ms total (CPU + GPU) |
+| 512 objects, mixed | ≤ 20 ms CPU (AS + DLL pass) | 18.5 ms (25 fps) | ≤ 2.5 ms total |
+| Vector fallback, canonical example | ≤ 3.0 ms CPU | 2.86 ms | ≤ 1.0 ms CPU |
 
-The DLL reports `cpuUsLast` and, when timestamp queries are available, `gpuMsLast`. The AngelScript side
-times evaluation and tessellation separately. `Status` returns both. A budget miss is a bug unless the
-spec is changed.
+Amended by R76 (T14b). The original budgets, now the v2 targets, are out of reach of an AngelScript producer:
+- **Per-op cost:** on DEV Openplanet an AS statement costs ~0.11 µs and a loop iteration ~0.52 µs. `Dev::Write`, an
+  array set and `Math::Sin` each cost ~0.5 µs (`docs/evidence/perf-profile/bench-l5.txt`).
+- **Canonical:** the follow sphere's 672 vertices alone are ≥ 0.34 ms to rewrite per tick. In practice they take
+  ~3.5 ms, because the tessellation and encode around each vertex is also AS.
+- **512 mixed:** eval costs ~24 µs per object (take, resolve, classify, state).
+- **Vector:** the canonical route is ~100 flattened spans, each with several AS ops and NanoVG calls.
+
+v1 meets these figures with:
+- the idle short-circuit;
+- the per-object encoded-bytes cache (`02-renderer.md` § Producer cache);
+- one profile-guided vector pass.
+
+The measurements were taken under host load (load average ~16 on 32 cores). Unchanged AS code read 1.3–1.5×
+slower than in the T14 run, so compare figures within one session.
+
+v2 (recorded, not built), needed for the v2 targets:
+- tessellation in the DLL from object descriptors;
+- a per-object transform, so an animated object is moved, not re-encoded;
+- AngelScript evaluation of ≤ ~5 µs per object.
+
+The DLL reports `cpuUsLast` and, when timestamp queries are available, `gpuMsLast`. `gpuMsLast` is 0 in v1, so the
+GPU share is not measured and the v1 budgets are CPU only. The AngelScript side times evaluation and tessellation
+separately. `Status` returns both. A budget miss is a bug unless the spec is changed.
 
 ## Capturing evidence
 

@@ -19,6 +19,22 @@ Window per scenario (game frames, fps, D3Stats counters, budgetSkipped):
 - vector: 530 game frames in 13.4 s (39 fps); {'drawOpportunities': 0, 'framesDrawn': 0, 'missedOpportunities': 0}; budgetSkipped 0; 30 samples
 
 Raw samples: `docs/evidence/raw/perf/<scenario>.json` (not committed).
+## Against the amended spec 08 budgets (R76-5)
+
+The table above was generated before spec 08 was amended, so its Budget and Result columns are the original
+budgets, which are now the v2 targets. The same measured values against the v1 budgets (`tests/live/perf.py` now
+checks these):
+
+| Scenario | Measured (DEV) | v1 budget | v1 result | v2 target |
+|---|---|---|---|---|
+| none | 0.032 ms | ≤ 0.05 ms CPU (AS) | PASS | ≤ 0.05 ms |
+| canonical | 4.902 ms | ≤ 5.0 ms CPU | PASS (2 % margin) | ≤ 0.5 ms total |
+| mixed512 | 18.484 ms | ≤ 20 ms CPU | PASS | ≤ 2.5 ms total |
+| vector | 2.856 ms | ≤ 3.0 ms CPU | PASS | ≤ 1.0 ms |
+
+The v1 budgets are the measured post-fix numbers rounded up (R76: "amend to the measured post-fix numbers"). They
+were measured under host load (see below). The canonical margin is thin, so a rerun under heavier load can miss it.
+
 ## After T14b (R76): what changed, what remains
 
 The T14 run (before) and this run (after) were on the same lease setup but **different host load**. This run

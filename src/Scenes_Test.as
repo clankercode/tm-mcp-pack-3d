@@ -15,8 +15,9 @@ namespace Tests {
         return Json::Parse(Json::Write(v));
     }
 
+    // The helper passes layer:"overlay" so the layer tests that matter write it explicitly.
     Json::Value@ SceneReq(const string &in name, const string &in rest = "") {
-        return Jq("{'scene':'" + name + "'" + (rest.Length > 0 ? "," + rest : "") + "}");
+        return Jq("{'scene':'" + name + "','layer':'overlay'" + (rest.Length > 0 ? "," + rest : "") + "}");
     }
 
     Json::Value@ OkOut(Json::Value@ r, const string &in what) {
@@ -221,12 +222,13 @@ namespace Tests {
     }
 
     // schema, expectRevision and count are published as JSON numbers, so the pack rejects fractions itself.
+    // T17 (R77): the pack supports schema 2 only; schema 1 is rejected with the migration hint.
     [Test]
     void IntegerFields_RejectFractions(Tests::Context@ ctx) {
         auto store = Draw3D::SceneStore();
-        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kBall + "],'schema':1")), "schema 1");
+        OkOut(store.Create("mcp", SceneReq("tour", "'objects':[" + kBall + "],'schema':2")), "schema 2");
         ExpectErr(store.Create("mcp", SceneReq("frac", "'schema':1.5")), "bad_value", "schema", "fractional schema");
-        ExpectErr(store.Create("mcp", SceneReq("two", "'schema':2")), "bad_request", "schema", "schema 2");
+        ExpectErr(store.Create("mcp", SceneReq("old", "'schema':1")), "bad_request", "schema", "schema 1");
         ExpectErr(store.Apply("mcp", SceneReq("tour", "'expectRevision':1.5")), "bad_value", "expectRevision", "fractional revision");
         ExpectErr(Draw3D::SamplePathTool("mcp", Jq("{'points':[[0,0,0],[10,0,0]],'count':2.5}")), "bad_value", "count", "fractional count");
         if (Revision(store, "mcp", "tour") != 1) throw("Expected the scene unchanged at revision 1");
@@ -457,6 +459,119 @@ namespace Tests {
         ExpectErr(store.Apply("mcp", SceneReq("tour", "'ops':[{'op':'patch','id':'nope','set':{}}]")), "no_such_object", "ops[0].id", "patch missing");
         ExpectErr(store.Apply("mcp", SceneReq("tour", "'ops':[{'op':'remove','id':'nope'}]")), "no_such_object", "ops[0].id", "remove missing");
         if (Revision(store, "mcp", "tour") != 3) throw("Expected revision 3 after two patches");
+    }
+
+    // ---- T17 (R77): the scene layer --------------------------------------------------------------------------------
+
+    // The layer has no default: CreateScene without it is layer_required, and no scene is created.
+    [Test]
+    void Create_LayerRequired(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        auto r = store.Create("mcp", Jq("{'scene':'nl','objects':[" + kBall + "]}"));
+        ExpectErr(r, "layer_required", "layer", "no layer");
+        if (!r.HasKey("hint") || !string(r["hint"]).Contains("world") || !string(r["hint"]).Contains("overlay"))
+            throw("layer_required hint must name both layers: " + Json::Write(r));
+        ExpectNoScene(store, "mcp", "nl", "a rejected create makes no scene");
+        ExpectErr(store.Create("mcp", Jq("{'scene':'nr'}")), "layer_required", "layer", "no layer without objects either");
+        ExpectErr(store.Create("mcp", Jq("{'scene':'nr2','replace':true}")), "layer_required", "layer", "a replace still needs a layer");
+    }
+
+    [Test]
+    void Create_LayerBadValue(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        ExpectErr(store.Create("mcp", Jq("{'scene':'b','layer':'terrain'}")), "bad_value", "layer", "unknown layer");
+        ExpectErr(store.Create("mcp", Jq("{'scene':'b','layer':5}")), "bad_value", "layer", "wrong type");
+        ExpectErr(store.Create("mcp", Jq("{'scene':'b','layer':'Overlay'}")), "bad_value", "layer", "case-sensitive");
+        ExpectNoScene(store, "mcp", "b", "no scene after a bad layer");
+        auto res = OkOut(store.Create("mcp", Jq("{'scene':'w','layer':'world'}")), "world scene");
+        if (!res.HasKey("layer") || string(res["layer"]) != "world") throw("Create output must carry the layer");
+        if (!res["render"].HasKey("world") || !res["render"]["world"].HasKey("available"))
+            throw("Create output render.world: " + Json::Write(res["render"]));
+    }
+
+    // SetLayer is a revisioned write that touches the layer only: the clock, TTL and objects stay.
+    [Test]
+    void SetLayer_BumpsRevision_KeepsClockAndObjects(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        store.Tick(1000, 0);
+        OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world','ttlSec':60,'objects':[" + kRoute + ","
+            "{'id':'ball','kind':'sphere','follow':{'path':'route'}}]")), "world scene");
+        auto res = OkOut(store.SetLayer("mcp", Jq("{'scene':'tour','layer':'overlay'}")), "to overlay");
+        if (int(res["revision"]) != 2 || string(res["layer"]) != "overlay")
+            throw("Unexpected SetLayer output " + Json::Write(res));
+        if (!res.HasKey("render") || !res["render"].HasKey("world") || !res["render"]["world"].HasKey("available"))
+            throw("render.world missing from SetLayer output: " + Json::Write(res["render"]));
+        store.Tick(1500, 0.5);
+        auto g = GetQ(store, "mcp", "tour");
+        if (Ids(store, "mcp", "tour") != "route,ball") throw("Objects are untouched by SetLayer");
+        if (float(g["playback"]["timeSec"]) != 0.5 || string(g["playback"]["state"]) != "playing")
+            throw("The clock is untouched: " + Json::Write(g["playback"]));
+        if (float(g["ttlRemainingSec"]) != 59.5) throw("The TTL is untouched: " + Json::Write(g));
+        // The same layer again is still a revisioned write, so expectRevision chains stay simple.
+        @res = OkOut(store.SetLayer("mcp", Jq("{'scene':'tour','layer':'overlay'}")), "same layer again");
+        if (int(res["revision"]) != 3 || string(res["layer"]) != "overlay") throw("Expected revision 3, overlay");
+        @res = OkOut(store.SetLayer("mcp", Jq("{'scene':'tour','layer':'world'}")), "back to world");
+        if (int(res["revision"]) != 4 || string(res["layer"]) != "world") throw("Expected revision 4, world");
+    }
+
+    [Test]
+    void SetLayer_ExpectRevision(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world'")), "create");
+        OkOut(store.SetLayer("mcp", Jq("{'scene':'tour','layer':'overlay','expectRevision':1}")), "matching revision");
+        auto r = store.SetLayer("mcp", Jq("{'scene':'tour','layer':'world','expectRevision':1}"));
+        ExpectErr(r, "revision_conflict", "expectRevision", "stale SetLayer");
+        if (!r.HasKey("currentRevision") || int(r["currentRevision"]) != 2) throw("Expected currentRevision 2: " + Json::Write(r));
+        if (Revision(store, "mcp", "tour") != 2) throw("Expected the scene unchanged at revision 2");
+    }
+
+    // ApplyScene set does not accept layer: changing a layer is always a call whose name says so.
+    [Test]
+    void ApplySet_LayerRejected(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world'")), "create");
+        auto r = store.Apply("mcp", SceneReq("tour", "'set':{'layer':'overlay'}"));
+        ExpectErr(r, "bad_request", "set.layer", "set.layer rejected");
+        if (!r.HasKey("hint") || !string(r["hint"]).Contains("Draw3D.SetLayer"))
+            throw("Expected the hint to name Draw3D.SetLayer: " + Json::Write(r));
+        if (Revision(store, "mcp", "tour") != 1) throw("Expected the revision untouched");
+        if (string(GetQ(store, "mcp", "tour")["layer"]) != "world") throw("Expected the layer unchanged");
+    }
+
+    [Test]
+    void SetLayer_NoSuchScene(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        ExpectErr(store.SetLayer("mcp", Jq("{'scene':'nope','layer':'world'}")), "no_such_scene", "scene", "missing scene");
+        ExpectErr(store.SetLayer("mcp", Jq("{'scene':'nope'}")), "no_such_scene", "scene", "missing scene, missing layer");
+        ExpectErr(store.SetLayer("mcp", Jq("{'scene':'nope','layer':'world','expectRevision':9}")), "no_such_scene", "scene",
+            "a missing scene has no revision to conflict");
+    }
+
+    [Test]
+    void GetScene_ListScenes_CarryLayer(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        OkOut(store.Create("mcp", SceneReq("w", "'layer':'world','objects':[" + kBall + "]")), "world");
+        OkOut(store.Create("mcp", SceneReq("o")), "overlay");
+        if (string(GetQ(store, "mcp", "w")["layer"]) != "world") throw("GetScene must carry the world layer");
+        if (string(GetQ(store, "mcp", "o")["layer"]) != "overlay") throw("GetScene must carry the overlay layer");
+        auto listed = OkOut(store.List("mcp", Json::Object()), "list");
+        auto scenes = listed["scenes"];
+        if (scenes.Length != 2) throw("Expected two scenes");
+        uint worlds = 0, overlays = 0;
+        for (uint i = 0; i < scenes.Length; i++) {
+            string layer = string(scenes[int(i)]["layer"]);
+            if (layer == "world") worlds++;
+            else if (layer == "overlay") overlays++;
+        }
+        if (worlds != 1 || overlays != 1) throw("ListScenes entries must carry the layer");
+        // A world scene that cannot draw now is accepted, with the skip warning on the write.
+        auto fresh = Draw3D::SceneStore();
+        auto res = OkOut(fresh.Create("mcp", SceneReq("w2", "'layer':'world'")), "world create");
+        if (!HasWarning(res, "world layer unavailable"))
+            throw("Expected a world-unavailable warning on the create: " + Json::Write(res["warnings"]));
+        @res = OkOut(fresh.Create("mcp", SceneReq("o2")), "overlay create");
+        if (HasWarning(res, "world layer unavailable"))
+            throw("Overlay create must not warn about the world layer: " + Json::Write(res["warnings"]));
     }
 }
 #endif

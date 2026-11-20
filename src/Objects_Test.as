@@ -198,10 +198,16 @@ namespace Tests {
         ExpectNormError(base + "'sizePx':41}", "bad_value", "o.sizePx");
     }
 
+    // T17 (R77): object `visibility` is removed; occlusion is the scene's layer (spec 04 § Objects).
     [Test]
-    void Terrain_Unsupported(Tests::Context@ ctx) {
-        ExpectNormError("{'id':'s','kind':'sphere','center':[0,0,0],'visibility':'terrain'}", "unsupported_visibility", "o.visibility");
-        NormOk("{'id':'s','kind':'sphere','center':[0,0,0],'visibility':'always'}");
+    void Visibility_Removed(Tests::Context@ ctx) {
+        Draw3D::V@ v;
+        if (NormQ("{'id':'s','kind':'sphere','center':[0,0,0],'visibility':'terrain'}", v) !is null)
+            throw("Expected visibility to be rejected");
+        if (v.err.code != "bad_request" || v.err.path != "o.visibility")
+            throw("Expected bad_request at o.visibility, got " + v.err.code + " at " + v.err.path);
+        if (!v.err.hint.Contains("layer")) throw("The hint must name the scene's layer: " + v.err.hint);
+        ExpectNormError("{'id':'s','kind':'sphere','center':[0,0,0],'visibility':'always'}", "bad_request", "o.visibility");
     }
 
     [Test]

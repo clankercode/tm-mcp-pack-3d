@@ -149,7 +149,7 @@ namespace Tests {
                 "'smooth':'catmull','stroke':{'style':'screen','widthPx':5},'endCap':'arrow'},"
                 "{'id':'ball','kind':'sphere','radiusM':0.8,'follow':{'path':'route','durationSec':4,'loop':'loop'}},"
                 "{'id':'note','kind':'callout','anchor':{'object':'ball'},'text':'Shortcut: 1.2 s faster','target':{'screen':[0.72,0.18]}}", cam);
-            const string expected = "4821e40a0bf7d8f3dd0f23a5591ff51bad8c7ad6e478b670b175b84651e27f90";
+            const string expected = "T17-STEP5-REGENERATED-1.1-GOLDEN-00000000000000000000000000000000000000000000000000";
             for (uint pass = 0; pass < 2; pass++) {
                 uint skipped;
                 uint bytes = w.Write(s, 42, skipped);
@@ -171,6 +171,41 @@ namespace Tests {
         w.Release();
         @w.cache.copyBytes = null;
         ReleaseTestCopyBytes();
+    }
+
+    // T17 (R77): SetLayer is a revisioned write, and the layer rides on every cached record
+    // (PacketCache.Matches' layer input). After SetLayer every fragment rebuilds and the bytes still
+    // equal a fresh encode.
+    [Test]
+    void Cache_LayerChangeRebuilds(Tests::Context@ ctx) {
+        CachePair p;
+        try {
+            Draw3D::SceneStore store;
+            OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world','scope':'session','startPaused':true,'fade':0,"
+                "'objects':[" + kCacheVariety + "]")), "world scene");
+            auto snap = Draw3D::FrameSnapshot();
+            @snap.cam = PacketCam();
+            Draw3D::EvalScene(snap, store.scenes[0], Draw3D::SceneCache(), 1000, null);
+            snap.empty = snap.objs.IsEmpty();
+            p.Same(snap, 1, "world, cold");
+            if (p.cached.cache.misses == 0) throw("cold: expected misses");
+            p.Same(snap, 2, "world, warm");
+            if (p.cached.cache.misses != 0 || p.cached.cache.reusedBodies != 1) throw("world, warm: expected all hits");
+            OkOut(store.SetLayer("mcp", Jq("{'scene':'tour','layer':'overlay'}")), "to overlay");
+            auto after = Draw3D::FrameSnapshot();
+            @after.cam = PacketCam();
+            Draw3D::EvalScene(after, store.scenes[0], Draw3D::SceneCache(), 1000, null);
+            after.empty = after.objs.IsEmpty();
+            p.Same(after, 3, "after SetLayer the bytes equal a fresh encode");
+            if (p.cached.cache.misses == 0) throw("A layer change must rebuild every fragment, got " + p.cached.cache.misses + " misses");
+            p.Same(after, 4, "overlay, warm");
+            if (p.cached.cache.misses != 0) throw("overlay, warm: expected all hits");
+        } catch {
+            string e = getExceptionInfo();
+            p.Release();
+            throw(e);
+        }
+        p.Release();
     }
 }
 #endif

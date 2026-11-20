@@ -7,12 +7,19 @@ namespace Tests {
         bool loading = false;
         uint64 dev = 0x1000, ctx = 0x2000, sc = 0x3000;
         uint samples = 0;
+        uint depthSamples = 0;
+        uint64 depth = 0x4000;
 
         string Exe() { return exe; }
         bool Loading() { return loading; }
         bool Sample(Draw3D::BuildProfile@ p, uint64 &out d, uint64 &out c, uint64 &out s, string &out err) {
             samples++;
             d = dev; c = ctx; s = sc; err = "";
+            return true;
+        }
+        bool SampleDepth(Draw3D::BuildProfile@ p, uint64 &out tex, string &out err) {
+            depthSamples++;
+            tex = depth; err = "";
             return true;
         }
     }
@@ -257,11 +264,11 @@ namespace Tests {
         if (code != "") throw("Inline SamplePath must not need an owner");
         Draw3D::ExportOwner("consumer", "tm-mcp-pack-3d", "SamplePath", Jq("{'scene':'a','id':'p','count':2}"), false, noGates, code);
         if (code != "owner_unavailable") throw("Scene-form SamplePath is a scene operation");
-        const array<string> sceneOps = {"CreateScene", "ApplyScene", "SetPlayback", "GetScene", "ListScenes", "CloseScene", "Inspect"};
+        const array<string> sceneOps = {"CreateScene", "ApplyScene", "SetLayer", "SetPlayback", "GetScene", "ListScenes", "CloseScene", "Inspect"};
         for (uint i = 0; i < sceneOps.Length; i++) {
             if (!Draw3D::ResolvesScene(sceneOps[i], Json::Object())) throw(sceneOps[i] + " resolves a scene");
         }
-        if (Draw3D::ApiVersion() != 1 || Draw3D::SchemaVersion() != 1) throw("ApiVersion and SchemaVersion are 1");
+        if (Draw3D::ApiVersion() != 2 || Draw3D::SchemaVersion() != 2) throw("ApiVersion and SchemaVersion are 2 since R77");
     }
 
     // C1: inside an export Meta::ExecutingPlugin() is the caller, so the gate must compare against the id cached
@@ -304,6 +311,52 @@ namespace Tests {
         GetQ(store, "plugin:b", "tour");
         GetQ(store, "mcp", "tour");
         g_aliveA = true;
+    }
+
+    // T17 (R77): the export contract is version 2.
+    [Test]
+    void ApiVersion_2(Tests::Context@ ctx) {
+        if (Draw3D::ApiVersion() != 2 || Draw3D::SchemaVersion() != 2)
+            throw("ApiVersion and SchemaVersion are 2 since R77, got " + Draw3D::ApiVersion() + "/" + Draw3D::SchemaVersion());
+    }
+
+    // T17: the world gates are their own table. A failed G8 (or G9) leaves the native/overlay path
+    // eligible while making the world layer unavailable (spec 02 § World layer).
+    [Test]
+    void WorldGateTable_Separate(Tests::Context@ ctx) {
+        const array<string> overlayOk = {"G0", "G1", "G2", "G3", "G4"};
+        if (Draw3D::FirstFailedGate(false, overlayOk) != "") throw("setup: the native gates pass without the world gates");
+        if (Draw3D::FirstFailedWorldGate(false, overlayOk) != "G8") throw("The world layer needs G8 first");
+        const array<string> withG8 = {"G0", "G1", "G2", "G3", "G4", "G8"};
+        if (Draw3D::FirstFailedWorldGate(false, withG8) != "G9") throw("The world layer then needs G9");
+        const array<string> all = {"G0", "G1", "G2", "G3", "G4", "G8", "G9"};
+        if (Draw3D::FirstFailedWorldGate(false, all) != "") throw("The world layer is eligible with G8 and G9");
+        if (Draw3D::FirstFailedWorldGate(true, overlayOk) != "") throw("DEV builds run the gates so they can pass");
+        const array<string> noG2 = {"G0", "G1", "G8", "G9"};
+        if (Draw3D::FirstFailedGate(false, noG2) != "G2") throw("The native gates stay independent of the world table");
+    }
+
+    // T17: a build profile without scene-depth hops reads nothing: zero hops, world unsupported_build
+    // (spec 02 § Binding: a profile without it makes the world layer unsupported_build).
+    [Test]
+    void SceneDepth_EmptyProfileNoRead(Tests::Context@ ctx) {
+        auto env = FakeNativeEnv();
+        auto n = Draw3D::NativeRenderer(env);
+        auto p = Draw3D::BuildProfile("2026-02-02_17_51", 0x6E0, 0xF0, 0xF8, 0x110);
+        if (p.sceneDepth.Length != 0) throw("A directly built profile has no scene-depth hops");
+        @n.profile = p;
+        uint64 tex = n.ReadSceneDepth();
+        if (tex != 0) throw("No hops: no texture");
+        if (env.depthSamples != 0) throw("An empty sceneDepth chain made " + env.depthSamples + " reads");
+        if (n.worldReason != "unsupported_build") throw("Expected unsupported_build, got " + n.worldReason);
+        // With hops the read happens (through the seam), once per call, and the reason clears.
+        p.sceneDepth.InsertLast(0x1640);
+        p.sceneDepth.InsertLast(0xA8);
+        p.sceneDepth.InsertLast(0x258);
+        @n.profile = p;
+        tex = n.ReadSceneDepth();
+        if (env.depthSamples != 1 || tex != env.depth) throw("Expected one depth read through the seam, got " + env.depthSamples);
+        if (n.worldReason.Length != 0) throw("A successful read clears the world reason, got " + n.worldReason);
     }
 }
 #endif

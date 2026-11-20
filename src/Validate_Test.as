@@ -163,5 +163,23 @@ namespace Tests {
         auto v = Draw3D::V(Json::Array());
         ExpectValidationError(v, "bad_request", "");
     }
+
+    // T17 (R77): schema 1 is rejected; this pack supports schema 2 only (06-exports.md).
+    [Test]
+    void Schema1_Rejected(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        const array<string> keys = {"scene", "layer", "objects", "schema"};
+        auto v = store.Begin(Jq("{'scene':'a','layer':'overlay','schema':1}"), keys);
+        ExpectValidationError(v, "bad_request", "schema");
+        if (v.err.hint.Contains("schema 2") == false) throw("Expected the hint to name schema 2: " + v.err.hint);
+        @v = store.Begin(Jq("{'schema':3}"), array<string>());
+        ExpectValidationError(v, "bad_request", "schema");
+        @v = store.Begin(Jq("{'schema':1.5}"), array<string>());
+        ExpectValidationError(v, "bad_value", "schema");
+        @v = store.Begin(Jq("{'schema':2}"), array<string>());
+        if (!v.ok()) throw("schema 2 must be accepted, got " + v.err.code + " at " + v.err.path);
+        ExpectErr(store.Create("mcp", Jq("{'scene':'old','layer':'overlay','schema':1}")), "bad_request", "schema",
+            "a create declaring schema 1");
+    }
 }
 #endif

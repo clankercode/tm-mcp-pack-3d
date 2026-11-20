@@ -4,9 +4,9 @@ namespace Tests {
         return Draw3D::CamFromValues(iso4(mat4::Identity()), 70, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080));
     }
 
-    Draw3D::FrameSnapshot@ PacketScene(const string &in objects, Draw3D::CamSnap@ cam = null) {
+    Draw3D::FrameSnapshot@ PacketScene(const string &in objects, Draw3D::CamSnap@ cam = null, const string &in layer = "overlay") {
         Draw3D::SceneStore store;
-        OkOut(store.Create("mcp", SceneReq("shortcut", "'scope':'session','startPaused':true,'fade':0,'motion':'normal','objects':[" + objects + "]")), "packet fixture");
+        OkOut(store.Create("mcp", SceneReq("shortcut", "'layer':'" + layer + "','scope':'session','startPaused':true,'fade':0,'motion':'normal','objects':[" + objects + "]")), "packet fixture");
         auto s = Draw3D::FrameSnapshot();
         @s.cam = cam is null ? PacketCam() : cam;
         Draw3D::EvalScene(s, store.scenes[0], Draw3D::SceneCache(), 1000, null);
@@ -419,6 +419,61 @@ namespace Tests {
             p.Write(s);
             if (p.counts[3] != 1) throw("Expected one grey stroke");
             for (uint i = 0; i < 3; i++) AssertNear(p.U8(p.at[3] + 36 + i) / 255.0f, 0.214f, 1.0f / 255, "linear grey");
+        } catch {
+            p.Fail(getExceptionInfo());
+        }
+        p.writer.Release();
+    }
+
+    // T17 (R77): the scene's layer rides on every record: the solid triangle's normal.w (byte 15),
+    // the translucent range's world bit (4) and the stroke flags' world bit (16).
+    [Test]
+    void LayerBits_PerRecord(Tests::Context@ ctx) {
+        PacketProbe p;
+        try {
+            const string objs = "{'id':'solid','kind':'box','center':[0,0,20],'size':[2,2,2],'fill':{'opacity':1},'outline':false},"
+                "{'id':'trans','kind':'box','center':[0,0,24],'size':[2,2,2],'fill':{'opacity':0.4},'outline':{}}";
+            p.Write(PacketScene(objs, null, "world"));
+            if (p.counts[0] == 0 || p.counts[1] == 0 || p.counts[2] != 1 || p.counts[3] == 0)
+                throw("setup: expected solid, translucent, range and stroke records, got " + p.counts[0] + "/" + p.counts[1]
+                    + "/" + p.counts[2] + "/" + p.counts[3]);
+            if (p.U8(p.at[0] + 15) != 1) throw("World solid triangles must set byte 15 (normal.w)");
+            if ((p.U32(p.at[2] + 8) & 4) == 0) throw("World translucent ranges must set the world bit 4");
+            for (uint i = 0; i < p.counts[3]; i++)
+                if ((p.U8(p.at[3] + 48 * i + 43) & 16) == 0) throw("World stroke segments must set flag 16 at segment " + i);
+            p.Write(PacketScene(objs, null, "overlay"));
+            if (p.U8(p.at[0] + 15) != 0 || (p.U32(p.at[2] + 8) & 4) != 0) throw("Overlay records must carry no world bits");
+            for (uint i = 0; i < p.counts[3]; i++)
+                if ((p.U8(p.at[3] + 48 * i + 43) & 16) != 0) throw("Overlay stroke carries the world bit at segment " + i);
+        } catch {
+            p.Fail(getExceptionInfo());
+        }
+        p.writer.Release();
+    }
+
+    // T17: two layers in one frame keep the translucent range sort exactly (distance, sceneSeq, order);
+    // the world bit changes a range's flags, not its place.
+    [Test]
+    void Sort_InterleavesLayers(Tests::Context@ ctx) {
+        PacketProbe p;
+        try {
+            Draw3D::SceneStore store;
+            OkOut(store.Create("mcp", SceneReq("wld", "'layer':'world','scope':'session','startPaused':true,'fade':0,"
+                "'objects':[{'id':'a','kind':'box','center':[0,0,20],'size':[2,2,2],'outline':false,'color':'#FF0000'}]")), "world");
+            OkOut(store.Create("mcp", SceneReq("ovr", "'layer':'overlay','scope':'session','startPaused':true,'fade':0,"
+                "'objects':[{'id':'b','kind':'box','center':[0,0,20],'size':[2,2,2],'outline':false,'color':'#00FF00'}]")), "overlay");
+            auto s = Draw3D::FrameSnapshot();
+            @s.cam = PacketCam();
+            Draw3D::EvalScene(s, store.scenes[0], Draw3D::SceneCache(), 1000, null);
+            Draw3D::EvalScene(s, store.scenes[1], Draw3D::SceneCache(), 1000, null);
+            s.empty = s.objs.IsEmpty();
+            p.Write(s);
+            if (p.counts[2] != 2 || p.counts[1] != 72) throw("Expected two translucent boxes as two ranges, got " + p.counts[2]);
+            // Same distance, same createdSeq order: the world scene's range first (admission order breaks the tie).
+            if (p.U32(p.at[2]) != 0 || p.U32(p.at[2] + 4) != 36) throw("Range 0 must be the world scene's box");
+            if ((p.U32(p.at[2] + 8) & 4) == 0) throw("Range 0 must carry the world bit");
+            if (p.U32(p.at[2] + 16) != 36 || p.U32(p.at[2] + 20) != 36) throw("Range 1 must start at vertex 36 with 36 vertices");
+            if ((p.U32(p.at[2] + 24) & 4) != 0) throw("Range 1 (overlay) must not carry the world bit");
         } catch {
             p.Fail(getExceptionInfo());
         }

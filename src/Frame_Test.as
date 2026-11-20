@@ -704,5 +704,99 @@ namespace Tests {
         @Draw3D::g_renderer.request = savedRequest;
         if (err.Length > 0) throw(err);
     }
+
+    // ---- T17 (R77): world scenes are skipped, never x-ray ---------------------------------------------
+
+    // In vector mode (and on any build without the world layer) a world scene is skipped: no marks in
+    // the vector draw list, no callouts, and Inspect reports layerUnavailable. Skipped is not culled:
+    // the snapshot states stay, and overlay scenes are untouched.
+    [Test]
+    void World_SkippedInVector(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-worldskip";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            FrameCreate(name, "{'id':'wbox','kind':'box','center':" + FramePt(cam, 20) + ",'size':[2,2,2]}",
+                ",'fade':0,'layer':'world'");
+            FrameCreate(name + "-o", "{'id':'obox','kind':'box','center':" + FramePt(cam, 20) + ",'size':[2,2,2]}",
+                ",'fade':0,'layer':'overlay'");
+            auto s = Draw3D::BuildSnapshotWith(cam, 1000);
+            if (!Draw3D::SceneSkipped(FrameScene(name)))
+                throw("A world scene is skipped while the world layer cannot draw");
+            if (Draw3D::SceneSkipped(FrameScene(name + "-o"))) throw("An overlay scene is never skipped");
+            ExpectState(s, name, "wbox", "onscreen"); // accepted; the skip happens at draw time
+            ExpectState(s, name + "-o", "obox", "onscreen");
+            uint admitted = Draw3D::VectorAdmissions(s);
+            if (admitted != 1) throw("Expected only the overlay box in the vector draw list, got " + admitted);
+            auto res = Draw3D::InspectWith(FrameScene(name), null, s, cam, null, 1000);
+            if (string(res["objects"][0]["state"]) != "layerUnavailable")
+                throw("Inspect must report layerUnavailable for a skipped world scene: " + Json::Write(res["objects"]));
+            auto resO = Draw3D::InspectWith(FrameScene(name + "-o"), null, s, cam, null, 1000);
+            if (string(resO["objects"][0]["state"]) != "onscreen") throw("Overlay inspect is unaffected");
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        FrameDone(name + "-o");
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
+    void World_SkippedCalloutsToo(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-worldcallout";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            FrameCreate(name, "{'id':'note','kind':'callout','text':'w','anchor':{'point':" + FramePt(cam, 20) + "}}",
+                ",'fade':0,'layer':'world'");
+            FrameCreate(name + "-o", "{'id':'note','kind':'callout','text':'o','anchor':{'point':" + FramePt(cam, 20) + "}}",
+                ",'fade':0,'layer':'overlay'");
+            auto s = Draw3D::BuildSnapshotWith(cam, 1000);
+            uint admitted = Draw3D::CalloutAdmissions(s);
+            if (admitted != 1) throw("Expected only the overlay scene's callout to draw, got " + admitted);
+            auto res = Draw3D::InspectWith(FrameScene(name), null, s, cam, null, 1000);
+            if (string(res["objects"][0]["state"]) != "layerUnavailable")
+                throw("Inspect must report layerUnavailable for a skipped world scene's callout: " + Json::Write(res["objects"]));
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        FrameDone(name + "-o");
+        if (err.Length > 0) throw(err);
+    }
+
+    // A build without a usable scene depth never draws world marks. The pure reason mapping passes the
+    // renderer's reason through; a created world scene says so in render.world and its warning.
+    [Test]
+    void World_UnknownBuildUnsupported(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-worldunknown";
+        string err = "";
+        try {
+            auto cam = FrameCam();
+            FrameCreate(name, "{'id':'wbox','kind':'box','center':" + FramePt(cam, 20) + ",'size':[2,2,2]}",
+                ",'fade':0,'layer':'world'");
+            if (Draw3D::WorldLayerReason("not_native", false) != "not_native")
+                throw("Expected not_native passthrough, got " + Draw3D::WorldLayerReason("not_native", false));
+            if (Draw3D::WorldLayerReason("unsupported_build:2099-01-01_00_00", false) != "unsupported_build:2099-01-01_00_00")
+                throw("Expected the build reason passthrough, got " + Draw3D::WorldLayerReason("unsupported_build:2099-01-01_00_00", false));
+            if (Draw3D::WorldLayerReason("gate_failed:G8", false) != "gate_failed:G8") throw("Expected the gate reason passthrough");
+            if (Draw3D::WorldLayerReason("", true).Length != 0) throw("Bound native with a depth: the world layer is available");
+            if (Draw3D::WorldLayerReason("", false) != "not_native") throw("Unbound native is still not drawing world marks");
+            auto store = Draw3D::SceneStore();
+            auto res = OkOut(store.Create("mcp", SceneReq("w", "'layer':'world'")), "world create");
+            if (!res["render"].HasKey("world") || !res["render"]["world"].HasKey("available")
+                || bool(res["render"]["world"]["available"]))
+                throw("render.world.available must be false in the DEV suite (vector): " + Json::Write(res["render"]));
+            if (!HasWarning(res, "world layer unavailable"))
+                throw("Expected the skip warning: " + Json::Write(res["warnings"]));
+            @res = OkOut(store.Create("mcp", SceneReq("o")), "overlay create");
+            if (HasWarning(res, "world layer unavailable"))
+                throw("Overlay create must not warn about the world layer: " + Json::Write(res["warnings"]));
+        } catch {
+            err = getExceptionInfo();
+        }
+        FrameDone(name);
+        if (err.Length > 0) throw(err);
+    }
 }
 #endif

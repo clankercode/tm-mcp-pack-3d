@@ -83,16 +83,18 @@ namespace Tests {
             if (schema is null || string(schema["type"]) != "object" || bool(schema["additionalProperties"]))
                 throw(name + ": the input schema must be a closed object");
         }
-        array<string> withFacts = {"CreateScene", "Status"};
+        array<string> withFacts = {"CreateScene", "SetLayer", "Status"};
         for (uint i = 0; i < withFacts.Length; i++) {
             string d = Draw3D::ToolDescription(withFacts[i]);
-            if (!d.Contains(Draw3D::kFactXray)) throw(withFacts[i] + " must state the x-ray fact verbatim");
+            if (!d.Contains(Draw3D::kFactLayer)) throw(withFacts[i] + " must state the layer fact verbatim");
             if (!d.Contains(Draw3D::kFactCapture)) throw(withFacts[i] + " must state the capture fact verbatim");
         }
-        if (Draw3D::kToolNames.Length != 11) throw("Expected the 11 tools of spec 05");
+        if (Draw3D::kToolNames.Length != 12) throw("Expected the 12 tools of spec 05 (SetLayer joined in R77)");
         auto meta = Draw3D::ToolMetadata();
         if (bool(meta["Status"]["annotations"].HasKey("readOnlyHint"))) throw("Status must not be readOnly (it can queue a request)");
         if (!bool(meta["CloseScene"]["annotations"]["destructiveHint"])) throw("CloseScene must be destructive");
+        if (bool(meta["SetLayer"]["annotations"].HasKey("readOnlyHint")) || bool(meta["SetLayer"]["annotations"]["destructiveHint"]))
+            throw("SetLayer must be an explicit non-destructive write");
         array<string> reads = {"GetScene", "ListScenes", "Inspect", "SamplePath", "Project"};
         for (uint i = 0; i < reads.Length; i++) {
             if (!bool(meta[reads[i]]["annotations"]["readOnlyHint"])) throw(reads[i] + " must be readOnly");
@@ -149,7 +151,8 @@ namespace Tests {
     [Test]
     void Api_StatusShape(Tests::Context@ ctx) {
         auto s = OkOut(Draw3D::Api::Dispatch("mcp", "Status", Json::Object()), "Status {}");
-        array<string> keys = {"renderer", "build", "native", "images", "camera", "mapEpoch", "scenes", "warnings", "capture"};
+        array<string> keys = {"renderer", "build", "native", "images", "camera", "mapEpoch", "scenes", "warnings", "capture",
+            "layers", "sceneLayers"};
         for (uint i = 0; i < keys.Length; i++) {
             if (!s.HasKey(keys[i])) throw("Status lacks " + keys[i] + ": " + Json::Write(s));
         }
@@ -159,6 +162,59 @@ namespace Tests {
             throw("capture note: " + Json::Write(s["capture"]));
         ExpectErr(Draw3D::Api::Dispatch("mcp", "Status", Jq("{'rebind':1}")), "bad_value", "rebind", "rebind not a bool");
         ExpectErr(Draw3D::Api::Dispatch("mcp", "Status", Jq("{'x':1}")), "bad_request", "x", "unknown key");
+    }
+
+    // T17 (R77): Status carries the layer state — layers.world with its reason and the depth in use,
+    // and the caller's scene counts per layer.
+    [Test]
+    void Status_LayersShape(Tests::Context@ ctx) {
+        auto s = OkOut(Draw3D::Api::Dispatch("mcp", "Status", Json::Object()), "Status {}");
+        auto layers = s["layers"];
+        if (!layers.HasKey("overlay") || !layers.HasKey("world"))
+            throw("layers needs overlay and world: " + Json::Write(layers));
+        if (!bool(layers["overlay"]["available"])) throw("overlay is always available");
+        auto world = layers["world"];
+        if (!world.HasKey("available")) throw("layers.world.available missing: " + Json::Write(world));
+        if (!world.HasKey("overUi") || !bool(world["overUi"]))
+            throw("layers.world.overUi must state the v1 UI limitation: " + Json::Write(world));
+        if (!world.HasKey("depth")) throw("layers.world.depth missing");
+        auto depth = world["depth"];
+        const array<string> depthKeys = {"w", "h", "format", "samples"};
+        for (uint i = 0; i < depthKeys.Length; i++)
+            if (!depth.HasKey(depthKeys[i])) throw("layers.world.depth." + depthKeys[i] + " missing: " + Json::Write(depth));
+        if (bool(world["available"])) throw("world cannot be available in the DEV suite (the renderer is not bound)");
+        if (!world.HasKey("reason") || string(world["reason"]).Length == 0)
+            throw("An unavailable world layer must say why: " + Json::Write(world));
+        if (s["sceneLayers"].GetType() != Json::Type::Object) throw("sceneLayers must be an object of counts");
+    }
+
+    // T17: the six write outputs carry render.world; SetLayer's output names the layer.
+    void ExpectRenderWorld(Json::Value@ r, const string &in what) {
+        if (!r.HasKey("render")) throw(what + ": no render object in " + Json::Write(r));
+        auto render = r["render"];
+        if (!render.HasKey("world")) throw(what + ": render has no world object: " + Json::Write(render));
+        auto w = render["world"];
+        if (!w.HasKey("available") || w["available"].GetType() != Json::Type::Boolean)
+            throw(what + ": render.world.available must be a boolean: " + Json::Write(w));
+    }
+
+    [Test]
+    void WriteOutputs_RenderWorld(Tests::Context@ ctx) {
+        auto store = Draw3D::SceneStore();
+        ExpectRenderWorld(OkOut(store.Create("mcp", SceneReq("tour", "'layer':'world','objects':[" + kBall + "]")), "create"),
+            "CreateScene");
+        ExpectRenderWorld(OkOut(store.Apply("mcp", SceneReq("tour", "'ops':[]")), "apply"), "ApplyScene");
+        ExpectRenderWorld(OkOut(store.SetPlayback("mcp", SceneReq("tour", "'action':'pause'")), "pause"), "SetPlayback");
+        auto sl = OkOut(store.SetLayer("mcp", Jq("{'scene':'tour','layer':'overlay'}")), "setlayer");
+        ExpectRenderWorld(sl, "SetLayer");
+        if (!sl.HasKey("layer") || string(sl["layer"]) != "overlay") throw("SetLayer output must name the layer");
+        ExpectRenderWorld(OkOut(store.Close("mcp", Jq("{'scene':'tour'}")), "close"), "CloseScene");
+        auto cam = DemoCam();
+        ExpectRenderWorld(DemoOk(store, "{'name':'route','scene':'demo-t17'}", cam), "Demo");
+        // The read tools carry none.
+        OkOut(store.Create("mcp", SceneReq("read", "'objects':[" + kBall + "]")), "create for reads");
+        if (GetQ(store, "mcp", "read").HasKey("render")) throw("GetScene carries no render object");
+        if (OkOut(store.List("mcp", Json::Object()), "list").HasKey("render")) throw("ListScenes carries no render object");
     }
 
     [Test]

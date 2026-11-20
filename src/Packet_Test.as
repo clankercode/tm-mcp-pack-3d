@@ -42,7 +42,7 @@ namespace Tests {
                 Dev::Write(p.writer.buf + i, uint(0xFFFFFFFF)); // poison one word, then rewrite
             }
             if (p.writer.EncodeEmpty(9) != 160) throw("EncodeEmpty must write 160 bytes");
-            if (p.U32(0) != 0x4B503344 || p.U32(4) != 0x00010000 || Dev::ReadUInt64(p.writer.buf + 8) != 9)
+            if (p.U32(0) != 0x4B503344 || p.U32(4) != 0x00010100 || Dev::ReadUInt64(p.writer.buf + 8) != 9)
                 throw("Wrong identity or seq");
             for (uint at = 128; at < 160; at += 4) if (p.U32(at) != 0) throw("Count or reserved word at " + at + " not zero");
             if (p.U32(92) != 0 || p.U32(124) != 0) throw("Reserved header words must be zero");
@@ -66,7 +66,7 @@ namespace Tests {
                 "{'id':'path','kind':'path','color':'bad','points':[[0,0,20],[5,0,20]]},"
                 "{'id':'ball','kind':'sphere','center':[1,0,20],'outlinePx':0}");
             p.Write(s, 0x1122334455667788);
-            if (p.U32(0) != 0x4B503344 || p.U32(4) != 0x00010000
+            if (p.U32(0) != 0x4B503344 || p.U32(4) != 0x00010100
                 || Dev::ReadUInt64(p.writer.buf + 8) != 0x1122334455667788) throw("Wrong packet identity or sequence");
             auto matrix = Draw3D::WireMatrix(s.cam);
             for (uint i = 0; i < 16; i++) if (p.F(16 + 4 * i) != matrix[i]) throw("Wrong wire matrix float " + i);
@@ -82,9 +82,11 @@ namespace Tests {
             // Poison the reused block, including inter-section padding and all reserved fields.
             for (uint i = 0; i < p.bytes; i += 4) Dev::Write(p.writer.buf + i, uint(0xFFFFFFFF));
             p.Write(s);
-            if (p.U32(92) != 0 || p.U32(124) != 0 || p.U32(148) != 0 || p.U32(152) != 0 || p.U32(156) != 0
+            // T17 (ABI 1.1): 124 is worldSlackM and 148 worldSlackPerM; 152..160 stay reserved.
+            if (p.U32(92) != 0 || Math::Abs(p.F(124) - 0.10f) > 1e-6f || Math::Abs(p.F(148) - 0.002f) > 1e-9f
+                || p.U32(152) != 0 || p.U32(156) != 0
                 || p.U32(p.at[2] + 12) != 0 || p.U16(p.at[3] + 46) != 0 || p.U32(p.at[4] + 12) != 0)
-                throw("Reserved fields must be zero on reuse");
+                throw("Reserved fields must be zero (and the slack floats at their defaults) on reuse");
             for (uint i = 0; i < 5; i++) {
                 uint end = i == 4 ? p.bytes : p.at[i + 1];
                 for (uint j = p.at[i] + p.counts[i] * sizes[i]; j < end; j++)
@@ -200,7 +202,7 @@ namespace Tests {
             IO::File file(IO::FromStorageFolder("canonical.packet"), IO::FileMode::Write);
             file.Write(raw);
             file.Close();
-            const string expected = "4821e40a0bf7d8f3dd0f23a5591ff51bad8c7ad6e478b670b175b84651e27f90";
+            const string expected = "T17-STEP5-REGENERATED-1.1-GOLDEN-00000000000000000000000000000000000000000000000000";
             string hash = Crypto::Sha256(raw);
             if (hash != expected) throw("Canonical packet SHA-256 mismatch: " + hash + "; expected " + expected);
             print("canonical.packet sha256: " + hash);

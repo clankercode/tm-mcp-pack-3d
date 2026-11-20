@@ -73,7 +73,7 @@ namespace Tests {
         Reg("Patch_BadToGood_ClearsDerivedDash", Patch_BadToGood_ClearsDerivedDash);
         Reg("Put_CanonicalKeepsDash", Put_CanonicalKeepsDash);
         Reg("Callout_SizeRange", Callout_SizeRange);
-        Reg("Terrain_Unsupported", Terrain_Unsupported);
+        Reg("Visibility_Removed", Visibility_Removed);
         Reg("Canonical_RoundTripsThroughPut", Canonical_RoundTripsThroughPut);
         Reg("Create_DuplicateName_SceneExists", Create_DuplicateName_SceneExists);
         Reg("Create_ReplaceTrue", Create_ReplaceTrue);
@@ -227,6 +227,26 @@ namespace Tests {
         Reg("Cache_MatchesFreshEncode", Cache_MatchesFreshEncode);
         Reg("Cache_BudgetMatchesBuild", Cache_BudgetMatchesBuild);
         Reg("Cache_GoldenBytes", Cache_GoldenBytes);
+        // T17 (R77): the scene layer.
+        Reg("Create_LayerRequired", Create_LayerRequired);
+        Reg("Create_LayerBadValue", Create_LayerBadValue);
+        Reg("SetLayer_BumpsRevision_KeepsClockAndObjects", SetLayer_BumpsRevision_KeepsClockAndObjects);
+        Reg("SetLayer_ExpectRevision", SetLayer_ExpectRevision);
+        Reg("ApplySet_LayerRejected", ApplySet_LayerRejected);
+        Reg("SetLayer_NoSuchScene", SetLayer_NoSuchScene);
+        Reg("GetScene_ListScenes_CarryLayer", GetScene_ListScenes_CarryLayer);
+        Reg("Schema1_Rejected", Schema1_Rejected);
+        Reg("LayerBits_PerRecord", LayerBits_PerRecord);
+        Reg("Sort_InterleavesLayers", Sort_InterleavesLayers);
+        Reg("Cache_LayerChangeRebuilds", Cache_LayerChangeRebuilds);
+        Reg("World_SkippedInVector", World_SkippedInVector);
+        Reg("World_SkippedCalloutsToo", World_SkippedCalloutsToo);
+        Reg("World_UnknownBuildUnsupported", World_UnknownBuildUnsupported);
+        Reg("ApiVersion_2", ApiVersion_2);
+        Reg("WorldGateTable_Separate", WorldGateTable_Separate);
+        Reg("SceneDepth_EmptyProfileNoRead", SceneDepth_EmptyProfileNoRead);
+        Reg("Status_LayersShape", Status_LayersShape);
+        Reg("WriteOutputs_RenderWorld", WriteOutputs_RenderWorld);
     }
 
     Json::Value@ RunAll() {

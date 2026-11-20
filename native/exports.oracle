@@ -1,0 +1,11 @@
+D3_AbiVersion
+D3_Bind
+D3_BindingInfo
+D3_Detach
+D3_DrawNow
+D3_Images
+D3_LastError
+D3_ReleaseAll
+D3_SetOptions
+D3_Stats
+D3_SubmitFrame

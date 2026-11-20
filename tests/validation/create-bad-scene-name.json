@@ -1,0 +1,14 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "-bad name"
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "scene",
+   "hint": "Use 1\u201348 ASCII letters, digits, underscores, dots or hyphens, starting with a letter or digit."
+  }
+ }
+}

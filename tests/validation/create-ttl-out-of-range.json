@@ -1,0 +1,17 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [],
+  "scope": "session",
+  "ttlSec": 86401
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "ttlSec",
+   "hint": "Use a finite number between 0 and 86400 (inclusive)."
+  }
+ }
+}

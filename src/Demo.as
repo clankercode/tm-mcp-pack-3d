@@ -10,8 +10,12 @@ namespace Draw3D {
     const float kDemoTtlSec = 120;
     const array<string> kDemoNames = {"tour", "region", "route", "callout"};
 
-    // Templates. Coordinates are local metres: x right, y up, z away from the camera. "tour" is the brief's
-    // canonical example verbatim (its world coordinates are recentred on their bounds by the transform).
+    // Templates. "tour" is the brief's canonical example verbatim, in world coordinates (recentred on its
+    // bounds and turned by the camera's yaw, so it keeps the world's handedness). The other three are in
+    // local metres: y up, z away from the camera, and x towards SCREEN LEFT, because the game's world is
+    // left-handed against the screen: under a pure yaw, world +x lands on screen left (CamSnap.right). Their
+    // x coordinates are written negated so that what is drawn on the right here is drawn on screen right
+    // (DEV test Demo_TemplateXIsScreenRight).
     string DemoTemplate(const string &in name) {
         if (name == "tour") return """[
 {"id":"zone","kind":"box","min":[480,9,520],"max":[544,25,584],"color":"info"},
@@ -23,7 +27,7 @@ namespace Draw3D {
 {"id":"door","kind":"ring","center":[0,0.3,-38],"radiusM":6,"color":"focus","pulse":true},
 {"id":"note","kind":"callout","anchor":{"object":"zone","at":"top"},"text":"Look at this area","target":{"screen":[0.2,0.2]}}]""";
         if (name == "route") return """[
-{"id":"line","kind":"path","points":[[-90,0,-30],[-55,3,-12],[-20,6,14],[18,6,20],[52,3,6],[90,0,-24]],"smooth":"catmull","color":"good","stroke":{"style":"screen","widthPx":4,"halo":{"widthPx":10,"opacity":0.3}},"dash":{"kind":"chevron","onM":4,"offM":3,"speedMps":2},"endCap":"arrow"},
+{"id":"line","kind":"path","points":[[90,0,-30],[55,3,-12],[20,6,14],[-18,6,20],[-52,3,6],[-90,0,-24]],"smooth":"catmull","color":"good","stroke":{"style":"screen","widthPx":4,"halo":{"widthPx":10,"opacity":0.3}},"dash":{"kind":"chevron","onM":4,"offM":3,"speedMps":2},"endCap":"arrow"},
 {"id":"note","kind":"callout","anchor":{"object":"line","at":"end"},"text":"Take this line","target":"auto"}]""";
         if (name == "callout") return """[
 {"id":"base","kind":"ring","center":[0,0,0],"radiusM":2,"color":"focus"},
@@ -73,6 +77,9 @@ namespace Draw3D {
         float yaw;       // radians about +y; template +z maps to (sin yaw, 0, cos yaw)
         float scale;
         bool ok;
+
+        // Template axes to world directions: a pure yaw (spec 05: turned to face the camera's yaw).
+        vec3 Dir(const vec3 &in local) { return RotateYaw(local, yaw); }
     }
 
     // Template +z is "away from the camera" (spec 05: turned to face the camera's yaw).
@@ -146,6 +153,7 @@ namespace Draw3D {
                 if (fp !is null && fp.geom !is null) {
                     for (uint k = 0; k < fp.geom.pts.Length; k++) {
                         vec3 p = fp.geom.pts[k];
+                        if (!any) { lo = p; hi = p; any = true; }
                         lo = vec3(Math::Min(lo.x, p.x - e.radius), Math::Min(lo.y, p.y - e.radius), Math::Min(lo.z, p.z - e.radius));
                         hi = vec3(Math::Max(hi.x, p.x + e.radius), Math::Max(hi.y, p.y + e.radius), Math::Max(hi.z, p.z + e.radius));
                     }
@@ -177,7 +185,7 @@ namespace Draw3D {
     }
 
     vec3 DemoPoint(DemoFrame@ f, const vec3 &in local, const vec3 &in center) {
-        return f.origin + RotateYaw((local - center) * f.scale, f.yaw);
+        return f.origin + f.Dir((local - center) * f.scale);
     }
 
     vec3 ReadV3(Json::Value@ a) {
@@ -240,11 +248,11 @@ namespace Draw3D {
             o["points"] = pts;
         }
         if ((kind == "sphere" || kind == "ring") && o.HasKey("center")) o["center"] = DemoV3(DemoPoint(f, ReadV3(o["center"]), center));
-        if (kind == "ring" && o.HasKey("normal")) o["normal"] = DemoV3(RotateYaw(ReadV3(o["normal"]), f.yaw));
+        if (kind == "ring" && o.HasKey("normal")) o["normal"] = DemoV3(f.Dir(ReadV3(o["normal"])));
         if (o.HasKey("anchor")) {
             auto a = o["anchor"];
             if (a.HasKey("point")) a["point"] = DemoV3(DemoPoint(f, ReadV3(a["point"]), center));
-            if (a.HasKey("offset")) a["offset"] = DemoV3(RotateYaw(ReadV3(a["offset"]), f.yaw) * f.scale);
+            if (a.HasKey("offset")) a["offset"] = DemoV3(f.Dir(ReadV3(a["offset"])) * f.scale);
         }
         auto metrics = DemoMetrics(kind);
         for (uint m = 0; m < metrics.Length; m++) {
@@ -271,6 +279,7 @@ namespace Draw3D {
         vec3 center, half;
         if (!DemoBounds(objects, center, half)) {
             @err = Err("internal", "The '" + name + "' demo template did not evaluate.", "name", "Report this.");
+            err["retryable"] = true; // spec 04: internal is retryable
             return null;
         }
         auto f = PlaceDemo(cam, distanceM, half);

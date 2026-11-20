@@ -1,0 +1,30 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "c",
+    "kind": "callout",
+    "anchor": {
+     "point": [
+      0,
+      0,
+      0
+     ]
+    },
+    "text": "a\nb\nc\nd\ne"
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "objects[0].text",
+   "hint": "Lines wrap at 32 characters. Shorten the text or use fewer line breaks."
+  }
+ }
+}

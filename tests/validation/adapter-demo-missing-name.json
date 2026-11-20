@@ -1,0 +1,14 @@
+{
+ "tool": "Demo",
+ "input": {
+  "distanceM": 60
+ },
+ "expect": {
+  "adapter": "invalid_input",
+  "pack": {
+   "code": "bad_request",
+   "path": "name",
+   "hint": "Use tour, region, route or callout."
+  }
+ }
+}

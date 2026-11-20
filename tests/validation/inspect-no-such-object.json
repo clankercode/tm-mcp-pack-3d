@@ -1,0 +1,49 @@
+{
+ "tool": "Inspect",
+ "input": {
+  "scene": "{scene}",
+  "ids": [
+   "nope"
+  ]
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "no_such_object",
+   "path": "ids[0]",
+   "hint": "Check GetScene for the current ids."
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "follow": {
+      "path": "route"
+     }
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

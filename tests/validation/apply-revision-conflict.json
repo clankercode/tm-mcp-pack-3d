@@ -1,0 +1,48 @@
+{
+ "tool": "ApplyScene",
+ "input": {
+  "scene": "{scene}",
+  "expectRevision": 7,
+  "ops": []
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "revision_conflict",
+   "path": "expectRevision",
+   "hint": "Read the scene again with GetScene, then retry with its revision."
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "follow": {
+      "path": "route"
+     }
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

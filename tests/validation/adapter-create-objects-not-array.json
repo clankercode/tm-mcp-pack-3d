@@ -1,0 +1,15 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": {}
+ },
+ "expect": {
+  "adapter": "invalid_input",
+  "pack": {
+   "code": "bad_value",
+   "path": "objects",
+   "hint": "Use an array of objects."
+  }
+ }
+}

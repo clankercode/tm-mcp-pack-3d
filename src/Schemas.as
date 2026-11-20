@@ -25,18 +25,20 @@ namespace Draw3D {
     const string kDescDemo = "Build a demo scene in front of the camera: name tour|region|route|callout, distanceM 10-1000 (default 60), scene (default demo-<name>), 120 s TTL. Returns the exact CreateScene input used, to copy and adapt. Next: Draw3D.Inspect, then edit the input and send it to Draw3D.CreateScene.";
 
     // Spec 05 § Published schemas: the union of accepted top-level keys with their JSON types, nothing
-    // below the top level except container types, and required only for keys every form needs.
-    const string kInputStatus = """{"type":"object","additionalProperties":false,"properties":{"rebind":{"type":"boolean"},"schema":{"type":"integer"}}}""";
-    const string kInputCreateScene = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"objects":{"type":"array"},"replace":{"type":"boolean"},"ttlSec":{"type":"number"},"scope":{"type":"string"},"startPaused":{"type":"boolean"},"motion":{"type":"string"},"fade":{"type":"number"},"visible":{"type":"boolean"},"schema":{"type":"integer"}}}""";
-    const string kInputApplyScene = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"expectRevision":{"type":"integer"},"ops":{"type":"array"},"set":{"type":"object"},"schema":{"type":"integer"}}}""";
-    const string kInputSetPlayback = """{"type":"object","additionalProperties":false,"required":["scene","action"],"properties":{"scene":{"type":"string"},"expectRevision":{"type":"integer"},"action":{"type":"string"},"t":{"type":"number"},"timeSec":{"type":"number"},"rate":{"type":"number"},"schema":{"type":"integer"}}}""";
-    const string kInputGetScene = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"schema":{"type":"integer"}}}""";
-    const string kInputListScenes = """{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"integer"}}}""";
-    const string kInputCloseScene = """{"type":"object","additionalProperties":false,"properties":{"scene":{"type":"string"},"all":{"type":"boolean"},"expectRevision":{"type":"integer"},"schema":{"type":"integer"}}}""";
-    const string kInputInspect = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"ids":{"type":"array"},"schema":{"type":"integer"}}}""";
-    const string kInputSamplePath = """{"type":"object","additionalProperties":false,"properties":{"scene":{"type":"string"},"id":{"type":"string"},"at":{"type":"array"},"count":{"type":"integer"},"spacingM":{"type":"number"},"points":{"type":"array"},"closed":{"type":"boolean"},"smooth":{"type":"string"},"schema":{"type":"integer"}}}""";
-    const string kInputProject = """{"type":"object","additionalProperties":false,"required":["points"],"properties":{"points":{"type":"array"},"schema":{"type":"integer"}}}""";
-    const string kInputDemo = """{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string"},"scene":{"type":"string"},"distanceM":{"type":"number"},"schema":{"type":"integer"}}}""";
+    // below the top level except container types, and required only for keys every form needs. Integer
+    // fields (schema, expectRevision, count) are JSON numbers here; the pack rejects fractions itself with
+    // bad_value and a path.
+    const string kInputStatus = """{"type":"object","additionalProperties":false,"properties":{"rebind":{"type":"boolean"},"schema":{"type":"number"}}}""";
+    const string kInputCreateScene = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"objects":{"type":"array"},"replace":{"type":"boolean"},"ttlSec":{"type":"number"},"scope":{"type":"string"},"startPaused":{"type":"boolean"},"motion":{"type":"string"},"fade":{"type":"number"},"visible":{"type":"boolean"},"schema":{"type":"number"}}}""";
+    const string kInputApplyScene = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"expectRevision":{"type":"number"},"ops":{"type":"array"},"set":{"type":"object"},"schema":{"type":"number"}}}""";
+    const string kInputSetPlayback = """{"type":"object","additionalProperties":false,"required":["scene","action"],"properties":{"scene":{"type":"string"},"expectRevision":{"type":"number"},"action":{"type":"string"},"t":{"type":"number"},"timeSec":{"type":"number"},"rate":{"type":"number"},"schema":{"type":"number"}}}""";
+    const string kInputGetScene = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"schema":{"type":"number"}}}""";
+    const string kInputListScenes = """{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"number"}}}""";
+    const string kInputCloseScene = """{"type":"object","additionalProperties":false,"properties":{"scene":{"type":"string"},"all":{"type":"boolean"},"expectRevision":{"type":"number"},"schema":{"type":"number"}}}""";
+    const string kInputInspect = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"ids":{"type":"array"},"schema":{"type":"number"}}}""";
+    const string kInputSamplePath = """{"type":"object","additionalProperties":false,"properties":{"scene":{"type":"string"},"id":{"type":"string"},"at":{"type":"array"},"count":{"type":"number"},"spacingM":{"type":"number"},"points":{"type":"array"},"closed":{"type":"boolean"},"smooth":{"type":"string"},"schema":{"type":"number"}}}""";
+    const string kInputProject = """{"type":"object","additionalProperties":false,"required":["points"],"properties":{"points":{"type":"array"},"schema":{"type":"number"}}}""";
+    const string kInputDemo = """{"type":"object","additionalProperties":false,"required":["name"],"properties":{"name":{"type":"string"},"scene":{"type":"string"},"distanceM":{"type":"number"},"schema":{"type":"number"}}}""";
 
     // Informational per-kind shapes (spec 05 § Object schemas), added unreferenced as $defs to the
     // schemas that carry objects. The pack, not these, validates.
@@ -58,19 +60,20 @@ namespace Draw3D {
 }""";
 
     // Spec 05 § Tool list: reads are readOnlyHint; Status is not (it can queue a request); CloseScene is
-    // destructive; nothing reaches outside the game.
+    // destructive; the other writes say destructiveHint:false explicitly (MCP defaults it to true without
+    // readOnlyHint); nothing reaches outside the game.
     const string kAnnotations = """{
-"Status":{"openWorldHint":false},
-"CreateScene":{"openWorldHint":false},
-"ApplyScene":{"openWorldHint":false},
-"SetPlayback":{"openWorldHint":false},
+"Status":{"destructiveHint":false,"openWorldHint":false},
+"CreateScene":{"destructiveHint":false,"openWorldHint":false},
+"ApplyScene":{"destructiveHint":false,"openWorldHint":false},
+"SetPlayback":{"destructiveHint":false,"openWorldHint":false},
 "GetScene":{"readOnlyHint":true,"openWorldHint":false},
 "ListScenes":{"readOnlyHint":true,"openWorldHint":false},
 "CloseScene":{"destructiveHint":true,"openWorldHint":false},
 "Inspect":{"readOnlyHint":true,"openWorldHint":false},
 "SamplePath":{"readOnlyHint":true,"openWorldHint":false},
 "Project":{"readOnlyHint":true,"openWorldHint":false},
-"Demo":{"openWorldHint":false}
+"Demo":{"destructiveHint":false,"openWorldHint":false}
 }""";
 
     // Output payload schemas (the bridge wraps them in its {ok, data.result} envelope). Loose on purpose:

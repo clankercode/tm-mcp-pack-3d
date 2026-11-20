@@ -1,0 +1,49 @@
+{
+ "tool": "SetPlayback",
+ "input": {
+  "scene": "{scene}",
+  "action": "seek",
+  "t": 0.5,
+  "timeSec": 1
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "timeSec",
+   "hint": "Use t (0..1 of the horizon) or timeSec (seconds)."
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "objects": [
+    {
+     "id": "route",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       10,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "ball",
+     "kind": "sphere",
+     "follow": {
+      "path": "route"
+     }
+    }
+   ],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

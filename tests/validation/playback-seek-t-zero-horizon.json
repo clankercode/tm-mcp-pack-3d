@@ -1,0 +1,24 @@
+{
+ "tool": "SetPlayback",
+ "input": {
+  "scene": "{scene}",
+  "action": "seek",
+  "t": 0.5
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "t",
+   "hint": "Seek with timeSec instead."
+  }
+ },
+ "setup": [
+  {
+   "scene": "{scene}",
+   "objects": [],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ ]
+}

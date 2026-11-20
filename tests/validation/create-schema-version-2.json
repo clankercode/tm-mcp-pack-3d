@@ -1,0 +1,18 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [],
+  "scope": "session",
+  "ttlSec": 60,
+  "schema": 2
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_request",
+   "path": "schema",
+   "hint": "This pack supports schema 1."
+  }
+ }
+}

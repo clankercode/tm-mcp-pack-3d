@@ -1,0 +1,33 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "b",
+    "kind": "box",
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "max": [
+     1,
+     1,
+     1
+    ],
+    "colour": "info"
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_request",
+   "path": "objects[0].colour",
+   "hint": "Remove the key or check its spelling."
+  }
+ }
+}

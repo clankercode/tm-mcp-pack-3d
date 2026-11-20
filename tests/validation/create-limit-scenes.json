@@ -1,0 +1,27 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "limit_scenes",
+   "path": "scene",
+   "hint": "Close scenes you no longer need."
+  }
+ },
+ "setupFill": {
+  "count": 64,
+  "input": {
+   "scene": "{scene}-f{i}",
+   "objects": [],
+   "scope": "session",
+   "ttlSec": 60
+  }
+ },
+ "note": "the 65th scene of one owner (per-owner limit 64)"
+}

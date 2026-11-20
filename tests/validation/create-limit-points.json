@@ -1,0 +1,25 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [
+   {
+    "id": "p",
+    "kind": "path",
+    "points": {
+     "$points": 2049
+    }
+   }
+  ],
+  "scope": "session",
+  "ttlSec": 60
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "limit_points",
+   "path": "objects[0].points",
+   "hint": "Split the path, or thin its points."
+  }
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "tool": "CreateScene",
+ "input": {
+  "scene": "{scene}",
+  "objects": [],
+  "scope": "session",
+  "ttlSec": 0.5
+ },
+ "expect": {
+  "adapter": null,
+  "pack": {
+   "code": "bad_value",
+   "path": "ttlSec",
+   "hint": "Use 0 to keep the scene until it is closed."
+  }
+ }
+}

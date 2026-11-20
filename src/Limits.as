@@ -12,16 +12,27 @@ namespace Draw3D {
     const uint kMaxTranslucentVertices = 200000;
     const uint kMaxStrokeSegments = 64000;
 
+    uint g_requestMeasures = 0;       // serialisations for the size check, for the DEV test
+    Json::Value@ g_sizeChecked;       // the input Api::Call has already measured, during its dispatch
+
     uint RequestBytes(Json::Value@ input) {
-        return input is null ? 0 : uint(Json::Write(input).Length);
+        if (input is null) return 0;
+        g_requestMeasures++;
+        return uint(Json::Write(input).Length);
     }
 
+    // Inside an Api::Call the request was measured once at entry, so the handlers do not serialise it again.
     bool RequestFits(Json::Value@ input) {
+        if (input !is null && input is g_sizeChecked) return true;
         return RequestBytes(input) <= kMaxRequestBytes;
     }
 
-    Json::Value@ RequestTooLarge(Json::Value@ input) {
-        return Err("request_too_large", "Request is " + RequestBytes(input) + " bytes of JSON; the limit is "
+    Json::Value@ RequestTooLarge(uint bytes) {
+        return Err("request_too_large", "Request is " + bytes + " bytes of JSON; the limit is "
             + kMaxRequestBytes + ".", "", "Split the objects over several ApplyScene calls.");
+    }
+
+    Json::Value@ RequestTooLarge(Json::Value@ input) {
+        return RequestTooLarge(RequestBytes(input));
     }
 }

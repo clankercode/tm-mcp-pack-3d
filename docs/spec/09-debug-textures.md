@@ -27,7 +27,7 @@ pixel, checking a depth mapping, and seeing a render target. This spec makes it 
 {"action": "list"}
 {"action": "list", "range": [0, 29248]}
 {"action": "show", "name": "HyperZ"}
-{"action": "show", "name": "HyperZ", "mode": "depth-fullscreen", "contourM": 8, "maxM": 2000, "occlude": true}
+{"action": "show", "name": "HyperZ", "mode": "depth-fullscreen", "contourM": 8, "maxRangeM": 2000, "occlude": true}
 {"action": "show", "offset": "0x1620", "mode": "depth-inset", "range": [0.5, 2000], "rect": [0.70, 0.70, 0.98, 0.98]}
 {"action": "show", "offset": "0x16c0", "mode": "color-inset", "range": [0, 1]}
 {"action": "sample", "points": [[0.5, 0.5], [0.25, 0.8]], "space": "screen"}
@@ -50,11 +50,11 @@ returns `{request: {id, state: "queued"}}`. The publish coroutine and `Render()`
 | `name` | `show` | A known alias from the build profile: `HyperZ` (the `sceneDepth` chain's bitmap) and `DepthBuffer` (`+0x16C0`). More can be added to the profile as they are identified. |
 | `mode` | `show` | `depth-fullscreen` (the headline mode; default for a depth format), `depth-inset`, or `color-inset` (default for any other format). |
 | `contourM` | `show depth-*` | Contour band spacing in metres of view depth, 0.5–1000, or 0 for none. Default 8. |
-| `maxM` | `show depth-*` | View distance that maps to black on the log ramp, 2–100000. Default the snapshot's far plane. |
+| `maxRangeM` | `show depth-*` | View distance that maps to black on the log ramp, 2–100000. Default the snapshot's far plane. |
 | `occlude` | `show depth-fullscreen` | `true`: every mark (both layers) also gets the world-layer depth test against the held texture, so occlusion can be checked by eye. Default `false`. |
 | `planes` | `show depth-*`, `sample` | `[near, far]` override for the linearisation, for use before Task 17's probe settles the mapping. Default: the world layer's mapping (`02-renderer.md` § The depth test). |
 | `ttlSec` | `show` | Auto-hide after this many seconds, 0 = until `hide`. Default 300, so a forgotten full-screen view can't leave a DEV game unusable. |
-| `range` | `list`, `show *-inset` | `list`: the viewport byte range to scan, default `[0, 0x7240)` (E++ `DDx11Viewport` size 29248), 8-byte steps. `depth-inset`: `[near, far]` metres for the ramp (default `[snapshot near, maxM]`). `color-inset`: `[lo, hi]` linear value range mapped to black…white (default `[0, 1]`). |
+| `range` | `list`, `show *-inset` | `list`: the viewport byte range to scan, default `[0, 0x7240)` (E++ `DDx11Viewport` size 29248), 8-byte steps. `depth-inset`: `[near, far]` metres for the ramp (default `[snapshot near, maxRangeM]`). `color-inset`: `[lo, hi]` linear value range mapped to black…white (default `[0, 1]`). |
 | `rect` | `show *-inset` | The inset rectangle in normalised viewport coordinates `[x0, y0, x1, y1]`. Default: the bottom-right quarter, inset by 2 %. |
 | `points` | `sample` | 1–8 points. |
 | `space` | `sample` | `screen` (normalised viewport `[u, v]`, mapped through the scene band like the depth test) or `texel` (integer `[x, y]` in the held texture). Default `screen`. |
@@ -97,7 +97,7 @@ Holds one texture and draws it every frame, in the native pass, until `hide`, `t
   (`native/src/dev_probe.cpp`, composite wrapper `kWrapperMain[3]`, `probeMode` bit 2). The whole game image
   is replaced by the held depth, and Draw3D's marks are composited on top, where they stand out:
   - cleared texels (`d = 0`, sky) are dark blue, linear `(0.05, 0.10, 0.45)`;
-  - geometry is grey by view distance on a log ramp, `g = 1 − saturate(log2(max(z, 0.5)) / log2(maxM))`,
+  - geometry is grey by view distance on a log ramp, `g = 1 − saturate(log2(max(z, 0.5)) / log2(maxRangeM))`,
     so nearer is brighter;
   - a dark band (−0.25) is drawn where `frac(z / contourM) < 0.06`, i.e. contours every `contourM` metres
     of view depth;
@@ -125,7 +125,7 @@ Holds one texture and draws it every frame, in the native pass, until `hide`, `t
   a map-epoch change (`04-scene-model.md` § Lifetimes); leaving `native` mode; device loss; a rebind; or the
   held texture's pointer changing at its offset (stale, see § Native *Lifetime*). Each records its reason in
   Status (`held: null, lastOff: {reason, atMs}`).
-- Output: `{offset, alias?, nodId?, texture, desc, mode, contourM?, maxM?, occlude?, range?, rect?, msaa?, ttlSec}`.
+- Output: `{offset, alias?, nodId?, texture, desc, mode, contourM?, maxRangeM?, occlude?, range?, rect?, msaa?, ttlSec}`.
 
 ### `sample`
 
@@ -166,7 +166,7 @@ int32_t D3_DebugTexture(uint32_t op, uint64_t arg, void* io, uint32_t bytes)
   op 2 hold       arg = ID3D11Texture2D*   io <- D3DebugDesc       validate; AddRef; create the debug SRV
                   (arg 0 = release everything held)
   op 3 preview    io -> D3DebugPreview {size, mode (0 off, 1 depth-fullscreen, 2 depth-inset, 3 color-inset),
-                  occlude, rect[4], range[2], planes[2], contourM, maxM}
+                  occlude, rect[4], range[2], planes[2], contourM, maxRangeM}
   op 4 request    io -> {count, sampleIndex, {x, y}[8]} uint32      next draw copies, a later one maps
   op 5 samples    io <- D3DebugSamples {size, ready, count, frame, at[8]{x, y, rawLo, rawHi, value}}
 ```

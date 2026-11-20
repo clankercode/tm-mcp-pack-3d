@@ -318,7 +318,7 @@ producer keeps each admitted object's **encoded** wire records, one string per s
 only when an input its tessellation reads changes:
 - the object (objects are immutable; edits replace them);
 - its evaluated fields (alpha, centre, dash phase, reveal, pulse, depth, colour);
-- the stroke layer and dash index it continues from;
+- the stencil layer (`stencilLayer`) and dash index it continues from;
 - the camera, compared whole. Boxes and spheres read the eye, translucent colours the light, and paths their caps and chevrons.
 
 The body is assembled from the fragments and moved into the packet block with one `D3_CopyBytes`. When every
@@ -511,11 +511,21 @@ discard when zScene < zFrag − slack(zFrag)        # the game's surface is near
 slack(z) = worldSlackM + worldSlackPerM × z       # header fields; producer defaults 0.10 m and 0.002
 ```
 
-- **Linearising.** Reversed-Z with the snapshot's near and far planes: `z = n·f / (n + d·(f − n))`. With no
-  far plane, `z = n / d` (the reference's infinite-far row, `mesh_depth_row`). Probe P2 decides which one
-  the game uses and whether its planes are the `CHmsCamera` planes the snapshot already carries. If it can't
-  decide, the infinite-far form is used: it is exact near the camera, and the slack absorbs its error at
-  distance.
+- **Linearising.** The default is reversed-Z with the packet's validated finite planes (`nearZ`,
+  `farZ`, the `CHmsCamera` planes the snapshot carries): `z = n·f / (n + d·(f − n))`. The infinite-far
+  form `z = n / d` (the reference's `mesh_depth_row` when no far plane is published) is used only if P2
+  shows that the game's projection is infinite-far.
+  - **Why the infinite form is not the fallback.** Read against a finite projection, `n / d` returns
+    `z·(f − n)/(f − z)`. That is too far by `z·(z − n)/(f − z) ≈ z²/f`. epp-3d measured about 24 m at
+    1 km, against 2.1 m of slack there. The error biases toward visibility: the game's surface reads
+    farther away, so a mark up to about `z²/f` behind it still shows. The opposite mistake (a finite form
+    against an infinite game) is the same size and biases toward hiding.
+  - **P2 must therefore tell the forms apart.** At distances where `z²/f` is well below the slack the
+    two are equal, so P2 samples a known surface at 10 m, 50 m and at least 500 m (or the farthest the map
+    allows). It fits `n` and `f` directly. At 500 m and `f` ≈ 40 km the forms differ by about 6 m, far
+    above both the slack (1.1 m) and the sampling noise. If no far sample can be had, P2 is inconclusive:
+    the finite packet form stays, and `docs/evidence/world-layer-probes.md` records that occlusion beyond
+    about 200 m is unverified.
 - **`d = 0`** (cleared, the sky) is "infinitely far": nothing hides the fragment.
 - **MSAA.** The scene's sample count is independent of the overlay's. A fragment is hidden only when
   **every** scene sample of its texel is nearer (the smallest `d` is the farthest sample). So at a
@@ -575,7 +585,8 @@ the presented frame (G1: ≤ 1.43 px worst offset under a 90°/s orbit). World o
 if the scene depth read at Present belongs to another frame. Gate G9 measures this directly, under orbit,
 car and pan motion: the offset between the occluder's silhouette in the game's image and the edge where
 the world mark is cut must be ≤ 1 px with a still camera and ≤ 2 px in motion at 1080p, per frame. The
-still bound is one depth texel at render scale 100 %. The motion bound matches G1's camera-alignment
+still bound is one depth texel at render scale ≥ 100 %. At render scale 50 % one depth texel spans 2
+screen pixels, so both still bounds (G8 and G9) become 2 px there, and the motion bound becomes 3 px. The motion bound matches G1's camera-alignment
 budget, and it covers MSAA edge coverage on both images. As a scale: one frame of stale depth under a
 90°/s orbit at 60 fps is 1.5° of view, about 20 px at a 70° vertical field of view on 1080 px
 (`f = 540 / tan 35° ≈ 771 px`). G9 can't miss that. There is no extrapolation, because there is no lag to

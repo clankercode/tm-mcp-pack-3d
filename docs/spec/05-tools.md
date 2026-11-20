@@ -135,8 +135,10 @@ apart, a callout whose `maxDistanceM` is shorter than its anchor's distance from
 `world` scene that will not draw now (`"world layer unavailable (<reason>): this scene is skipped until it
 is available, or use layer \"overlay\""`).
 
-Every write output's `render` carries the layer state: `render: {mode, reason?, world: {available,
-reason?}}`. A `world` scene is accepted in every renderer mode, as every scene is ("accepted is not
+`render` is in the outputs of exactly these tools: `CreateScene`, `ApplyScene`, `SetLayer`, `SetPlayback`,
+`CloseScene` and `Demo` (today's code: `Scenes.as` `WriteOutput`, `SetPlayback` and `Close`, and
+`Demo.as`). All six carry the layer state the same way: `render: {mode, reason?, world: {available,
+reason?}}`. The read tools carry none. A `world` scene is accepted in every renderer mode, as every scene is ("accepted is not
 rendered", `04-scene-model.md`).
 
 ## `ApplyScene`

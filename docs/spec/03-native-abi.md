@@ -157,7 +157,7 @@ Record layouts:
 | `SolidVertex` | 20 | 0: float3 pos · 12: snorm8×3 normal · 15: u8 layer (0 overlay, 1 world; 1.0: reserved 0) · 16: unorm8×4 rgba (linear, a = 255) |
 | `TranslucentVertex` | 16 | 0: float3 pos · 12: unorm8×4 rgba (linear, **premultiplied**) |
 | `TranslucentRange` | 16 | 0: u32 firstVertex · 4: u32 vertexCount (multiple of 3) · 8: u32 flags (bit0 singleCoverage, bit1 cullFront, bit2 world (1.1)) · 12: u32 reserved = 0 |
-| `StrokeSeg` | 48 | 0: float3 p0 · 12: float s0 · 16: float3 p1 · 28: float s1 · 32: float halfWidthPx · 36: unorm8×4 rgba (linear, premultiplied) · 40: u16 dashIndex (0xFFFF = none) · 42: u8 layer · 43: u8 flags · 44: u16 capFlags · 46: u16 reserved = 0 |
+| `StrokeSeg` | 48 | 0: float3 p0 · 12: float s0 · 16: float3 p1 · 28: float s1 · 32: float halfWidthPx · 36: unorm8×4 rgba (linear, premultiplied) · 40: u16 dashIndex (0xFFFF = none) · 42: u8 stencilLayer · 43: u8 flags · 44: u16 capFlags · 46: u16 reserved = 0 |
 | `DashStyle` | 16 | 0: float onM · 4: float offM · 8: float phaseM · 12: u8 kind (0 dash, 1 chevron) · 13: 3 bytes zero |
 
 `StrokeSeg.flags`: bit0 opaque (draw in the opaque-core step and write depth), bit1 newLayer (advance the
@@ -167,7 +167,10 @@ bit3 is the chevron overlay of `02-renderer.md` § Strokes and caps, not the `ov
 
 **Layer (1.1).** Every record carries its scene's layer: `SolidVertex` byte 15, `TranslucentRange` flags
 bit2 (which covers the range's vertices; `TranslucentVertex` has no layer byte), and `StrokeSeg` flags
-bit4. The three vertices of one solid triangle must agree; a mismatch is `D3_ERR_PACKET`.
+bit4. `StrokeSeg.flags` bit4 is the stroke's only scene-layer carrier: byte 42, `stencilLayer`, is the
+single-coverage stencil layer of § Single coverage (`02-renderer.md`) and has nothing to do with
+`world`/`overlay` (1.0 named it `layer`; the header field is renamed in Task 17). The three vertices of one
+solid triangle must agree; a mismatch is `D3_ERR_PACKET`.
 `DashStyle` has no layer. Layers do not change the section order or the sort: world and overlay records
 interleave in draw order, so translucent back-to-front sorting stays one sort across both layers. The
 pixel shaders read the layer and run the scene-depth test only for world records
@@ -179,13 +182,15 @@ run.
 
 Ordering rules: translucent ranges arrive **already sorted back to front**, cover the translucent vertex
 stream exactly once, contiguously and in order, and are drawn in that order. Solid vertices are triangle
-lists in any order. Stroke segments arrive grouped by layer, with halos before cores within each path,
+lists in any order. Stroke segments arrive grouped by `stencilLayer`, with halos before cores within each path,
 and the `opaque` segments are drawn in step 2 of the pass order (`02-renderer.md`).
 
 **Validation in `D3_SubmitFrame`:** magic, ABI version, token, and `seq` greater than the last accepted;
 the exact length; the vertex counts divisible by 3; the ranges' coverage and alignment; `dashIndex <
 dashStyles` or 0xFFFF; reserved fields zero; `nearZ`/`farZ` ordering; all floats finite; (1.1) the slack
-fields in range, every layer value 0 or 1, and the three vertices of each solid triangle on one layer. Any failure
+fields in range, the scene-layer carriers well formed (`SolidVertex` byte 15 is 0 or 1; `TranslucentRange`
+flags bit2 and `StrokeSeg` flags bit4 are single bits, with every other undefined bit 0), and the three
+vertices of each solid triangle on one layer. Any failure
 returns `D3_ERR_PACKET` with the field's offset in `LastError`, and leaves the pending slot unchanged.
 These are content failures. An unreadable `packet` pointer returns `D3_ERR_ARGS`, and failing to grow
 the DLL-owned copy buffer returns `D3_ERR_RESOURCE`. Both also leave the slot unchanged and count in

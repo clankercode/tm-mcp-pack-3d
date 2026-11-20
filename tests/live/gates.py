@@ -269,13 +269,26 @@ def g0(b):
     res.note(f"wrongThreadCalls {z.get('wrongThreadCalls')} (must be 0: every D3_* call on the one owner thread)")
     res.note("game state unchanged: the per-path sentinel check is native `state_restore_sentinels` (G2) and the live "
              "empty-packet diff (G2); see G2")
-    res.note("nested inside Present: NOT OBSERVED by this build (needs the DEV call-stack diagnostic; decision pending "
-             "with team-lead). Spec 02 § Draw path documents Openplanet calling Render() from its Present hook.")
+    nested = z.get("presentNested")
+    names = {0: "unknown", 1: "yes", 2: "no"}
+    if nested is None:
+        res.note("nested inside Present: NOT OBSERVED (this DLL is ABI 1.0, without D3Stats.presentNested)")
+    else:
+        res.note(f"nested inside Present (DEV diagnostic, first D3_DrawNow of the binding, a return address inside the "
+                 f"swapchain's Present-slot routine): {names.get(int(nested), nested)}; drawThreadId "
+                 f"{int(z.get('drawThreadId', 0))}; binds {int(z.get('binds', 0))}")
     ok = (got is not None and box_err <= 4 and max(path_err) <= 5 and dd["drawOpportunities"] >= 600
           and dd["missedOpportunities"] == 0 and dd["framesDrawn"] == dd["drawOpportunities"] and spread <= 0.01
           and z.get("wrongThreadCalls") == 0)
-    res.verdict = "PARTIAL" if ok else "FAIL"  # PASS needs the nesting diagnostic
-    res.claim = "Observed (pixels, alignment, thread, steadiness); nesting not observed"
+    if not ok:
+        res.verdict = "FAIL"
+    elif nested == 1 and z.get("drawThreadId"):
+        res.verdict = "PASS"
+    elif nested == 2:
+        res.verdict = "FAIL"
+    else:
+        res.verdict = "PARTIAL"
+    res.claim = "Observed" if res.verdict != "PARTIAL" else "Observed (pixels, alignment, thread, steadiness); nesting not observed"
     res.stats = {"window": dd, "final": z}
     close(b, "t14-g0")
     return res

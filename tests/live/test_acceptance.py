@@ -433,12 +433,11 @@ def test_a13_frame_freshness(editor, run_token):
 
 def test_a14_over_budget_scene(editor, run_token):
     b, scene = editor, f"{run_token}-a14"
-    # 64 K stroke segments is the tightest limit: 300 screen paths of 256 points each → ~76 K segments.
-    objs = []
-    for i in range(300):
-        pts = [[TX - 30 + (j / 255) * 60, TY + 1 + (i % 20) * 0.5, TZ - 30 + (i / 299) * 60 + math.sin(j / 8) * 0.5]
-               for j in range(256)]
-        objs.append({"id": f"p{i}", "kind": "path", "points": pts, "stroke": {"style": "screen", "widthPx": 2}})
+    # The 300 K solid-vertex budget: a sphere tessellates to 16 × 7 × 6 = 672 solid vertices (Tessellate.as), so
+    # 512 spheres (the per-scene object limit) need 344 064; whole spheres are admitted in draw order up to
+    # floor(300000 / 672) = 446 and the remaining 66 are skipped for the frame.
+    objs = [{"id": f"s{i}", "kind": "sphere", "center": [TX - 40 + (i % 32) * 2.5, TY + 2, TZ - 20 + (i // 32) * 2.5],
+             "radiusM": 0.6, "outlinePx": 0, "color": "info"} for i in range(512)]
     try:
         create(b, scene, objs, fade=0)
         G.wait_native(b, 60)
@@ -447,10 +446,11 @@ def test_a14_over_budget_scene(editor, run_token):
         n = s["native"]
         p = grab(b, "A14", "over-budget", expect_mark=None)
         record("A14", result="PASS" if s["frame"]["budgetSkipped"] > 0 and n["packetsRejected"] == 0 else "FAIL",
-               budgetSkipped=s["frame"]["budgetSkipped"], strokeSegs=n["strokeSegs"], packetsRejected=n["packetsRejected"],
+               budgetSkipped=s["frame"]["budgetSkipped"], solidVerts=n["solidVerts"], packetsRejected=n["packetsRejected"],
                capture=str(p.relative_to(ev.ROOT)))
+        # Whole objects in draw order: admission stops at the first sphere that would cross 300 K.
         assert s["frame"]["budgetSkipped"] > 0, s["frame"]
-        assert n["strokeSegs"] <= 65536, n
+        assert n["solidVerts"] <= 300000 < n["solidVerts"] + 672, n
         assert n["packetsRejected"] == 0, n
     finally:
         b.call("Draw3D.CloseScene", {"scene": scene})

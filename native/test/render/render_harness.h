@@ -144,10 +144,10 @@ struct SceneDepth {
     // False when the rasterizer refused or could not create MSAA depth (WARP
     // does not always); the MS scenarios skip on it.
     bool contentOk = false;
-    // MSAA content: cleared to sky (0), a full-screen triangle at `zFull` (skip
-    // it with a negative z), then optional half-pixel quads at `zTiny` over the
-    // texel rect, so some samples of each texel are nearer and some stay sky.
-    bool fill_geometry(float zFull, bool tiny, float zTiny, unsigned x0, unsigned y0, unsigned x1, unsigned y1);
+    // MSAA content: cleared to sky (0), a full-screen triangle at `zFull`, then
+    // (when `tiny`) a diagonal half-plane triangle at `zTiny` whose edge splits
+    // texels along the diagonal into near/far samples.
+    bool fill_geometry(float zFull, bool tiny, float zTiny);
     // The first four samples' depth at the centre texel (0-255); false when the
     // check draw could not run.
     bool sample_check(unsigned char &s0, unsigned char &s1, unsigned char &s2, unsigned char &s3);

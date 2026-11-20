@@ -364,11 +364,10 @@ bool SceneDepth::create(unsigned width, unsigned height, unsigned sampleCount, D
     return true;
 }
 
-// Shared MS drawing: a procedural full-screen or half-pixel-per-texel triangle
-// set whose rasterised z carries the depth. DRAW3D_TEST_SEAMS is not needed
-// here; the shaders are compiled with the same wine d3dcompiler the DLL uses.
-bool SceneDepth::fill_geometry(float zFull, bool tiny, float zTiny, unsigned x0, unsigned y0, unsigned x1,
-                               unsigned y1) {
+// Shared MS drawing: a procedural full-screen triangle (and an optional diagonal
+// half-plane) whose rasterised z carries the depth. DRAW3D_TEST_SEAMS is not
+// needed here; the shaders are compiled with the same wine d3dcompiler the DLL uses.
+bool SceneDepth::fill_geometry(float zFull, bool tiny, float zTiny) {
     if (!tex || samples == 1 || !msRtv || !dsv) return false;
     // One program serves both draws: cfg.x picks the shape, cfg.y carries the
     // rasterised z (the reversed-Z wire d).
@@ -378,7 +377,7 @@ float4 vs_main(uint id : SV_VertexID, uint inst : SV_InstanceID) : SV_POSITION {
     if (cfg.x > 0.5) {  // the half-plane sx+sy <= 0: its edge cuts straddling texels per sample
         return float4(id == 0 ? -1.0 : id == 1 ? 1.0 : -1.0, id == 0 ? 1.0 : id == 1 ? -1.0 : -3.0, cfg.y, 1.0);
     }
-    return float4(id == 1 ? 1.0 : -1.0, id == 2 ? -3.0 : 1.0, cfg.y, 1.0);
+    return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, cfg.y, 1.0);  // (-1,-1),(3,-1),(-1,3): covers NDC
 }
 float4 ps_main(float4 pos : SV_POSITION) : SV_TARGET { return float4(1, 1, 1, 1); }
 )hlsl";
@@ -404,7 +403,7 @@ float4 ps_main(float4 pos : SV_POSITION) : SV_TARGET { return float4(1, 1, 1, 1)
     }
     // Two constant buffers, one per shape.
     ID3D11Buffer *bufs[2] = {nullptr, nullptr};
-    const float data[2][4] = {{0.f, zFull, 0.f, 0.f}, {1.f, zTiny, float(x0), float(y0)}};
+    const float data[2][4] = {{0.f, zFull, 0.f, 0.f}, {1.f, zTiny, 0.f, 0.f}};
     for (int i = 0; i < 2; ++i) {
         D3D11_BUFFER_DESC cb{};
         cb.ByteWidth = 16, cb.Usage = D3D11_USAGE_IMMUTABLE, cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
@@ -464,13 +463,16 @@ bool SceneDepth::sample_check(unsigned char &s0, unsigned char &s1, unsigned cha
     std::snprintf(csrc, sizeof(csrc),
         "Texture2DMS<float, %u> scene : register(t0);\n"
         "float4 vs_main(uint id : SV_VertexID) : SV_POSITION {\n"
-        "    return float4(id == 1 ? 1.0 : -1.0, id == 2 ? -3.0 : 1.0, 0.5, 1.0);\n"
+        "    return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.5, 1.0);\n"  // full-screen
         "}\n"
         "float4 ps_main(float4 pos : SV_POSITION) : SV_TARGET {\n"
         "    const int2 t = int2(pos.xy);\n"
-        "    return float4(scene.Load(t, 0), scene.Load(t, 1), scene.Load(t, 2), scene.Load(t, 3));\n"
+        "    float r = 0, g = 0, b = 0, a = 0;\n"
+        "    [unroll] for (int i = 0; i < 4; ++i) if (i < %u) { float v = scene.Load(t, i);\n"
+        "        if (i == 0) r = v; else if (i == 1) g = v; else if (i == 2) b = v; else a = v; }\n"
+        "    return float4(r, g, b, a);\n"
         "}\n",
-        samples);
+        samples, samples);
     HMODULE compiler = nullptr;
     const auto compile = draw3d::load_compiler(compiler);
     if (!compile) return false;

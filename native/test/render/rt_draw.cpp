@@ -601,6 +601,7 @@ void world_slack_no_zfight() {
 // (0.05, 0.07)): a wall at 20 m cuts a mark at 40 m at d ~ 0.020, far outside
 // that band.
 void world_msaa_all_samples_rule() {
+    int casesRan = 0;
     for (int variant = 0; variant < 3; ++variant) {
         const bool mixed = variant == 0;
         const float markZ = variant == 2 ? 40.f : 10.f;
@@ -629,7 +630,7 @@ void world_msaa_all_samples_rule() {
         }
         // Mixed: a 20 m floor everywhere and the 8 m wall on the lower-left
         // half-plane, so texels along the diagonal hold both depths.
-        if (!depth.fill_geometry(mixed ? scene_d(20.f) : wallZ, mixed, scene_d(8.f), 0, 0, 0, 0)) {
+        if (!depth.fill_geometry(mixed ? scene_d(20.f) : wallZ, mixed, scene_d(8.f))) {
             SKIPF("%ux MSAA depth fill failed (rasterizer)", n);
             continue;
         }
@@ -670,13 +671,30 @@ void world_msaa_all_samples_rule() {
             EXPECT_RGB(f.out, 80, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1,
                        "a texel with a farther sample does not cut (every sample must be nearer)");
             EXPECT_RGB(f.out, 88, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "visible on the floor side");
+            EXPECT_RGB(f.out, 64, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1,
+                       "the mixed centre texel stays visible: one farther sample rescues it "
+                       "(hides only when EVERY sample is nearer — an inverted max rule renders it black)");
             CHECKF(stats().sceneDepthSamples == n, "scene depth samples reported: %u", stats().sceneDepthSamples);
+            ++casesRan;
         } else if (variant == 1) {
             EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "all four samples nearer: cut");
         } else {
             EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "wall at 20 m cuts a mark at 40 m (d outside any band)");
             EXPECT_RGB(f.out, 30, 55, 0.f, 0.f, 0.f, 1, "the 20 m wall cuts everywhere it covers");
         }
+        ++casesRan;
+    }
+    // N2 (re-review): a rasterizer may create MSAA depth yet fail the fill, the
+    // per-sample readback or the straddle for every variant; that skips the rule
+    // entirely, so it is gated exactly like the create ladder.
+    if (!casesRan) {
+        if (GetEnvironmentVariableA("DRAW3D_ALLOW_MS_SKIP", nullptr, 0)) {
+            SKIP("every MSAA variant skipped (fill/check/straddle; DRAW3D_ALLOW_MS_SKIP)");
+            return;
+        }
+        CHECKF(casesRan > 0,
+               "no MSAA variant completed (fill/check/straddle all skipped); the all-samples rule went "
+               "unexercised (set DRAW3D_ALLOW_MS_SKIP to opt out)");
     }
 }
 

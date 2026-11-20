@@ -7,7 +7,9 @@ MP4s gitignored; the scratch HzProbe driver is preserved under `gallery-hyperz/p
 
 **Environment.** Game build `2026-02-02_17_51` (git 128149-c7d05ad2551, game 3.3.0), Openplanet 1.29.14
 DEV, lease l5 at 1920×1058, render scale 100 %, game AA default (the scene depth is 1× sample in every
-observed context), probe pass at our default 4× MSAA.
+observed context — the game's render-scale/AA settings were never changed on the lease, so this is 1×
+**with AA off**; E++'s own captures recorded a multisampled depth with AA on, and the MS variants of
+the world shader cover that case), probe pass at our default 4× MSAA.
 
 ## P1 — the scene depth texture: ANSWERED
 
@@ -120,6 +122,21 @@ Cooperating runs (the I1 evidence):
 |---|---|---|
 | wined3d/GL, llvmpipe (the suite's own device) | 4× R32_TYPELESS, mixed texel reads back 5/5/15/15 (floor/wall) | `just native-render`: **747 checks, 0 failed, 0 skipped** |
 | DXVK 2.7.1 over RADV (the l5 GPU, display :105) | same 4× content | **747 checks, 0 failed, 0 skipped**; mixed 5/5/15/15, all-nearer cut, and the 20 m-vs-40 m d-band regression all pass |
+
+Re-review (t17-native-rereview.md, PASS-WITH-FIXES) fix — N1..N4, test-only (the shipped DLL bytes
+are unchanged: the rebuild still reproduces `63f4aa58…` bit-for-bit):
+
+- **N1:** the mixed centre texel (64,64) — proven straddling by the 5/5/15/15 readback — is now
+  asserted **visible** in the render output. Verified decisive: inverting `ms_body`'s rule
+  (`min`→`max` in the embedded sources) fails exactly that assertion (centre black, expected red),
+  where before the suite passed 747/0/0 with the rule backwards. Suite: **750 checks, 0 failed,
+  0 skipped**.
+- **N2:** the fail-unless-ran gate now covers the fill/sample-check/straddle skips too (a
+  rasterizer that creates MSAA depth but completes no variant fails like the create ladder).
+- **N3:** `fill_geometry`'s full-screen triangle now covers all of NDC (the old hypotenuse left
+  the bottom-right wedge at sky).
+- **N4:** `sample_check` loads only as many samples as the texture has (2× ladders read OOB);
+  unused fill params and the stale header comment removed.
 
 The DXVK run executes the suite outside `wine-test.sh`'s sandbox; its `warm_pass_heap_bounded`
 scenario exceeds the heap-growth budget there (≈ 4.7 MB) — a Wine/DXVK memory-accounting artefact of

@@ -114,11 +114,32 @@ private:
 // Rotation-free cube: six faces wound per the contract above; `rgb[f]` per
 // face in the order -z, +z, -x, +x, -y, +y.
 void cube(Packet &p, V3 centre, float half, const uint8_t (*rgb)[3]);
+// Every record of the packet moves to the world layer (spec 03 § Layer): the
+// solid layer byte, every translucent range and every stroke segment.
+void all_world(Packet &p);
 uint64_t next_seq();
 int32_t submit(const Packet &p);       // D3_SubmitFrame with the current token
 int32_t draw(Target &t);               // draw3d::test_draw_to
 int32_t rebind();                      // D3_Bind on the test device; updates `token`
 D3Stats stats();
+
+// T17 world layer: a synthetic scene depth (R32G8X24_TYPELESS, DSV|SRV, 1x or 4x
+// samples), initialised per texel per sample with a reversed-Z d. `at` returns
+// the d for texel (x, y), sample s; 0 is the cleared sky.
+struct SceneDepth {
+    ID3D11Texture2D *tex = nullptr;
+    unsigned w = 0, h = 0, samples = 1;
+    ~SceneDepth() { destroy(); }
+    SceneDepth() = default;
+    SceneDepth(const SceneDepth &) = delete;
+    SceneDepth &operator=(const SceneDepth &) = delete;
+    using DepthAt = float (*)(unsigned x, unsigned y, unsigned sample, void *user);
+    bool create(unsigned width, unsigned height, unsigned sampleCount, DepthAt at, void *user);
+    void destroy();
+    int32_t set() const;               // D3_SetSceneDepth with the current token
+};
+// The wire d for a surface at view depth z, in the test camera's finite reversed-Z.
+float scene_d(float z);
 bool write_png(const char *name, const Target &t);  // into outDir; UNORM codes or sRGB-encoded float
 
 void run_draw_tests();

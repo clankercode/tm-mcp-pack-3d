@@ -475,6 +475,241 @@ void caps_and_dashes() {
     EXPECT_RGB(clip.out, 77, 64, 1.f, 1.f, 1.f, 1, "round start cap behind the start");
 }
 
+// ---- T17: the world layer (spec 02 § World layer) ---------------------------------------------
+//
+// A synthetic scene depth at 1x (or 4x) samples: sky (d = 0) everywhere except a
+// rectangle, which holds a surface at view depth zQuad. Marks are world solid
+// rects unless a case says otherwise. Interior pixels only, as above.
+
+struct QuadDepth { float x0, y0, x1, y1, d; };
+float quad_depth_at(unsigned x, unsigned y, unsigned, void *user) {
+    const QuadDepth &q = *static_cast<const QuadDepth *>(user);
+    return x >= unsigned(q.x0) && x < unsigned(q.x1) && y >= unsigned(q.y0) && y < unsigned(q.y1) ? q.d : 0.f;
+}
+struct ConstDepth { float d; };
+float const_depth_at(unsigned, unsigned, unsigned, void *user) {
+    return static_cast<const ConstDepth *>(user)->d;
+}
+
+// A world mark straddling the occluder: hidden inside the quad's silhouette,
+// drawn in the strips either side of it.
+void world_occluded_case() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    QuadDepth quad{40, 40, 88, 88, scene_d(8.f)};
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, quad_depth_at, &quad));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.solid_rect(24, 48, 104, 80, 10.f, kRed);  // the mark, behind the quad
+    all_world(p);
+    REQUIRE_VOID(f.render(p));
+    const float r = kRed[0] / 255.f;
+    EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "behind the occluder: fully hidden");
+    EXPECT_RGB(f.out, 30, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "the strip left of the occluder");
+    EXPECT_RGB(f.out, 96, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "the strip right of the occluder");
+    for (unsigned xy : {10u, 118u}) EXPECT_SAME(f.out, f.before, xy, xy, 0, "outside the mark");
+    const D3Stats s = stats();
+    CHECKF(s.sceneDepthState == 1 && s.sceneDepthW == kSize && s.sceneDepthH == kSize &&
+           s.sceneDepthSamples == 1 && s.worldSkipped == 0,
+           "scene depth valid and used: state %u, %ux%u, samples %u, skipped %u", s.sceneDepthState,
+           s.sceneDepthW, s.sceneDepthH, s.sceneDepthSamples, s.worldSkipped);
+    CHECKF(s.worldRecordsDrawn >= 6, "world records counted: %u", s.worldRecordsDrawn);
+}
+
+void world_hidden_behind_scene_depth() {
+    // Quantified: no mask pixel inside the occluder's silhouette; every mask
+    // pixel outside it drawn (the strips, as A18 measures them live).
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    QuadDepth quad{40, 40, 88, 88, scene_d(8.f)};
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, quad_depth_at, &quad));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.solid_rect(24, 48, 104, 80, 10.f, kRed);
+    all_world(p);
+    REQUIRE_VOID(f.render(p));
+    const float r = kRed[0] / 255.f, g = kRed[1] / 255.f, b = kRed[2] / 255.f;
+    unsigned inside = 0, outside = 0, outsideMask = 0;
+    for (unsigned y = 50; y < 78; ++y)
+        for (unsigned x = 26; x < 102; ++x) {
+            const bool mask = f.out.value(x, y, 0) > 0.5f * r && f.out.value(x, y, 2) > 0.5f * b;
+            const bool inQuad = x >= 41 && x < 87 && y >= 41 && y < 87;  // interior, away from the silhouette
+            if (inQuad) inside += mask;
+            else outside += 1, outsideMask += mask;
+        }
+    CHECKF(inside == 0, "no mask pixel inside the occluder: %u", inside);
+    CHECKF(outsideMask == outside, "every mask pixel outside the occluder drawn: %u of %u", outsideMask, outside);
+    write_png("world_hidden_behind_scene_depth.png", f.out);
+}
+
+void world_visible_in_front() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    QuadDepth quad{40, 40, 88, 88, scene_d(8.f)};
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, quad_depth_at, &quad));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.solid_rect(32, 48, 96, 80, 5.f, kRed);  // in front of the quad
+    all_world(p);
+    REQUIRE_VOID(f.render(p));
+    const float r = kRed[0] / 255.f;
+    EXPECT_RGB(f.out, 64, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "in front: drawn over the occluder");
+    EXPECT_RGB(f.out, 36, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "in front, off the quad");
+}
+
+void overlay_ignores_scene_depth() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    ConstDepth all{scene_d(4.f)};  // a wall covering everything, nearer than both marks
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &all));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.solid_rect(32, 32, 96, 96, 10.f, kRed);  // overlay (x-ray), no layer bits
+    REQUIRE_VOID(f.render(p));
+    const float r = kRed[0] / 255.f;
+    EXPECT_RGB(f.out, 64, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "overlay ignores the scene depth");
+    CHECKF(stats().worldSkipped == 0, "no world records, nothing skipped");
+}
+
+void world_slack_no_zfight() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    ConstDepth road{scene_d(10.f)};  // a surface at 10 m, everywhere
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &road));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.solid_rect(32, 40, 96, 60, 10.05f, kRed);   // 5 cm above the surface
+    p.solid_rect(32, 68, 96, 88, 10.50f, kBlue);  // 50 cm above the surface
+    all_world(p);
+    REQUIRE_VOID(f.render(p));
+    const float r = kRed[0] / 255.f, b = kBlue[2] / 255.f;
+    EXPECT_RGB(f.out, 64, 50, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "5 cm above the road: not cut (slack 0.10 m)");
+    EXPECT_RGB(f.out, 64, 78, kBlue[0] / 255.f, kBlue[1] / 255.f, b, 1, "50 cm above the road: cut");
+}
+
+// A 4x scene depth: a texel with mixed samples (one sky) does not cut; a texel
+// whose every sample is geometry does (spec 02 § The depth test, MSAA).
+float mixed_sample_at(unsigned x, unsigned y, unsigned s, void *user) {
+    const float d = static_cast<const ConstDepth *>(user)->d;
+    return x >= 40 && x < 88 && y >= 40 && y < 88 && s < 2 ? d : 0.f;  // samples 0,1 geometry; 2,3 sky
+}
+void world_msaa_all_samples_rule() {
+    for (int mixed = 1; mixed >= 0; --mixed) {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        ConstDepth quad{scene_d(8.f)};
+        SceneDepth depth;
+        REQUIRE_VOID(depth.create(kSize, kSize, 4, mixed ? mixed_sample_at : const_depth_at, &quad));
+        REQUIRE_VOID(depth.set() == D3_OK);
+        Packet p;
+        p.solid_rect(24, 48, 104, 80, 10.f, kRed);
+        all_world(p);
+        REQUIRE_VOID(f.render(p));
+        const float r = kRed[0] / 255.f;
+        if (mixed) {
+            EXPECT_RGB(f.out, 64, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1,
+                       "a texel with a sky sample does not cut (every sample must be nearer)");
+            CHECKF(stats().sceneDepthSamples == 4, "scene depth samples reported: %u", stats().sceneDepthSamples);
+        } else {
+            EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "all four samples nearer: cut");
+        }
+    }
+}
+
+void world_skipped_without_view() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    Packet p;
+    p.solid_rect(32, 32, 96, 96, 10.f, kRed);  // world: skipped, no view
+    p.seg(p.at(16, 110, 10), 0.f, p.at(112, 110, 10), 10.f, 4.f, kGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+    all_world(p);
+    REQUIRE_VOID(f.render(p));
+    CHECKF(stats().worldSkipped == 1 && stats().sceneDepthState == 0,
+           "no view: worldSkipped %u, state %u", stats().worldSkipped, stats().sceneDepthState);
+    EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, "the world rect is skipped, not drawn x-ray");
+    const float g = kGrey[0] / 255.f;
+    EXPECT_RGB(f.out, 64, 110, g, g, g, 1, "the overlay stroke still draws");
+    // A valid view arrives: the same packet draws, and the skip count stops.
+    ConstDepth sky{0.f};
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &sky));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    REQUIRE_VOID(f.render(p));
+    CHECKF(stats().worldSkipped == 1 && stats().sceneDepthState == 1, "view set: drawn, no new skip");
+    EXPECT_RGB(f.out, 64, 64, kRed[0] / 255.f, kRed[1] / 255.f, kRed[2] / 255.f, 1, "the world rect draws");
+}
+
+// The scene band (spec 02 § Checks in the DLL): the aspect ratio within 1% of
+// the packet viewport, a linear scale in [0.5, 2.0]. Out of band, every world
+// record is skipped for that frame; a half-size depth is in band and still cuts.
+void world_out_of_band_skipped() {
+    struct Case { unsigned w, h; const char *what; bool inBand; };
+    const Case cases[] = {{51, 51, "scale 0.40", false},
+                          {269, 269, "scale 2.10", false},
+                          {128, 131, "aspect +2.3%", false},
+                          {64, 64, "scale 0.50 (the band edge)", true}};
+    for (const Case &c : cases) {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        ConstDepth wall{scene_d(8.f)};
+        SceneDepth depth;
+        REQUIRE_VOID(depth.create(c.w, c.h, 1, const_depth_at, &wall));
+        REQUIRE_VOID(depth.set() == D3_OK);
+        Packet p;
+        p.solid_rect(24, 48, 104, 80, 10.f, kRed);
+        all_world(p);
+        REQUIRE_VOID(f.render(p));
+        const float r = kRed[0] / 255.f;
+        char what[80];
+        std::snprintf(what, sizeof(what), "%s: state %u", c.what, stats().sceneDepthState);
+        if (c.inBand) {
+            EXPECT_RGB(f.out, 64, 64, 0.f, 0.f, 0.f, 1, what);
+            EXPECT_RGB(f.out, 30, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, "in band: the strip still draws");
+            CHECKF(stats().sceneDepthState == 1, "%s: state 1", c.what);
+        } else {
+            EXPECT_RGB(f.out, 64, 64, r, kRed[1] / 255.f, kRed[2] / 255.f, 1, what);
+            CHECKF(stats().sceneDepthState == 3 && stats().worldSkipped > 0, "%s: out of band, skipped", c.what);
+        }
+    }
+}
+
+// Both layers share the private overlay depth (spec 02 § The depth test, Writing
+// depth): an overlay solid in front of a world solid hides it, with an all-sky
+// scene depth so the world record itself draws.
+void world_and_overlay_share_private_depth() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    ConstDepth sky{0.f};
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &sky));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.solid_rect(24, 48, 104, 80, 10.f, kRed);  // world, behind
+    all_world(p);
+    p.solid_rect(40, 56, 88, 72, 5.f, kBlue);   // overlay, in front
+    REQUIRE_VOID(f.render(p));
+    EXPECT_RGB(f.out, 30, 64, kRed[0] / 255.f, kRed[1] / 255.f, kRed[2] / 255.f, 1, "the world strip, cut by the sky only");
+    EXPECT_RGB(f.out, 64, 64, kBlue[0] / 255.f, kBlue[1] / 255.f, kBlue[2] / 255.f, 1,
+               "the overlay quad in front hides the world quad (shared private depth)");
+}
+
+// d = 0 is the cleared sky and never occludes (spec 02 § The depth test).
+void scene_depth_d0_is_sky() {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    ConstDepth sky{0.f};
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &sky));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.solid_rect(32, 32, 96, 96, 90.f, kRed);  // near the far plane, still unoccluded
+    all_world(p);
+    REQUIRE_VOID(f.render(p));
+    unsigned mask = 0, total = 0;
+    for (unsigned y = 34; y < 94; ++y)
+        for (unsigned x = 34; x < 94; ++x) {
+            ++total;
+            mask += f.out.value(x, y, 0) > 0.4f && f.out.value(x, y, 2) > 0.4f;
+        }
+    CHECKF(total > 3000 && mask == total, "an all-sky depth hides nothing: %u of %u px", mask, total);
+    CHECKF(stats().sceneDepthState == 1 && stats().worldSkipped == 0, "sky is a valid view, not a skip");
+}
+
 void composite_each_format() {
     struct Case { DXGI_FORMAT format; const char *name; bool encodes; };
     const Case cases[] = {{DXGI_FORMAT_R8G8B8A8_UNORM, "R8G8B8A8_UNORM", true},
@@ -524,6 +759,16 @@ void run_draw_tests() {
     rt::run("mirrored_camera_culls_by_world_winding", mirrored_camera_culls_by_world_winding);
     rt::run("nearer_solid_hides_chevron", nearer_solid_hides_chevron);
     rt::run("caps_and_dashes", caps_and_dashes);
+    rt::run("world_occluded_case", world_occluded_case);
+    rt::run("world_hidden_behind_scene_depth", world_hidden_behind_scene_depth);
+    rt::run("world_visible_in_front", world_visible_in_front);
+    rt::run("overlay_ignores_scene_depth", overlay_ignores_scene_depth);
+    rt::run("world_slack_no_zfight", world_slack_no_zfight);
+    rt::run("world_msaa_all_samples_rule", world_msaa_all_samples_rule);
+    rt::run("world_skipped_without_view", world_skipped_without_view);
+    rt::run("world_out_of_band_skipped", world_out_of_band_skipped);
+    rt::run("world_and_overlay_share_private_depth", world_and_overlay_share_private_depth);
+    rt::run("scene_depth_d0_is_sky", scene_depth_d0_is_sky);
     rt::run("composite_each_format", composite_each_format);
 }
 }  // namespace rt

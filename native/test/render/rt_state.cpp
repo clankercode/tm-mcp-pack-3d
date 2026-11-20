@@ -555,10 +555,89 @@ void state_restore_sentinels() {
 }
 }  // namespace
 
+// T17 (spec 02 § World layer, G2): the same sentinel contract with a scene-depth
+// view bound through the pass, after a successful pass and after each forced
+// failure — including PS SRV slot t0, where the scene depth sits.
+void state_restore_with_scene_depth() {
+    Target out, before;
+    REQUIRE_VOID(out.create(kSize, kSize, DXGI_FORMAT_R8G8B8A8_UNORM));
+    out.clear(0.25f, 0.25f, 0.25f, 1.f);
+    REQUIRE_VOID(read_texture(out.tex, before));
+    Sentinels s;
+    REQUIRE_VOID(s.create(out.tex));
+    // A quad occluder in the scene depth, so the world test really runs.
+    struct Quad { float x0, y0, x1, y1, d; } quad{40, 40, 88, 88, scene_d(8.f)};
+    auto quadAt = [](unsigned x, unsigned y, unsigned, void *user) -> float {
+        const Quad &q = *static_cast<const Quad *>(user);
+        return x >= unsigned(q.x0) && x < unsigned(q.x1) && y >= unsigned(q.y0) && y < unsigned(q.y1) ? q.d : 0.f;
+    };
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, quadAt, &quad));
+    Packet world = everything();
+    all_world(world);
+    Snapshot base, after;
+    std::vector<ULONG> baseRefs;
+#define BASE() (take(base), baseRefs = s.refs())
+#define SAME_REFS(when) do { \
+        SAME(base, after, when); \
+        const std::vector<ULONG> now = s.refs(); \
+        unsigned changed = 0; \
+        for (size_t i = 0; i < now.size(); ++i) changed += now[i] != baseRefs[i]; \
+        CHECKF(changed == 0 && now.size() == baseRefs.size(), "%s: %u of %u sentinel refcounts changed", when, \
+               changed, unsigned(now.size())); \
+    } while (0)
+    s.bind();
+    BASE();
+    CHECKF(base.stage[kPS].srv[0] && base.stage[kPS].srv[2], "PS SRV sentinels bound, t0 included");
+    CHECKF(depth.set() == D3_OK, "set the scene depth: %s", D3_LastError());
+    CHECKF(stats().sceneDepthState == 1 && stats().sceneDepthSamples == 1, "scene depth stats after set");
+    CHECKF(submit(world) == D3_OK, "submit");
+    CHECKF(draw(out) == D3_OK, "draw with the scene depth: %s", D3_LastError());
+    CHECKF(stats().worldSkipped == 0 && stats().worldRecordsDrawn > 0, "world records drawn over the scene depth");
+    take(after);
+    SAME_REFS("after a pass with the scene depth bound");
+    unsigned drawn = 0;
+    if (out.read())
+        for (unsigned y = 0; y < kSize; ++y)
+            for (unsigned x = 0; x < kSize; ++x) drawn += out.covered(x, y, before);
+    CHECKF(drawn > 4000, "the pass drew: %u px", drawn);
+
+    // A failure mid-pass, with the view still held: state restored, view kept.
+    s.bind();
+    BASE();
+    draw3d::test_seams.tooSmallBuffer = draw3d::kUploadTranslucent;
+    int32_t rc = draw(out);
+    draw3d::test_seams.tooSmallBuffer = draw3d::kUploadNone;
+    CHECKF(rc == D3_ERR_RESOURCE, "too-small buffer with the scene depth: %d", rc);
+    take(after);
+    SAME_REFS("after a too-small buffer with the scene depth");
+    CHECKF(stats().sceneDepthState == 1, "the held view survives a failed pass");
+
+    // Device loss releases the view with everything else.
+    s.bind();
+    BASE();
+    draw3d::test_seams.loseDevice = draw3d::kUploadStrokes;
+    rc = draw(out);
+    draw3d::test_seams.loseDevice = draw3d::kUploadNone;
+    take(after);
+    SAME_REFS("after device loss with the scene depth");
+    CHECKF(rc == D3_ERR_DEVICE_LOST && stats().sceneDepthState == 0 && stats().sceneDepthW == 0,
+           "device loss clears the scene depth: rc %d, state %u, w %u", rc, stats().sceneDepthState,
+           stats().sceneDepthW);
+    CHECKF(rebind() == D3_OK, "rebind");
+    CHECKF(depth.set() == D3_OK && submit(world) == D3_OK && draw(out) == D3_OK, "set and draw again");
+    s.bind();
+    BASE();
+    CHECKF(draw(out) == D3_OK, "draw after re-set");
+    take(after);
+    SAME_REFS("after a pass following a re-set");
+#undef SAME_REFS
+#undef BASE
+}
+
 // Gate G0 diagnostic guards (spec 03): the scan answers NO only when it ran on the draw thread over a
 // readable stack; any other caller, or an unreadable Present slot, reads UNKNOWN.
-void present_nesting_guards() {
-    const auto tid = GetCurrentThreadId();
+void present_nesting_guards() {    const auto tid = GetCurrentThreadId();
     CHECKF(draw3d::present_nesting(swap, tid) == D3_NESTED_NO, "a direct call on the draw thread is not nested");
     CHECKF(draw3d::present_nesting(swap, tid + 1) == D3_NESTED_UNKNOWN, "off the draw thread: unknown");
     CHECKF(draw3d::present_nesting(nullptr, tid) == D3_NESTED_UNKNOWN, "no swapchain: unknown");
@@ -566,6 +645,7 @@ void present_nesting_guards() {
 
 void run_state_tests() {
     rt::run("state_restore_sentinels", state_restore_sentinels);
+    rt::run("state_restore_with_scene_depth", state_restore_with_scene_depth);
     rt::run("present_nesting_guards", present_nesting_guards);
 }
 }  // namespace rt

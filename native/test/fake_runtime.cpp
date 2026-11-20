@@ -118,6 +118,23 @@ HRESULT STDMETHODCALLTYPE create_dsv(ID3D11Device *p, ID3D11Resource *,
     add(*out);
     return S_OK;
 }
+// T17: the scene-depth SRV, a counted dummy like the pipeline objects.
+HRESULT STDMETHODCALLTYPE create_srv(ID3D11Device *p, ID3D11Resource *,
+                                      const D3D11_SHADER_RESOURCE_VIEW_DESC *, ID3D11ShaderResourceView **out) {
+    called(p);
+    auto &f = *obj(p).owner;
+    if (out && f.creation_fails()) return *out = nullptr, E_OUTOFMEMORY;
+    if (FAILED(f.srvResult)) {
+        if (out) *out = nullptr;
+        return f.srvResult;
+    }
+    if (!out) return S_FALSE;
+    auto *dummy = &f.pipeline[kFakeSRV].iface;
+    add(dummy);
+    ++f.created[kFakeSRV];
+    *out = reinterpret_cast<ID3D11ShaderResourceView *>(dummy);
+    return S_OK;
+}
 HRESULT STDMETHODCALLTYPE msaa(ID3D11Device *p, DXGI_FORMAT fmt, UINT samples, UINT *levels) {
     called(p);
     const auto &f = *obj(p).owner;
@@ -178,11 +195,19 @@ void STDMETHODCALLTYPE desc(ID3D11Texture2D *p, D3D11_TEXTURE2D_DESC *out) {
     called(p);
     *out = obj(p).desc;
 }
+// T17: a game texture answers GetDevice with its owner (D3_SetSceneDepth checks identity).
+void STDMETHODCALLTYPE tex_device(ID3D11Texture2D *p, ID3D11Device **out) {
+    called(p);
+    auto *owner = obj(p).owner;
+    *out = owner ? &(owner->sceneDepthOtherDevice ? owner->otherDevice : owner->device).iface : nullptr;
+    if (*out) add(*out);
+}
 auto device = [] {
     auto v = basics<ID3D11Device>();
     v.CreateTexture2D = create_texture;
     v.CreateRenderTargetView = create_rtv;
     v.CreateDepthStencilView = create_dsv;
+    v.CreateShaderResourceView = create_srv;
     v.CheckMultisampleQualityLevels = msaa;
     v.GetDeviceRemovedReason = removed;
     v.GetImmediateContext = immediate;
@@ -201,7 +226,7 @@ auto ctx = [] {
     v.GetType = ctx_type;
     return v;
 }();
-auto texture = [] { auto v = basics<ID3D11Texture2D>(); v.GetDesc = desc; return v; }();
+auto texture = [] { auto v = basics<ID3D11Texture2D>(); v.GetDesc = desc; v.GetDevice = tex_device; return v; }();
 auto rtv = basics<ID3D11RenderTargetView>();
 auto dsv = basics<ID3D11DepthStencilView>();
 auto unknown = basics<IUnknown>();

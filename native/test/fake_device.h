@@ -17,14 +17,15 @@ struct Fake;
 struct FakeDevice : FakeObject<ID3D11Device> { Fake *owner; };
 struct FakeContext : FakeObject<ID3D11DeviceContext> { Fake *owner; };
 struct FakeSwap : FakeObject<IDXGISwapChain> { Fake *owner; };
-struct FakeTexture : FakeObject<ID3D11Texture2D> { D3D11_TEXTURE2D_DESC desc{}; };
+struct FakeTexture : FakeObject<ID3D11Texture2D> { D3D11_TEXTURE2D_DESC desc{}; Fake *owner = nullptr; };
 struct FakeRTV : FakeObject<ID3D11RenderTargetView> {};
 struct FakeDSV : FakeObject<ID3D11DepthStencilView> {};
 // One counted dummy per pipeline object kind. Bind may create several of a
 // kind; each creation is one AddRef on the same dummy, so balance still means
 // refs back to 1 with adds == releases. Only IUnknown is ever called on them.
 struct FakeUnknown : FakeObject<IUnknown> {};
-enum FakeKind { kFakeVS, kFakePS, kFakeLayout, kFakeRaster, kFakeDepthState, kFakeBlend, kFakeBuffer, kFakeKinds };
+enum FakeKind { kFakeVS, kFakePS, kFakeLayout, kFakeRaster, kFakeDepthState, kFakeBlend, kFakeBuffer, kFakeSRV,
+                kFakeKinds };
 
 struct Fake {
     unsigned calls = 0, getBufferCalls = 0, getDescCalls = 0;
@@ -34,12 +35,14 @@ struct Fake {
     FakeContext ctx, otherCtx;
     FakeSwap swap;
     FakeTexture back, colour, depth;
+    // T17: two game scene-depth textures, owned by this device (GetDevice answers).
+    FakeTexture sceneDepthA, sceneDepthB;
     FakeRTV rtv;
     FakeDSV dsv;
     FakeUnknown pipeline[kFakeKinds];
     bool immediateMismatch = false, swapDeviceMismatch = false, rejectContextQI = false;
-    bool msaaColour = true, msaaDepth = true;
-    HRESULT removed = S_OK, depthViewResult = S_OK, colourResult = S_OK, pixelShaderResult = S_OK;
+    bool msaaColour = true, msaaDepth = true, sceneDepthOtherDevice = false;
+    HRESULT removed = S_OK, depthViewResult = S_OK, colourResult = S_OK, pixelShaderResult = S_OK, srvResult = S_OK;
     // Every device creation call (textures, views, shaders, layouts, states,
     // buffers) counts in `creates`; the one numbered `failCreateAt` (from 1)
     // fails with E_OUTOFMEMORY and hands out nothing. 0 never fails.
@@ -53,12 +56,20 @@ struct Fake {
           ctx{{{cv}, {1, 0, 0, &calls}}, this}, otherCtx(ctx),
           swap{{{sv}, {1, 0, 0, &calls}}, this},
           back{{{tv}, {1, 0, 0, &calls}}}, colour(back), depth(back),
+          sceneDepthA{{{tv}, {1, 0, 0, &calls}}, {}, this}, sceneDepthB(sceneDepthA),
           rtv{{{rv}, {1, 0, 0, &calls}}}, dsv{{{zv}, {1, 0, 0, &calls}}} {
         for (auto &p : pipeline) p = FakeUnknown{{{uv}, {1, 0, 0, &calls}}};
         back.desc.Width = 320;
         back.desc.Height = 200;
         back.desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
         back.desc.SampleDesc = {1, 0};
+        for (FakeTexture *t : {&sceneDepthA, &sceneDepthB}) {
+            t->desc.Width = 320;
+            t->desc.Height = 200;
+            t->desc.Format = DXGI_FORMAT_R32G8X24_TYPELESS;
+            t->desc.SampleDesc = {1, 0};
+            t->desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+        }
         swapDesc.BufferDesc.Width = 320;
         swapDesc.BufferDesc.Height = 200;
         swapDesc.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;

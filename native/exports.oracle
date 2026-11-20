@@ -8,5 +8,6 @@ D3_Images
 D3_LastError
 D3_ReleaseAll
 D3_SetOptions
+D3_SetSceneDepth
 D3_Stats
 D3_SubmitFrame

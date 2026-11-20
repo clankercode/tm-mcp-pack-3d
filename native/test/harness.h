@@ -36,7 +36,7 @@ inline HMODULE load(const char *path) {
 struct Api {
     HMODULE module{};
 #define D3_API_FIELDS(X) X(AbiVersion) X(ReleaseAll) X(Bind) X(BindingInfo) X(Detach) \
-    X(SubmitFrame) X(DrawNow) X(SetOptions) X(Stats) X(Images) X(LastError) X(CopyBytes)
+    X(SubmitFrame) X(DrawNow) X(SetOptions) X(Stats) X(Images) X(LastError) X(CopyBytes) X(SetSceneDepth)
 #define MEMBER(n) decltype(&D3_##n) n{};
     D3_API_FIELDS(MEMBER)
 #undef MEMBER

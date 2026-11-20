@@ -180,6 +180,7 @@ Packet::Packet(unsigned w, unsigned hgt) : vw(w), vh(hgt) {
     std::memcpy(h.viewProj, m, sizeof(m));
     h.viewport[2] = float(w), h.viewport[3] = float(hgt);
     h.nearZ = kNear, h.farZ = kFar, h.pxScale = 1.f;  // sizes in tests are plain pixels unless set
+    h.worldSlackM = 0.10f, h.worldSlackPerM = 0.002f;  // the producer defaults (spec 03, 1.1)
 }
 std::vector<unsigned char> Packet::bytes(uint64_t seq) const {
     D3PacketHeader head = h;
@@ -260,6 +261,37 @@ uint64_t next_seq() {
     static uint64_t seq = 1000;
     return ++seq;
 }
+void all_world(Packet &p) {
+    for (auto &v : p.solid) v.layer = 1;
+    for (auto &r : p.ranges) r.flags |= D3_RANGE_WORLD;
+    for (auto &s : p.strokes) s.flags |= uint8_t(D3_STROKE_WORLD);
+}
+float scene_d(float z) { return kNear * (kFar - z) / (z * (kFar - kNear)); }
+bool SceneDepth::create(unsigned width, unsigned height, unsigned sampleCount, DepthAt at, void *user) {
+    destroy();
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width = width, d.Height = height, d.MipLevels = d.ArraySize = 1;
+    d.Format = DXGI_FORMAT_R32G8X24_TYPELESS, d.SampleDesc = {sampleCount, 0};
+    d.Usage = D3D11_USAGE_DEFAULT, d.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+    // R32G8X24 packs one depth float and the stencil byte into 8 bytes per sample.
+    const size_t texel = size_t(sampleCount) * 8;
+    std::vector<unsigned char> data(size_t(width) * height * texel, 0);
+    for (unsigned y = 0; y < height; ++y)
+        for (unsigned x = 0; x < width; ++x)
+            for (unsigned s = 0; s < sampleCount; ++s) {
+                const float v = at(x, y, s, user);
+                std::memcpy(&data[(size_t(y) * width + x) * texel + s * 8], &v, sizeof(v));
+            }
+    D3D11_SUBRESOURCE_DATA init{data.data(), UINT(width * sampleCount * 8), 0};
+    if (FAILED(dev->CreateTexture2D(&d, &init, &tex))) return false;
+    w = width, h = height, samples = sampleCount;
+    return true;
+}
+void SceneDepth::destroy() {
+    if (tex) tex->Release();
+    tex = nullptr, w = h = 0, samples = 1;
+}
+int32_t SceneDepth::set() const { return tex ? D3_SetSceneDepth(tex, token) : D3_SetSceneDepth(nullptr, token); }
 int32_t submit(const Packet &p) {
     const auto bytes = p.bytes(next_seq());
     const int32_t rc = D3_SubmitFrame(bytes.data(), uint32_t(bytes.size()), token);

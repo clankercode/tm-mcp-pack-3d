@@ -106,10 +106,13 @@ void bind_creates_pipelines() {
     auto f = fixture->make();
     uint64_t token = 0;
     CHECK(bind(a, f, token) == D3_OK);
-    CHECK(f.created[kFakeVS] == 4 && f.created[kFakePS] == 4 && f.created[kFakeLayout] == 3);
+    // T17: the world layer adds four pixel shaders (solid/stroke MS scene-depth
+    // variants and the translucent world pair); the base solid/stroke shaders are
+    // layer-aware at 1x.
+    CHECK(f.created[kFakeVS] == 4 && f.created[kFakePS] == 8 && f.created[kFakeLayout] == 3);
     CHECK(f.created[kFakeRaster] == 5 && f.created[kFakeDepthState] == 6 && f.created[kFakeBlend] == 3);
     CHECK(f.created[kFakeBuffer] == 1);  // frame constants; vertex streams grow on demand at draw
-    CHECK(f.pipelineRefs() == 4 + 4 + 3 + 5 + 6 + 3 + 1);
+    CHECK(f.pipelineRefs() == 4 + 8 + 3 + 5 + 6 + 3 + 1);
     CHECK(a.Detach(token) == D3_OK && f.balanced() && f.pipelineRefs() == 0);
     idle(a);
 }
@@ -142,9 +145,9 @@ void shader_failure_bind_holds_nothing() {
 // compile steps run the real compiler here; the render host faults those.
 const char *const kBindCreations[] = {
     "CreateTexture2D colour", "CreateRenderTargetView", "CreateTexture2D depth", "CreateDepthStencilView",
-    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout",
-    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout",
-    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout",
+    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout", "CreatePixelShader",
+    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout", "CreatePixelShader", "CreatePixelShader",
+    "CreateVertexShader", "CreatePixelShader", "CreateInputLayout", "CreatePixelShader",
     "CreateVertexShader", "CreatePixelShader",
     "CreateRasterizerState", "CreateRasterizerState", "CreateRasterizerState", "CreateRasterizerState",
     "CreateRasterizerState",
@@ -215,7 +218,8 @@ DWORD WINAPI other_thread(void *) {
              a.SubmitFrame(nullptr, 0, 0) == D3_ERR_STATE && a.DrawNow(0) == D3_ERR_STATE &&
              a.SetOptions(D3_MSAA, 1) == D3_ERR_STATE && a.Stats(&out, sizeof(out)) == D3_ERR_STATE &&
              a.Images(&image, sizeof(image)) == D3_ERR_STATE &&
-             a.CopyBytes(&out, &binding, 4) == D3_ERR_STATE);
+             a.CopyBytes(&out, &binding, 4) == D3_ERR_STATE &&
+             a.SetSceneDepth(nullptr, 0) == D3_ERR_STATE);
 }
 void wrong_thread_returns_state() {
     auto f = fixture->make();
@@ -229,7 +233,7 @@ void wrong_thread_returns_state() {
         CHECK(GetExitCodeThread(t, &exit) && exit == 0);
         CloseHandle(t);
     }
-    CHECK(a.stats().wrongThreadCalls == 12);
+    CHECK(a.stats().wrongThreadCalls == 13);
     CHECK(a.binding().token == token);
     CHECK(a.Detach(token) == D3_OK && f.balanced());
 }
@@ -577,6 +581,154 @@ void present_nesting_diagnostic() {
     CHECK(a.SetOptions(D3_DIAG_PRESENT, 0.f) == D3_OK);
     idle(a);
 }
+// ---- T17: D3_SetSceneDepth (spec 03 § Exports, 1.1) -------------------------------------------
+
+// The structural checks run before any COM call: a readable, 8-aligned pointer
+// with a null vtable slot fails D3_ERR_BIND and makes no call at all.
+void set_scene_depth_checks_before_com() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    struct Nod { void *vtable; } nod{nullptr};
+    const unsigned calls0 = f.calls;
+    CHECK(a.SetSceneDepth(&nod, token) == D3_ERR_BIND);
+    CHECK(std::strncmp(a.LastError(), "scene_depth:", 13) == 0);
+    CHECK(f.calls == calls0);  // not one COM call
+    // A vtable whose first three entries do not agree on one module.
+    static void *bogus[] = {reinterpret_cast<void *>(&nod), reinterpret_cast<void *>(&nod), reinterpret_cast<void *>(&nod)};
+    nod.vtable = bogus;
+    CHECK(a.SetSceneDepth(&nod, token) == D3_ERR_BIND);
+    CHECK(f.calls == calls0);
+    // A context pointer is a COM object in the right module but not a texture;
+    // the failure is at QueryInterface, with every temporary reference balanced.
+    CHECK(a.SetSceneDepth(&f.ctx.iface, token) == D3_ERR_BIND);
+    CHECK(std::strstr(a.LastError(), "ID3D11Texture2D") != nullptr);
+    CHECK(f.balanced());
+    CHECK(a.stats().sceneDepthState == D3_SCENE_DEPTH_REJECTED);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    idle(a);
+}
+
+void scene_depth_wrong_device() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    f.sceneDepthOtherDevice = true;
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_ERR_BIND);
+    CHECK(std::strstr(a.LastError(), "scene_depth:") != nullptr);
+    CHECK(f.balanced());
+    CHECK(a.stats().sceneDepthState == D3_SCENE_DEPTH_REJECTED && a.stats().sceneDepthW == 0);
+    // The failed texture is not held; the same texture on the right device works.
+    f.sceneDepthOtherDevice = false;
+    f.sceneDepthA.desc.Format = DXGI_FORMAT_R32_FLOAT;  // not viewable as depth either
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_ERR_BIND);
+    f.sceneDepthA.desc.Format = DXGI_FORMAT_R32G8X24_TYPELESS;
+    f.sceneDepthA.desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;  // no DEPTH_STENCIL
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_ERR_BIND);
+    f.sceneDepthA.desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;  // no SHADER_RESOURCE
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_ERR_BIND);
+    f.sceneDepthA.desc.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+    f.sceneDepthA.desc.ArraySize = 2;
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_ERR_BIND);
+    f.sceneDepthA.desc.ArraySize = 1;
+    CHECK(f.balanced());
+    CHECK(a.stats().sceneDepthState == D3_SCENE_DEPTH_REJECTED);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    idle(a);
+}
+
+// The view (and its texture reference) is released on detach, on D3_ReleaseAll
+// through another image's bind, and on device loss: zero references after each.
+void scene_depth_view_released_on_detach_and_releaseall_and_device_loss() {
+    {   // Detach.
+        auto f = fixture->make();
+        uint64_t token = 0;
+        CHECK(bind(a, f, token) == D3_OK);
+        CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_OK);
+        CHECK(f.sceneDepthA.count.refs == 2 && f.pipeline[kFakeSRV].count.refs == 2);
+        CHECK(a.stats().sceneDepthState == D3_SCENE_DEPTH_VALID && f.created[kFakeSRV] == 1);
+        CHECK(a.Detach(token) == D3_OK);
+        CHECK(f.sceneDepthA.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1);
+        CHECK(f.balanced());
+        idle(a);
+    }
+    {   // Another image's bind releases this one (D3_ReleaseAll's path).
+        auto f = fixture->make();
+        uint64_t token = 0, second = 0;
+        CHECK(bind(a, f, token) == D3_OK);
+        CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_OK);
+        CHECK(bind(b, f, second) == D3_OK);
+        CHECK(f.sceneDepthA.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1 && f.balanced());
+        CHECK(b.Detach(second) == D3_OK && f.balanced());
+        idle(a);
+    }
+    {   // Device loss.
+        auto f = fixture->make();
+        uint64_t token = 0;
+        CHECK(bind(a, f, token) == D3_OK);
+        CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_OK);
+        f.removed = DXGI_ERROR_DEVICE_REMOVED;
+        CHECK(a.DrawNow(token) == D3_ERR_DEVICE_LOST);
+        CHECK(f.sceneDepthA.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1 && f.balanced());
+        idle(a);
+    }
+}
+
+// A new pointer releases the old view; the same pointer validates once; 0 clears.
+void scene_depth_pointer_change_releases_old() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    f.sceneDepthB.desc.Width = f.sceneDepthB.desc.Height = 160;  // a different size, still in band terms
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_OK);
+    CHECK(a.stats().sceneDepthChanges == 1 && f.created[kFakeSRV] == 1);
+    const unsigned qiCalls = f.sceneDepthA.count.calls;
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_OK);  // cached: no revalidation
+    CHECK(f.sceneDepthA.count.calls == qiCalls && f.created[kFakeSRV] == 1 && a.stats().sceneDepthChanges == 1);
+    CHECK(a.SetSceneDepth(&f.sceneDepthB.iface, token) == D3_OK);  // new pointer: old released
+    CHECK(a.stats().sceneDepthChanges == 2 && f.created[kFakeSRV] == 2);
+    CHECK(f.sceneDepthA.count.refs == 1 && f.sceneDepthB.count.refs == 2);
+    auto s = a.stats();
+    CHECK(s.sceneDepthW == 160 && s.sceneDepthH == 160 && s.sceneDepthState == D3_SCENE_DEPTH_VALID);
+    CHECK(a.SetSceneDepth(nullptr, token) == D3_OK);  // clear
+    CHECK(f.sceneDepthB.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1);
+    s = a.stats();
+    CHECK(s.sceneDepthState == D3_SCENE_DEPTH_NONE && s.sceneDepthW == 0 && s.sceneDepthChanges == 3);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    idle(a);
+}
+
+void set_scene_depth_wrong_thread_state() {
+    auto f = fixture->make();
+    uint64_t token = 0, stale = 0;
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, 0) == D3_ERR_STATE);  // not bound
+    CHECK(bind(a, f, token) == D3_OK);
+    CHECK(bind(a, f, stale) == D3_OK);
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, stale) == D3_ERR_ARGS);  // stale token
+    CHECK(std::strstr(a.LastError(), "stale token") != nullptr);
+    CHECK(f.sceneDepthA.count.refs == 1 && f.balanced());
+    // The wrong thread is counted with the other exports (wrong_thread_returns_state).
+    CHECK(a.Detach(token) == D3_OK);
+    idle(a);
+}
+
+// A failed view creation is D3_ERR_RESOURCE, the cache is cleared and the
+// texture is not held; the next attempt succeeds.
+void set_scene_depth_view_creation_failure() {
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    f.srvResult = E_OUTOFMEMORY;
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_ERR_RESOURCE);
+    CHECK(std::strstr(a.LastError(), "scene_depth:") != nullptr);
+    CHECK(f.sceneDepthA.count.refs == 1 && f.balanced());
+    CHECK(a.stats().sceneDepthState == D3_SCENE_DEPTH_REJECTED);
+    f.srvResult = S_OK;
+    CHECK(a.SetSceneDepth(&f.sceneDepthA.iface, token) == D3_OK);
+    CHECK(a.stats().sceneDepthState == D3_SCENE_DEPTH_VALID && f.sceneDepthA.count.refs == 2);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    idle(a);
+}
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -618,6 +770,13 @@ int main(int argc, char **argv) {
     run("releaseall_skips_stale_entry", releaseall_skips_stale_entry);
     run("lock_timeout_does_not_block_teardown", lock_timeout_does_not_block_teardown);
     run("bind_uses_swapchain_desc_without_getbuffer", bind_uses_swapchain_desc_without_getbuffer);
+    run("set_scene_depth_checks_before_com", set_scene_depth_checks_before_com);
+    run("scene_depth_wrong_device", scene_depth_wrong_device);
+    run("scene_depth_view_released_on_detach_and_releaseall_and_device_loss",
+        scene_depth_view_released_on_detach_and_releaseall_and_device_loss);
+    run("scene_depth_pointer_change_releases_old", scene_depth_pointer_change_releases_old);
+    run("set_scene_depth_wrong_thread_state", set_scene_depth_wrong_thread_state);
+    run("set_scene_depth_view_creation_failure", set_scene_depth_view_creation_failure);
     CHECK(a.ReleaseAll() == D3_OK);
     return report();
 }

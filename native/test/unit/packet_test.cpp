@@ -40,6 +40,7 @@ struct PacketBuilder {
         h.cameraPos[0] = 1.f, h.cameraPos[1] = 2.f, h.cameraPos[2] = 3.f;
         h.viewport[2] = 320.f, h.viewport[3] = 200.f;
         h.nearZ = 0.1f, h.farZ = 1000.f, h.pxScale = 200.f / 1080.f;
+        h.worldSlackM = 0.10f, h.worldSlackPerM = 0.002f;  // the producer defaults
         h.solidVerts = 6, h.translucentVerts = 6, h.translucentRanges = 2, h.strokeSegs = 2, h.dashStyles = 1;
         for (unsigned i = 0; i < kMax; ++i) {
             solid[i] = {{float(i), i + 0.5f, -float(i)}, {0, 127, 0, 0}, {255, 0, 0, 255}};
@@ -222,15 +223,12 @@ void reserved_nonzero_rejected() {
     const Case cases[] = {
         {92, 0x01, 92, "cameraPad: reserved field nonzero"},
         {95, 0x80, 92, "cameraPad: reserved field nonzero"},
-        {124, 0x01, 124, "reserved0: reserved field nonzero"},
-        {148, 0x01, 148, "reserved1[0]: reserved field nonzero"},
-        {153, 0x01, 152, "reserved1[1]: reserved field nonzero"},
-        {159, 0x80, 156, "reserved1[2]: reserved field nonzero"},
-        {kSolid + 5 * 20 + 15, 0x01, kSolid + 5 * 20 + 15, "solidVerts[5].normal.w: must be zero"},
-        {kRanges + 16 + 8, 0x04, kRanges + 16 + 8, "translucentRanges[1].flags: unknown bits 0x4"},
+        {153, 0x01, 152, "reserved[0]: reserved field nonzero"},
+        {159, 0x80, 156, "reserved[1]: reserved field nonzero"},
+        {kRanges + 16 + 8, 0x08, kRanges + 16 + 8, "translucentRanges[1].flags: unknown bits 0x8"},
         {kRanges + 16 + 11, 0x80, kRanges + 16 + 8, "translucentRanges[1].flags: unknown bits 0x80000000"},
         {kRanges + 16 + 12, 0x01, kRanges + 16 + 12, "translucentRanges[1].reserved: reserved field nonzero"},
-        {kStrokes + 48 + 43, 0x10, kStrokes + 48 + 43, "strokeSegs[1].flags: unknown bits 0x10"},
+        {kStrokes + 48 + 43, 0x20, kStrokes + 48 + 43, "strokeSegs[1].flags: unknown bits 0x20"},
         {kStrokes + 48 + 45, 0x01, kStrokes + 48 + 44, "strokeSegs[1].capFlags: unknown bits 0x100"},
         {kStrokes + 48 + 46, 0x01, kStrokes + 48 + 46, "strokeSegs[1].reserved: reserved field nonzero"},
         {kStrokes + 48 + 47, 0x80, kStrokes + 48 + 46, "strokeSegs[1].reserved: reserved field nonzero"},
@@ -336,7 +334,7 @@ void stale_seq_rejected_pending_untouched() {
     PacketBuilder b(5);
     b.strokes[0].halfWidthPx = 9.f;
     PacketBuilder c(6);
-    c.h.reserved0 = 1;
+    c.h.reserved[0] = 1;
     CHECK(packet_submit(first.data, first.size, always_readable, stats, error, sizeof(error)) == D3_OK);
     Bytes same = b.build(), older = PacketBuilder(4).build(), malformed = c.build();
     CHECK(packet_submit(same.data, same.size, always_readable, stats, error, sizeof(error)) == D3_ERR_PACKET);
@@ -353,7 +351,7 @@ void stale_seq_rejected_pending_untouched() {
     }
     CHECK(!packet_claim(&frame) && !frame);
     // A rejected seq was not consumed.
-    c.h.reserved0 = 0;
+    c.h.reserved[0] = 0;
     malformed = c.build();
     CHECK(packet_submit(malformed.data, malformed.size, always_readable, stats, error, sizeof(error)) == D3_OK);
     packet_reset();
@@ -546,7 +544,8 @@ void reserved_bits_each_rejected() {
         std::snprintf(rule, sizeof(rule), "strokeSegs[1].capFlags: unknown bits 0x%x", 1u << bit);
         REJECT(s.token, q, rule, kStrokes + 48 + 44);
     }
-    for (uint32_t bit = 4; bit < 8; ++bit) {  // StrokeSeg.flags bits 4-7 (bits 0-3 are defined)
+    // StrokeSeg.flags bits 0-4 are defined in 1.1 (bit 4 is world); 5-7 are reserved.
+    for (uint32_t bit = 5; bit < 8; ++bit) {
         Bytes q = p;
         q.data[kStrokes + 48 + 43] |= uint8_t(1u << bit);
         char rule[64];
@@ -614,6 +613,136 @@ void copy_growth_failure_is_resource() {
     CHECK(packet_claim(&frame) && frame && frame->header->seq == 2 && frame->bytes == big);
     packet_reset();
     VirtualFree(data, 0, MEM_RELEASE);
+}
+
+// T17 (spec 03 § Layer, 1.1): the layer carriers are reserved in a 1.0 packet and
+// defined in a 1.1 one; a 1.0 DLL would reject the bits, so the minor bump is not
+// additive (spec 03 § Versioning).
+void abi_1_1_accepted_1_0_reserved_rules() {
+    Session s;
+    constexpr uint32_t kV10 = 0x00010000u;
+    struct Poke { uint32_t at; uint8_t bits; uint32_t field; const char *rule; };
+    const Poke pokes[] = {
+        {kSolid + 15, 0x01, kSolid + 15, "solidVerts[0].layer: reserved in a 1.0 packet"},
+        {kSolid + 5 * 20 + 15, 0x01, kSolid + 5 * 20 + 15, "solidVerts[5].layer: reserved in a 1.0 packet"},
+        {kRanges + 8, 0x04, kRanges + 8, "translucentRanges[0].flags: unknown bits 0x4"},
+        {kStrokes + 43, 0x10, kStrokes + 43, "strokeSegs[0].flags: unknown bits 0x10"},
+    };
+    for (const Poke &p : pokes) {
+        Bytes q = PacketBuilder(1).build();
+        q.put<uint32_t>(4, kV10);
+        q.data[p.at] |= p.bits;
+        REJECT(s.token, q, p.rule, p.field);
+    }
+    // The two 1.1 header floats are reserved zero in a 1.0 packet.
+    Bytes q = PacketBuilder(1).build();
+    q.put<uint32_t>(4, kV10);
+    q.put<float>(124, 0.10f);
+    REJECT(s.token, q, "worldSlackM: reserved in a 1.0 packet", 124);
+    q = PacketBuilder(1).build();
+    q.put<uint32_t>(4, kV10);
+    q.put<float>(148, 0.002f);
+    REJECT(s.token, q, "worldSlackPerM: reserved in a 1.0 packet", 148);
+    // A clean 1.0 packet (reserved fields zero) is still accepted by this 1.1 image.
+    q = PacketBuilder(1).build();
+    q.put<uint32_t>(4, kV10);
+    q.put<float>(124, 0.f);
+    q.put<float>(148, 0.f);
+    ACCEPT(s.token, q);
+    // The same bits under the 1.1 stamp are accepted (layer 1 on every solid vertex,
+    // world range flags, a world stroke segment, nonzero slack).
+    PacketBuilder b(2);
+    for (unsigned i = 0; i < PacketBuilder::kMax; ++i) b.solid[i].layer = 1;
+    b.ranges[0].flags |= D3_RANGE_WORLD;
+    b.ranges[1].flags |= D3_RANGE_WORLD;
+    b.strokes[0].flags |= uint8_t(D3_STROKE_WORLD);
+    b.strokes[1].flags |= uint8_t(D3_STROKE_WORLD);
+    ACCEPT(s.token, b.build());
+}
+
+// T17: SolidVertex byte 15 is the scene layer, 0 or 1 (1.1).
+void layer_values_0_or_1() {
+    Session s;
+    PacketBuilder b(1);
+    b.solid[5].layer = 2;
+    REJECT(s.token, b.build(), "solidVerts[5].layer: must be 0 or 1, got 2", kSolid + 5 * 20 + 15);
+    b.solid[5].layer = 255;
+    REJECT(s.token, b.build(), "solidVerts[5].layer: must be 0 or 1, got 255", kSolid + 5 * 20 + 15);
+    b.solid[5].layer = 1;
+    ACCEPT(s.token, b.build());
+    // Layer 1 on the odd vertex of triangle 0 alone is a mixed triangle (below).
+    b.solid[5].layer = 0;
+    ACCEPT(s.token, b.build());
+}
+
+// T17: the three vertices of one solid triangle must agree on the layer (spec 03
+// § Layer). The offset names the disagreeing vertex; the message the triangle.
+void solid_triangle_mixed_layer_rejected() {
+    Session s;
+    PacketBuilder b(1);
+    b.solid[2].layer = 1;  // triangle 0: vertices 0, 1 overlay; vertex 2 world
+    REJECT(s.token, b.build(), "solidVerts[0].layer: triangle mixes layers", kSolid + 2 * 20 + 15);
+    b.solid[1].layer = 1;
+    ACCEPT(s.token, b.build());  // triangle 0 now all world
+    b.solid[4].layer = 1;        // triangle 1: vertices 3, 5 overlay (default), vertex 4 world
+    REJECT(s.token, b.build(), "solidVerts[1].layer: triangle mixes layers", kSolid + 4 * 20 + 15);
+    b.solid[3].layer = 1;
+    b.solid[5].layer = 1;
+    ACCEPT(s.token, b.build());  // both triangles world
+}
+
+// T17: the two 1.1 slack header floats (spec 03 § Frame packet).
+void slack_range() {
+    Session s;
+    PacketBuilder b(1);
+    b.h.worldSlackM = -0.1f;
+    REJECT(s.token, b.build(), "worldSlackM: must be >= 0", 124);
+    b.h.worldSlackM = 1000.f;  // no upper bound: metres of slack are the producer's choice
+    ACCEPT(s.token, b.build());
+    b.h.worldSlackPerM = 0.1f;
+    REJECT(s.token, b.build(), "worldSlackPerM: must be >= 0 and < 0.1", 148);
+    b.h.worldSlackPerM = -1.f;
+    REJECT(s.token, b.build(), "worldSlackPerM: must be >= 0 and < 0.1", 148);
+    b.h.worldSlackPerM = 0.0999f;
+    ACCEPT(s.token, b.build());
+    // NaN slack is a nonfinite float (both fields), like every other float.
+    for (uint32_t at : {124u, 148u}) {
+        Bytes q = PacketBuilder(1).build();
+        q.put<uint32_t>(at, 0x7FC00000u);
+        REJECT(s.token, q, "nonfinite float", at);
+    }
+    b.h.worldSlackM = 0.f, b.h.worldSlackPerM = 0.f;
+    ACCEPT(s.token, b.build());
+}
+
+// T17: TranslucentRange flags bit 2 (world) in 1.1.
+void translucent_range_world_bit() {
+    Session s;
+    PacketBuilder b(1);
+    b.ranges[1].flags = D3_RANGE_WORLD;
+    ACCEPT(s.token, b.build());
+    b.ranges[1].flags = D3_RANGE_WORLD | D3_RANGE_SINGLE_COVERAGE | D3_RANGE_CULL_FRONT;
+    ACCEPT(s.token, b.build());
+    b.ranges[1].flags = D3_RANGE_WORLD | 0x08u;
+    REJECT(s.token, b.build(), "translucentRanges[1].flags: unknown bits 0x8", kRanges + 16 + 8);
+    // A world range with no translucent vertices at all is legal (a callout-only scene).
+    PacketBuilder e(2);
+    e.h.translucentVerts = 0;
+    e.h.translucentRanges = 0;
+    ACCEPT(s.token, e.build());
+}
+
+// T17: StrokeSeg flags bit 4 (world) in 1.1.
+void stroke_world_bit() {
+    Session s;
+    PacketBuilder b(1);
+    b.strokes[1].flags |= uint8_t(D3_STROKE_WORLD);
+    ACCEPT(s.token, b.build());
+    b.strokes[1].flags |= 0x20u;
+    REJECT(s.token, b.build(), "strokeSegs[1].flags: unknown bits 0x20", kStrokes + 48 + 43);
+    // A chevron overlay mark (bit 3) on a world path carries both bits.
+    b.strokes[1].flags = uint8_t(D3_STROKE_OVERLAY | D3_STROKE_JOIN_AT_START | D3_STROKE_WORLD);
+    ACCEPT(s.token, b.build());
 }
 
 void decode_golden_if_present() {
@@ -687,6 +816,12 @@ int main(int argc, char **argv) {
     run("section_padding_must_be_zero", section_padding_must_be_zero);
     run("reserved_bits_each_rejected", reserved_bits_each_rejected);
     run("zero_length_translucent_ranges", zero_length_translucent_ranges);
+    run("abi_1_1_accepted_1_0_reserved_rules", abi_1_1_accepted_1_0_reserved_rules);
+    run("layer_values_0_or_1", layer_values_0_or_1);
+    run("solid_triangle_mixed_layer_rejected", solid_triangle_mixed_layer_rejected);
+    run("slack_range", slack_range);
+    run("translucent_range_world_bit", translucent_range_world_bit);
+    run("stroke_world_bit", stroke_world_bit);
     run("copy_growth_failure_is_resource", copy_growth_failure_is_resource);
     run("decode_golden_if_present", decode_golden_if_present);
     CHECK(api.ReleaseAll() == D3_OK);

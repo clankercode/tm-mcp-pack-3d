@@ -1,7 +1,7 @@
 {
  "result": "PASS",
  "runner": "tests/live/test_parity.py",
- "summary": "59 passed in 133.65s (0:02:13)",
+ "summary": "59 passed in 154.12s (0:02:34)",
  "row": "A11",
- "at": "2026-11-21 09:06:42"
+ "at": "2026-11-21 09:34:56"
 }

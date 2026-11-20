@@ -596,7 +596,7 @@ def test_a15_demo_replay(editor, run_token, name, distance):
     scene = f"{run_token}-a15-{name}-{distance}"
     row = f"A15/{name}-{distance}"
     try:
-        out = b.ok("Draw3D.Demo", {"name": name, "distanceM": distance, "scene": scene})
+        out = b.ok("Draw3D.Demo", {"name": name, "distanceM": distance, "scene": scene, "layer": "overlay"})
         ins = inspect(b, scene)
         objs = ins["objects"]
         on = [o for o in objs if o.get("state") in ("onscreen", "partial") or o.get("callout") == "shown"]
@@ -1043,6 +1043,9 @@ def test_a25_vector_renderer_world_skip(gallery, run_token):
         b.ok("SetPluginSetting", {"id": "tm-mcp-pack-3d", "varName": "Renderer", "value": 2, "save": False})
         ev.wait_status(b, lambda s: s["renderer"]["mode"] == "vector", 20, "vector")
         time.sleep(1.5)
+        # a write under vector re-surfaces the skipped-world warning (the scene was created under native)
+        setl = b.ok("Draw3D.SetLayer", {"scene": scene, "layer": "world"})
+        time.sleep(0.5)
         w = grab(b, "A25", "vector")
         s = ev.status(b)
         ins = inspect(b, scene)
@@ -1050,12 +1053,21 @@ def test_a25_vector_renderer_world_skip(gallery, run_token):
         overlay_px = int(_mcyan(_im(w)).sum())
         oscene_ins = inspect(b, oscene)
         lay = (s.get("layers") or {}).get("world") or {}
+        warnings = s.get("warnings") or []
+        # The write warning lives on the write response ("world layer unavailable (...)"); Status
+        # carries its own skip warning ("N world scene(s) skipped: <reason>").
+        skip_warn = any("world layer unavailable" in w for w in (setl.get("warnings") or []))
+        status_skip = any("skipped: not_native" in w for w in warnings)
+        obj_states = {o.get("id"): o.get("state") for o in ins.get("objects", [])}
+        layer_unavail = any(v == "layerUnavailable" for v in obj_states.values())
         ok = (s["renderer"]["mode"] == "vector" and world_px == 0 and overlay_px > 500
-              and lay.get("available") is False and lay.get("reason") == "not_native")
+              and lay.get("available") is False and lay.get("reason") == "not_native"
+              and ins.get("layer") == "world" and ins.get("layerAvailable") is False
+              and bool(ins.get("layerReason")) and layer_unavail and skip_warn and status_skip)
         record("A25", result="PASS" if ok else "FAIL", renderer=s["renderer"], worldMaskPx=world_px,
-               overlayMaskPx=overlay_px, layersWorld=lay,
-               inspectWorld={k: ins.get(k) for k in ("layerUnavailable", "layer") if k in ins},
-               inspectOutput=ins)
+               overlayMaskPx=overlay_px, layersWorld=lay, skipWarning=skip_warn,
+               inspectLayer={k: ins.get(k) for k in ("layer", "layerAvailable", "layerReason")},
+               objectStates=obj_states, inspectOutput=ins)
         assert ok, {"renderer": s["renderer"], "worldPx": world_px, "overlayPx": overlay_px, "lay": lay}
     finally:
         b.ok("SetPluginSetting", {"id": "tm-mcp-pack-3d", "varName": "Renderer", "value": 0, "save": False})

@@ -1,8 +1,8 @@
 {
  "result": "PASS",
- "toolbarPx": 7303,
+ "toolbarPx": 7392,
  "overUi": true,
  "note": "v1 limitation documented: marks draw over the editor toolbar",
  "row": "A22",
- "at": "2026-11-21 07:35:40"
+ "at": "2026-11-21 10:01:13"
 }

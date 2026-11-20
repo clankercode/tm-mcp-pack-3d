@@ -1,7 +1,8 @@
 {
  "tool": "Demo",
  "input": {
-  "name": "galaxy"
+  "name": "galaxy",
+  "layer": "overlay"
  },
  "expect": {
   "adapter": null,

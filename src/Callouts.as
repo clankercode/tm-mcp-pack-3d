@@ -285,22 +285,53 @@ namespace Draw3D {
 
     void RenderCallouts(FrameSnapshot@ s) { RenderCalloutsWith(s, g_calloutDraw); }
 
-    // Test seam: how many callouts of this snapshot would draw (the skip and display gates, not the font
-    // or the draw itself).
+    // What the shared admission gate hands the draw path (a null from CalloutAdmits = not admitted).
+    class CalloutAdmit {
+        CalloutObj@ o;
+        string state;
+        bool label, leader;
+        vec3 weights;
+    }
+
+    // The shared callout admission gate (review M6: one predicate for the draw path and the seam, the
+    // way Vector shares VectorAdmit): the scene skip, the object shape, the display state and colour/
+    // alpha. `forDraw` also touches the animation (BeginUse, weights, chip direction); the seam passes
+    // false — the fade-weights sub-condition is draw-only, everything else is shared verbatim.
+    CalloutAdmit@ CalloutAdmits(FrameSnapshot@ s, EvalObj@ e, bool forDraw) {
+        if (e is null || e.o is null) return null;
+        // A skipped world scene's callouts are skipped with it (R77: the scene never x-rays).
+        if (SceneSkipped(e.scene)) return null;
+        auto o = cast<CalloutObj>(e.o);
+        // The normalized object owns the immutable wrapped lines and its render cache.
+        if (o is null || o.lines.IsEmpty()) return null;
+        string state = CalloutDisplayState(e);
+        bool leader = state == "shown";
+        bool label = leader || state == "leaderHidden";
+        bool chip = state == "chip";
+        vec3 weights = vec3();
+        auto anim = o.animation;
+        if (forDraw) {
+            anim.BeginUse(e.sceneSeq, g_calloutPass);
+            weights = anim.Weights(s.nowMs, vec3(label ? 1 : 0, leader ? 1 : 0, chip ? 1 : 0));
+            if (chip) anim.chipDir = CalloutChipDirection(e, s.cam);
+        }
+        if (e.color.w * e.alpha <= 0 || (!label && !chip && (!forDraw || weights == vec3()))) return null;
+        auto a = CalloutAdmit();
+        @a.o = o;
+        a.state = state;
+        a.label = label;
+        a.leader = leader;
+        a.weights = weights;
+        return a;
+    }
+
+    // Test seam: how many callouts of this snapshot would draw (the shared admission gate, not the
+    // font or the draw itself).
     uint CalloutAdmissions(FrameSnapshot@ s) {
         uint n = 0;
         if (s is null || s.cam is null || !s.cam.ok || s.objs.IsEmpty()) return 0;
-        for (uint i = 0; i < s.objs.Length; i++) {
-            auto e = s.objs[i];
-            if (e is null || e.o is null) continue;
-            if (SceneSkipped(e.scene)) continue;
-            auto o = cast<CalloutObj>(e.o);
-            if (o is null || o.lines.IsEmpty()) continue;
-            string state = CalloutDisplayState(e);
-            bool label = state == "shown" || state == "leaderHidden", chip = state == "chip";
-            if (e.color.w * e.alpha <= 0 || (!label && !chip)) continue;
-            n++;
-        }
+        for (uint i = 0; i < s.objs.Length; i++)
+            if (CalloutAdmits(s, s.objs[i], false) !is null) n++;
         return n;
     }
 
@@ -310,27 +341,19 @@ namespace Draw3D {
         bool drawing = false;
         try {
             for (uint i = 0; i < s.objs.Length; i++) {
-                auto e = s.objs[i];
-                if (e is null || e.o is null) continue;
-                // A skipped world scene's callouts are skipped with it (R77: the scene never x-rays).
-                if (SceneSkipped(e.scene)) continue;
-                auto o = cast<CalloutObj>(e.o);
-                // The normalized object owns the immutable wrapped lines and its render cache.
-                if (o is null || o.lines.IsEmpty()) continue;
-                string state = CalloutDisplayState(e);
-                bool leader = state == "shown", label = leader || state == "leaderHidden", chip = state == "chip";
-                auto anim = o.animation;
-                anim.BeginUse(e.sceneSeq, g_calloutPass);
-                vec3 weights = anim.Weights(s.nowMs, vec3(label ? 1 : 0, leader ? 1 : 0, chip ? 1 : 0));
-                if (chip) anim.chipDir = CalloutChipDirection(e, s.cam);
-                if (e.color.w * e.alpha <= 0 || (!label && !chip && weights == vec3())) continue;
+                auto adm = CalloutAdmits(s, s.objs[i], true);
+                if (adm is null) continue;
+                auto o = adm.o;
+                string state = adm.state;
+                bool label = adm.label, leader = adm.leader, chip = state == "chip";
+                vec3 weights = adm.weights;
                 if (!pass.FontReady()) continue;
                 if (!drawing) {
                     pass.Save();
                     drawing = true;
                     pass.Setup(s.cam);
                 }
-                pass.Draw(o, anim, e, s.cam, label, leader, weights);
+                pass.Draw(o, o.animation, s.objs[i], s.cam, label, leader, weights);
             }
         } catch {
             if (drawing) pass.End();

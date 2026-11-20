@@ -7,6 +7,7 @@ import pytest
 # The brief's canonical example (docs/brief/README.md), verbatim apart from the scene name.
 CANONICAL = {
     "scene": "shortcut",
+    "layer": "overlay",
     "objects": [
         {"id": "zone", "kind": "box", "min": [480, 9, 520], "max": [544, 25, 584], "color": "info"},
         {"id": "route", "kind": "path", "points": [[400, 10, 500], [470, 12, 540], [520, 18, 560], [600, 10, 620]],
@@ -57,7 +58,7 @@ def test_canonical_example_creates(bridge, scene_name):
 def test_demo_each_name(bridge, run_token, name, distance):
     scene = f"{run_token}-demo-{name}-{distance}"
     try:
-        out = bridge.ok("Draw3D.Demo", {"name": name, "distanceM": distance, "scene": scene})
+        out = bridge.ok("Draw3D.Demo", {"name": name, "distanceM": distance, "scene": scene, "layer": "overlay"})
         assert out["scene"] == scene
         assert out["scale"] > 0
         assert out["input"]["scene"] == scene

@@ -145,7 +145,7 @@ namespace Tests {
         if (Draw3D::g_sizeChecked !is null) throw("The checked input must be cleared after the call");
         // Unknown tools and Demo through an export are bad_request.
         ExpectErr(Draw3D::Api::Dispatch("mcp", "Nope", Json::Object()), "bad_request", "", "unknown tool");
-        ExpectErr(Draw3D::Api::Dispatch("plugin:x", "Demo", Jq("{'name':'tour'}")), "bad_request", "", "Demo from an export");
+        ExpectErr(Draw3D::Api::Dispatch("plugin:x", "Demo", Jq("{'name':'tour','layer':'overlay'}")), "bad_request", "", "Demo from an export");
     }
 
     [Test]
@@ -210,7 +210,16 @@ namespace Tests {
         if (!sl.HasKey("layer") || string(sl["layer"]) != "overlay") throw("SetLayer output must name the layer");
         ExpectRenderWorld(OkOut(store.Close("mcp", Jq("{'scene':'tour'}")), "close"), "CloseScene");
         auto cam = DemoCam();
-        ExpectRenderWorld(DemoOk(store, "{'name':'route','scene':'demo-t17'}", cam), "Demo");
+        ExpectRenderWorld(DemoOk(store, "{'name':'route','scene':'demo-t17','layer':'overlay'}", cam), "Demo");
+        // I3 (fix round 1): layer required, validated, copied into the returned input.
+        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'tour'}"), cam), "layer_required", "layer", "missing layer");
+        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'tour','layer':'scene'}"), cam), "bad_value", "layer", "bad layer value");
+        {
+            auto d = DemoOk(store, "{'name':'route','scene':'demo-layer','layer':'world'}", cam);
+            if (!d["input"].HasKey("layer") || string(d["input"]["layer"]) != "world")
+                throw("Demo must copy the requested layer into the returned input");
+            if (string(d["input"]["scene"]) != "demo-layer") throw("Demo scene name");
+        }
         // The read tools carry none.
         OkOut(store.Create("mcp", CreateReq("read", "'objects':[" + kBall + "]")), "create for reads");
         if (GetQ(store, "mcp", "read").HasKey("render")) throw("GetScene carries no render object");
@@ -225,7 +234,7 @@ namespace Tests {
             for (uint y = 0; y < yaws.Length; y++) {
                 auto cam = DemoCam(yaws[y], -20);
                 auto store = Draw3D::SceneStore();
-                auto res = DemoOk(store, "{'name':'" + name + "','distanceM':60}", cam);
+                auto res = DemoOk(store, "{'name':'" + name + "','distanceM':60,'layer':'overlay'}", cam);
                 if (string(res["scene"]) != "demo-" + name) throw(name + ": scene name " + string(res["scene"]));
                 float scale = float(res["scale"]);
                 if (!(scale > 0)) throw(name + ": scale must be positive");
@@ -314,7 +323,7 @@ namespace Tests {
         }
         // End to end through Demo: the created route's first point projects left of its last.
         auto cam = DemoCam(37, -20);
-        auto res = DemoOk(Draw3D::SceneStore(), "{'name':'route'}", cam);
+        auto res = DemoOk(Draw3D::SceneStore(), "{'name':'route','layer':'overlay'}", cam);
         auto pts = res["input"]["objects"][0]["points"];
         vec2 a, b;
         float w;
@@ -328,7 +337,7 @@ namespace Tests {
         auto cam = DemoCam(0, -20);
         for (uint n = 0; n < Draw3D::kDemoNames.Length; n++) {
             string name = Draw3D::kDemoNames[n];
-            auto res = DemoOk(Draw3D::SceneStore(), "{'name':'" + name + "','distanceM':10}", cam);
+            auto res = DemoOk(Draw3D::SceneStore(), "{'name':'" + name + "','distanceM':10,'layer':'overlay'}", cam);
             if (HasWarningWith(res, "clamped")) throw(name + " at 10 m must not clamp: " + Json::Write(res["warnings"]));
             auto objs = res["input"]["objects"];
             for (uint i = 0; i < objs.Length; i++) {
@@ -337,13 +346,13 @@ namespace Tests {
             }
         }
         // maxDistanceM = max(800, 3 × distanceM).
-        auto far = DemoOk(Draw3D::SceneStore(), "{'name':'callout','distanceM':1000}", cam);
+        auto far = DemoOk(Draw3D::SceneStore(), "{'name':'callout','distanceM':1000,'layer':'overlay'}", cam);
         auto objs = far["input"]["objects"];
         for (uint i = 0; i < objs.Length; i++) {
             if (string(objs[int(i)]["kind"]) == "callout" && float(objs[int(i)]["maxDistanceM"]) != 3000) throw("maxDistanceM at 1000 m must be 3000");
         }
         // Metric fields scale; pixel sizes and times do not.
-        auto t = DemoOk(Draw3D::SceneStore(), "{'name':'tour','distanceM':60}", cam);
+        auto t = DemoOk(Draw3D::SceneStore(), "{'name':'tour','distanceM':60,'layer':'overlay'}", cam);
         float s = float(t["scale"]);
         auto ball = t["input"]["objects"][2];
         AssertNear(float(ball["radiusM"]), 0.8f * s, 1e-4f, "ball radius scales");
@@ -351,7 +360,7 @@ namespace Tests {
         if (float(t["input"]["objects"][1]["stroke"]["widthPx"]) != 5) throw("widthPx is a pixel size and must not scale");
         auto box = t["input"]["objects"][0];
         AssertNear(float(box["size"][0]), 64 * s, 0.002f, "box size scales");
-        auto r = DemoOk(Draw3D::SceneStore(), "{'name':'route','distanceM':60}", cam);
+        auto r = DemoOk(Draw3D::SceneStore(), "{'name':'route','distanceM':60,'layer':'overlay'}", cam);
         float rs = float(r["scale"]);
         auto dash = r["input"]["objects"][0]["dash"];
         AssertNear(float(dash["onM"]), 4 * rs, 1e-4f, "dash onM scales");
@@ -370,20 +379,20 @@ namespace Tests {
     void Demo_ReplaceOnlyOwnAndNoCamera(Tests::Context@ ctx) {
         auto cam = DemoCam();
         auto store = Draw3D::SceneStore();
-        DemoOk(store, "{'name':'region'}", cam);
-        auto again = DemoOk(store, "{'name':'region'}", cam);
+        DemoOk(store, "{'name':'region','layer':'overlay'}", cam);
+        auto again = DemoOk(store, "{'name':'region','layer':'overlay'}", cam);
         if (int(again["revision"]) != 2) throw("A demo replaces its own scene: revision " + int(again["revision"]));
         OkOut(store.Create("mcp", CreateReq("mine")), "plain scene");
-        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'tour','scene':'mine'}"), cam), "scene_exists", "scene", "not a demo scene");
+        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'tour','scene':'mine','layer':'overlay'}"), cam), "scene_exists", "scene", "not a demo scene");
         // A CreateScene replace clears the marker.
         OkOut(store.Create("mcp", CreateReq("demo-region", "'replace':true")), "replace the demo");
-        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'region'}"), cam), "scene_exists", "scene", "replaced demo scene");
-        ExpectErr(Draw3D::DemoWith(Draw3D::SceneStore(), Jq("{'name':'tour'}"), Draw3D::CamSnap()), "renderer_unavailable", "", "no camera");
-        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'tour','distanceM':5}"), cam), "bad_value", "distanceM", "below 10 m");
-        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'galaxy'}"), cam), "bad_value", "name", "unknown name");
+        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'region','layer':'overlay'}"), cam), "scene_exists", "scene", "replaced demo scene");
+        ExpectErr(Draw3D::DemoWith(Draw3D::SceneStore(), Jq("{'name':'tour','layer':'overlay'}"), Draw3D::CamSnap()), "renderer_unavailable", "", "no camera");
+        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'tour','distanceM':5,'layer':'overlay'}"), cam), "bad_value", "distanceM", "below 10 m");
+        ExpectErr(Draw3D::DemoWith(store, Jq("{'name':'galaxy','layer':'overlay'}"), cam), "bad_value", "name", "unknown name");
         ExpectErr(Draw3D::DemoWith(store, Json::Object(), cam), "bad_request", "name", "missing name");
         // The returned input reproduces the scene through CreateScene.
-        auto tour = DemoOk(store, "{'name':'tour','scene':'t2'}", cam);
+        auto tour = DemoOk(store, "{'name':'tour','scene':'t2','layer':'overlay'}", cam);
         auto other = Draw3D::SceneStore();
         auto created = OkOut(other.Create("mcp", tour["input"]), "replay the returned input");
         if (int(created["objectCount"]) != 4) throw("replay object count");

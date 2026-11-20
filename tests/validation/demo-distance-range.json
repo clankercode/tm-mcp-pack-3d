@@ -2,7 +2,8 @@
  "tool": "Demo",
  "input": {
   "name": "tour",
-  "distanceM": 5
+  "distanceM": 5,
+  "layer": "overlay"
  },
  "expect": {
   "adapter": null,

@@ -48,7 +48,7 @@ namespace Draw3D {
         }
 
         Json::Value@ Dispatch(const string &in owner, const string &in tool, Json::Value@ input) {
-            if (tool == "Status") return StatusTool(input);
+            if (tool == "Status") return StatusTool(input, owner);  // spec 05: sceneLayers is the caller's
             if (tool == "CreateScene") return g_store.Create(owner, input);
             if (tool == "ApplyScene") return g_store.Apply(owner, input);
             if (tool == "SetLayer") return g_store.SetLayer(owner, input);
@@ -72,13 +72,15 @@ namespace Draw3D {
     // ---- Status (spec 05 § Status) ------------------------------------------------------------------
 
     // Handlers are named <Tool>Tool so the Task 13 exports can own the plain names.
-    Json::Value@ StatusTool(Json::Value@ input) {
+    Json::Value@ StatusTool(Json::Value@ input, const string &in owner = kMcpOwner) {
         const array<string> keys = {"rebind", "schema"};
         auto v = g_store.Begin(input, keys);
         bool rebind = v.Bool(input, "rebind", false, "");
         if (!v.ok()) return g_store.Fail(v);
         if (rebind) g_renderer.QueueRebind(double(Time::Now));
-        return Ok(StatusOutput());
+        auto res = StatusOutput();
+        res["sceneLayers"] = SceneLayersJson(owner);  // spec 05 § Status: the caller's namespace
+        return Ok(res);
     }
 
     string g_statusExe;          // refreshed once per second with the pack reconciliation
@@ -138,7 +140,7 @@ namespace Draw3D {
         o["scenes"] = g_store.Counts();
         o["expired"] = int(g_store.expired);
         o["layers"] = LayersJson();
-        o["sceneLayers"] = SceneLayersJson(kMcpOwner);
+        // sceneLayers is per-call (spec 05: the CALLER's scenes per layer) — StatusTool injects it.
         auto warnings = Json::Array();
         auto sceneWarnings = g_store.StatusWarnings();
         for (uint i = 0; i < sceneWarnings.Length; i++) warnings.Add(Json::Value(sceneWarnings[i]));

@@ -3,123 +3,111 @@
  "clip": "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/A27/a27-orbit.mp4",
  "sidecar": {
   "source": "a27-orbit.lossless.mkv",
-  "distinctFramesAnalysed": 240,
-  "framesMeasured": 158,
+  "distinctFramesAnalysed": 292,
+  "framesMeasured": 187,
   "still": {
-   "n": 141,
-   "medianPx": 0.5,
-   "p95Px": 1.55,
+   "n": 173,
+   "medianPx": 1.0,
+   "p95Px": 1.47,
    "maxPx": 1.6
   },
   "moving": {
-   "n": 16,
-   "medianPx": 0.47,
-   "p95Px": 1.51,
+   "n": 14,
+   "medianPx": 1.0,
+   "p95Px": 1.45,
    "maxPx": 1.6
   },
   "pairsDetail": [
    {
-    "worldShiftPx": -14.12,
-    "holeShiftPx": 12.25,
+    "worldShiftPx": 7.38,
+    "holeShiftPx": 0.0,
     "offL": 0.0,
+    "offR": 0.0
+   },
+   {
+    "worldShiftPx": 3.5,
+    "holeShiftPx": 1.0,
+    "offL": -1.6,
     "offR": -0.0
    },
    {
-    "worldShiftPx": 10.38,
-    "holeShiftPx": -7.25,
-    "offL": -1.6,
-    "offR": 0.0
-   },
-   {
-    "worldShiftPx": 3.88,
-    "holeShiftPx": -3.0,
-    "offL": 1.0,
-    "offR": 0.0
-   },
-   {
-    "worldShiftPx": -15.5,
-    "holeShiftPx": 5.75,
+    "worldShiftPx": -13.75,
+    "holeShiftPx": 8.0,
     "offL": 0.0,
     "offR": -1.0
    },
    {
-    "worldShiftPx": 13.75,
-    "holeShiftPx": 1.0,
-    "offL": 0.5,
-    "offR": -0.0
+    "worldShiftPx": 15.5,
+    "holeShiftPx": -5.75,
+    "offL": 1.0,
+    "offR": -0.03
    },
    {
-    "worldShiftPx": 6.5,
-    "holeShiftPx": 0.0,
-    "offL": -0.0,
+    "worldShiftPx": -13.62,
+    "holeShiftPx": 6.75,
+    "offL": 0.0,
+    "offR": 1.37
+   },
+   {
+    "worldShiftPx": -3.25,
+    "holeShiftPx": 0.5,
+    "offL": 1.0,
     "offR": 0.0
    },
    {
-    "worldShiftPx": 3.0,
-    "holeShiftPx": 1.0,
+    "worldShiftPx": 9.0,
+    "holeShiftPx": -0.5,
     "offL": 0.0,
-    "offR": -0.0
+    "offR": 0.8
    },
    {
-    "worldShiftPx": -13.25,
-    "holeShiftPx": 10.5,
+    "worldShiftPx": -13.88,
+    "holeShiftPx": 8.0,
     "offL": 0.0,
-    "offR": 1.48
+    "offR": -1.0
    },
    {
-    "worldShiftPx": 13.88,
-    "holeShiftPx": -6.5,
-    "offL": -0.45,
-    "offR": -0.0
-   },
-   {
-    "worldShiftPx": -15.62,
-    "holeShiftPx": 6.5,
-    "offL": 0.0,
-    "offR": -0.39
-   },
-   {
-    "worldShiftPx": 13.5,
-    "holeShiftPx": 0.0,
+    "worldShiftPx": 15.25,
+    "holeShiftPx": -6.0,
     "offL": 1.0,
-    "offR": -0.0
+    "offR": -0.03
+   },
+   {
+    "worldShiftPx": -13.5,
+    "holeShiftPx": 6.75,
+    "offL": 0.0,
+    "offR": 1.14
    },
    {
     "worldShiftPx": -3.0,
-    "holeShiftPx": -1.0,
-    "offL": 0.0,
-    "offR": 0.0
-   },
-   {
-    "worldShiftPx": 6.5,
     "holeShiftPx": 0.5,
-    "offL": -0.0,
-    "offR": 0.0
-   },
-   {
-    "worldShiftPx": 3.0,
-    "holeShiftPx": 0.0,
-    "offL": 0.0,
+    "offL": -1.09,
     "offR": -0.0
    },
    {
-    "worldShiftPx": -13.25,
-    "holeShiftPx": 10.0,
+    "worldShiftPx": 9.0,
+    "holeShiftPx": -0.5,
     "offL": 0.0,
-    "offR": 0.63
+    "offR": 0.0
    },
    {
-    "worldShiftPx": 14.75,
-    "holeShiftPx": -6.5,
+    "worldShiftPx": -13.62,
+    "holeShiftPx": 7.75,
+    "offL": 0.0,
+    "offR": -1.0
+   },
+   {
+    "worldShiftPx": 14.88,
+    "holeShiftPx": -5.75,
     "offL": 1.0,
     "offR": -0.0
    }
   ],
-  "worldShiftMaxPx": 15.6,
-  "framesWorldMovedHoleDidNot": 11,
+  "worldShiftMaxPx": 15.5,
+  "framesWorldMovedHoleDidNot": 10,
   "offsetVsShiftSlope": [
-   0.007,
-   -0.003
+   0.021,
+   0.007
   ],
   "g9Motion": "pass",
   "method": "G9 metric on the LOSSLESS capture (an H.264 4:2:0 encode alone moves a magenta edge by up to ~2 px: measured,"
@@ -127,10 +115,10 @@
  "worstOffsetPx": 1.6,
  "staleFrames": 0,
  "slope": [
-  0.007,
-  -0.003
+  0.021,
+  0.007
  ],
  "note": "stale = pairs with worldShift >= 5 px and cut-edge offset >= 80 % of the shift (a one-frame-stale depth offsets by the whole shift); the pair hole-shift counter in the sidecar quantises under rotation and is advisory here",
  "row": "A27",
- "at": "2026-11-21 08:04:25"
+ "at": "2026-11-21 10:46:08"
 }

@@ -710,6 +710,43 @@ namespace Tests {
     // In vector mode (and on any build without the world layer) a world scene is skipped: no marks in
     // the vector draw list, no callouts, and Inspect reports layerUnavailable. Skipped is not culled:
     // the snapshot states stay, and overlay scenes are untouched.
+    // I1 (fix round 1): the compiled world gate table is wired into the eligibility path. A failed
+    // world gate (injected through the worldGateOverride seam — the real table reads kGatesPassed,
+    // which passes) skips world scenes with gate_failed:<gate> while overlay keeps drawing.
+    [Test]
+    void World_GateFailsSkips(Tests::Context@ ctx) {
+        const string name = "selfcheck-frame-worldgate";
+        string err = "";
+        Draw3D::worldGateOverride = "G8";
+        try {
+            auto cam = FrameCam();
+            FrameCreate(name, "{'id':'wbox','kind':'box','center':" + FramePt(cam, 20) + ",'size':[2,2,2]}",
+                ",'fade':0,'layer':'world'");
+            FrameCreate(name + "-o", "{'id':'obox','kind':'box','center':" + FramePt(cam, 20) + ",'size':[2,2,2]}",
+                ",'fade':0,'layer':'overlay'");
+            auto store = Draw3D::SceneStore();
+            auto res = OkOut(store.Create("mcp", CreateReq("gw", "'layer':'world'")), "world create under a failed gate");
+            auto world = res["render"]["world"];
+            if (!world.HasKey("available") || bool(world["available"])) throw("the failed gate must make world unavailable");
+            if (string(world["reason"]) != "gate_failed:G8")
+                throw("Expected gate_failed:G8, got " + string(world["reason"]));
+            if (!HasWarning(res, "world layer unavailable")) throw("the skipped-world warning must carry the gate reason");
+            auto s = Draw3D::BuildSnapshotWith(cam, 1000);
+            if (!Draw3D::SceneSkipped(FrameScene(name))) throw("A world scene is skipped under a failed world gate");
+            if (Draw3D::SceneSkipped(FrameScene(name + "-o"))) throw("An overlay scene is never skipped");
+            uint admitted = Draw3D::VectorAdmissions(s);
+            if (admitted != 1) throw("Only the overlay box draws under a failed world gate, got " + admitted);
+            auto resW = Draw3D::InspectWith(FrameScene(name), null, s, cam, null, 1000);
+            if (string(resW["layerReason"]) != "gate_failed:G8") throw("Inspect.layerReason carries the gate reason");
+        } catch {
+            err = getExceptionInfo();
+        }
+        Draw3D::worldGateOverride = "";
+        FrameDone(name);
+        FrameDone(name + "-o");
+        if (err.Length > 0) throw(err);
+    }
+
     [Test]
     void World_SkippedInVector(Tests::Context@ ctx) {
         const string name = "selfcheck-frame-worldskip";
@@ -731,8 +768,15 @@ namespace Tests {
             auto res = Draw3D::InspectWith(FrameScene(name), null, s, cam, null, 1000);
             if (string(res["objects"][0]["state"]) != "layerUnavailable")
                 throw("Inspect must report layerUnavailable for a skipped world scene: " + Json::Write(res["objects"]));
+            // I2 (fix round 1, spec 05 § Inspect): the top-level layer fields.
+            if (!res.HasKey("layer") || string(res["layer"]) != "world") throw("Inspect.layer must name the layer");
+            if (!res.HasKey("layerAvailable") || bool(res["layerAvailable"])) throw("Inspect.layerAvailable false for a skipped world scene");
+            if (!res.HasKey("layerReason") || string(res["layerReason"]).Length == 0) throw("Inspect.layerReason present when the layer is unavailable");
             auto resO = Draw3D::InspectWith(FrameScene(name + "-o"), null, s, cam, null, 1000);
             if (string(resO["objects"][0]["state"]) != "onscreen") throw("Overlay inspect is unaffected");
+            if (!resO.HasKey("layer") || string(resO["layer"]) != "overlay") throw("Inspect.layer on an overlay scene");
+            if (!resO.HasKey("layerAvailable") || !bool(resO["layerAvailable"])) throw("Overlay layerAvailable is true");
+            if (resO.HasKey("layerReason")) throw("No layerReason when the layer is available: " + Json::Write(resO));
         } catch {
             err = getExceptionInfo();
         }
@@ -775,13 +819,20 @@ namespace Tests {
             auto cam = FrameCam();
             FrameCreate(name, "{'id':'wbox','kind':'box','center':" + FramePt(cam, 20) + ",'size':[2,2,2]}",
                 ",'fade':0,'layer':'world'");
-            if (Draw3D::WorldLayerReason("not_native", false) != "not_native")
-                throw("Expected not_native passthrough, got " + Draw3D::WorldLayerReason("not_native", false));
-            if (Draw3D::WorldLayerReason("unsupported_build:2099-01-01_00_00", false) != "unsupported_build:2099-01-01_00_00")
-                throw("Expected the build reason passthrough, got " + Draw3D::WorldLayerReason("unsupported_build:2099-01-01_00_00", false));
-            if (Draw3D::WorldLayerReason("gate_failed:G8", false) != "gate_failed:G8") throw("Expected the gate reason passthrough");
-            if (Draw3D::WorldLayerReason("", true).Length != 0) throw("Bound native with a depth: the world layer is available");
-            if (Draw3D::WorldLayerReason("", false) != "not_native") throw("Unbound native is still not drawing world marks");
+            if (Draw3D::WorldLayerReason("not_native", 0, "", "") != "not_native")
+                throw("Expected not_native passthrough, got " + Draw3D::WorldLayerReason("not_native", 0, "", ""));
+            if (Draw3D::WorldLayerReason("unsupported_build:2099-01-01_00_00", 0, "", "") != "unsupported_build:2099-01-01_00_00")
+                throw("Expected the build reason passthrough");
+            if (Draw3D::WorldLayerReason("gate_failed:G0", 0, "", "") != "gate_failed:G0") throw("Expected the native gate reason passthrough");
+            if (Draw3D::WorldLayerReason("", 1, "", "").Length != 0) throw("Bound native with a valid depth: the world layer is available");
+            if (Draw3D::WorldLayerReason("", 0, "", "") != "not_found") throw("Bound native, no valid depth, no detail: not_found");
+            if (Draw3D::WorldLayerReason("", 2, "bad fmt", "") != "bad_texture:bad fmt") throw("REJECTED: bad_texture:<detail>");
+            if (Draw3D::WorldLayerReason("", 3, "1920x1058", "") != "out_of_band:1920x1058") throw("OUT_OF_BAND: out_of_band:<w>x<h>");
+            if (Draw3D::WorldLayerReason("", 0, "not_found", "") != "not_found") throw("chain read null: not_found");
+            if (Draw3D::WorldLayerReason("", 0, "unsupported_build", "") != "unsupported_build") throw("empty chain: unsupported_build");
+            if (Draw3D::WorldLayerReason("", 1, "", "G8") != "gate_failed:G8") throw("a failed world gate gates the layer");
+            if (Draw3D::WorldLayerReason("", 1, "", "G10") != "gate_failed:G10") throw("G10 is a world gate too");
+            if (Draw3D::WorldLayerReason("", 0, "", "G8") != "gate_failed:G8") throw("the world gate wins over the depth state");
             auto store = Draw3D::SceneStore();
             auto res = OkOut(store.Create("mcp", CreateReq("w", "'layer':'world'")), "world create");
             if (!res["render"].HasKey("world") || !res["render"]["world"].HasKey("available")

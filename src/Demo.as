@@ -271,7 +271,8 @@ namespace Draw3D {
     }
 
     // The exact CreateScene input for a demo, or null with an error in `err`.
-    Json::Value@ BuildDemoWith(const string &in name, const string &in scene, float distanceM, CamSnap@ cam,
+    Json::Value@ BuildDemoWith(const string &in name, const string &in scene, const string &in layer,
+                               float distanceM, CamSnap@ cam,
                                float &out scale, array<string> &out warnings, Json::Value@ &out err) {
         scale = 0;
         warnings = {};
@@ -294,7 +295,7 @@ namespace Draw3D {
         for (uint i = 0; i < objects.Length; i++) list.Add(DemoObject(objects[int(i)], f, center, distanceM, warnings, i));
         auto input = Json::Object();
         input["scene"] = scene;
-        input["layer"] = "overlay"; // a demo must be visible in every renderer mode (R77)
+        input["layer"] = layer; // spec 05 § Demo: the caller's layer, copied into the returned input
         input["objects"] = list;
         input["replace"] = true;
         input["ttlSec"] = kDemoTtlSec;
@@ -312,8 +313,9 @@ namespace Draw3D {
         string scene = input !is null && input.HasKey("scene") && input["scene"].GetType() == Json::Type::String
             ? string(input["scene"]) : "demo-" + name;
         if (kDemoNames.Find(name) < 0 || !(d >= kDemoMinDistanceM && d <= kDemoMaxDistanceM)) return null;
+        if (input is null || !input.HasKey("layer")) return null;  // layer required (spec 05 § Demo)
         string source;
-        return BuildDemoWith(name, scene, d, InspectCamera(source), scale, warnings, err);
+        return BuildDemoWith(name, scene, string(input["layer"]), d, InspectCamera(source), scale, warnings, err);
     }
 
     // ---- The tool ------------------------------------------------------------------------------------
@@ -321,12 +323,16 @@ namespace Draw3D {
     // Demo creates through the normal CreateScene transaction, owned by mcp. An existing scene of that name
     // is replaced only if Demo made it; the marker is Scene.demo, which a CreateScene replace resets.
     Json::Value@ DemoWith(SceneStore@ store, Json::Value@ input, CamSnap@ cam) {
-        const array<string> keys = {"name", "scene", "distanceM", "schema"};
+        const array<string> keys = {"name", "scene", "distanceM", "schema", "layer"};
         auto v = store.Begin(input, keys);
         if (v.ok() && !input.HasKey("name")) v.Fail("bad_request", "name", "Missing required field.", "Use tour, region, route or callout.");
         string name = v.Enum(input, "name", kDemoNames, "", "");
         float d = v.Num(input, "distanceM", kDemoDefaultDistanceM, kDemoMinDistanceM, kDemoMaxDistanceM, "");
         string scene = input.HasKey("scene") ? v.Id(input, "scene", "") : "demo-" + name;
+        // spec 05 § Demo: layer is required, as for CreateScene — no default (the kLayerHint is verbatim).
+        if (v.ok() && !input.HasKey("layer")) v.Fail("layer_required", "layer", "Missing required field.", kLayerHint);
+        const array<string> kLayerEnum = {"world", "overlay"};
+        string layer = v.Enum(input, "layer", kLayerEnum, "", "");
         if (!v.ok()) return store.Fail(v);
 
         int existing = store.IndexOf(kMcpOwner, scene);
@@ -337,7 +343,7 @@ namespace Draw3D {
         float scale;
         array<string> warnings;
         Json::Value@ err;
-        auto create = BuildDemoWith(name, scene, d, cam, scale, warnings, err);
+        auto create = BuildDemoWith(name, scene, layer, d, cam, scale, warnings, err);
         if (create is null) return err;
         auto r = store.Create(kMcpOwner, CloneJson(create));
         if (!bool(r["success"])) return r;

@@ -98,15 +98,28 @@ namespace Draw3D {
 
     // ---- The world layer's draw state (R77, spec 02 § World layer, spec 05 § Status) ------------------
 
-    // Pure: the world-layer reason from the renderer's own reason and whether a scene-depth view is in
-    // use (D3Stats sceneDepthState 1). "" when world marks can draw now. The renderer's own
-    // disabled_by_setting means the vector renderer was chosen, which is the world layer's not_native;
-    // the world layer's own setting turns it off with disabled_by_setting (spec 02 § World layer).
-    string WorldLayerReason(const string &in nativeReason, bool sceneDepthOk) {
+    // Pure: the world-layer reason (spec 02 § World layer Reasons). "" when world marks can draw now.
+    // nativeReason: the renderer's own reason (the vector renderer chosen = the world layer's
+    // not_native; the world layer's own setting turns it off with disabled_by_setting). depthState is
+    // the DLL's D3SceneDepthState; with the renderer native and no valid view the specific depth-side
+    // reason is reported (not_found / bad_texture:<detail> / out_of_band:<w>x<h> / unsupported_build),
+    // never collapsed to not_native. worldGate: FirstFailedWorldGate's result — a release build whose
+    // world gate table fails skips world scenes with gate_failed:<gate> while overlay keeps drawing.
+    string WorldLayerReason(const string &in nativeReason, int depthState, const string &in depthDetail,
+                            const string &in worldGate) {
         if (WorldLayer == WorldChoice::Off) return "disabled_by_setting";
-        if (nativeReason.Length == 0) return sceneDepthOk ? "" : "not_native";
-        if (nativeReason.StartsWith("unsupported_build:") || nativeReason.StartsWith("gate_failed:")) return nativeReason;
+        if (worldGate.Length > 0) return "gate_failed:" + worldGate;
+        if (nativeReason.StartsWith("unsupported_build")) return nativeReason;
+        if (nativeReason.StartsWith("gate_failed:")) return nativeReason;  // the NATIVE table's gate
         if (nativeReason == "device_lost") return "device_lost";
+        if (nativeReason.Length == 0) {
+            if (depthState == 1) return "";  // D3_SCENE_DEPTH_VALID
+            if (depthDetail.StartsWith("unsupported_build")) return "unsupported_build";
+            if (depthDetail.StartsWith("not_found")) return "not_found";
+            if (depthState == 2) return "bad_texture:" + depthDetail;  // D3_SCENE_DEPTH_REJECTED
+            if (depthState == 3) return "out_of_band:" + depthDetail;  // D3_SCENE_DEPTH_OUT_OF_BAND
+            return "not_found";
+        }
         return "not_native";
     }
 
@@ -126,7 +139,7 @@ namespace Draw3D {
         auto w = Json::Object();
         w["overUi"] = true;
         w["depth"] = DepthJson();
-        string reason = WorldLayerReason(NativeReason(), g_native.bound && g_native.SceneDepthState() == 1);
+        string reason = WorldReasonText();
         if (reason.Length > 0) {
             w["available"] = false;
             w["reason"] = reason;
@@ -136,8 +149,15 @@ namespace Draw3D {
         return w;
     }
 
+    string worldGateOverride = "";  // DEV test seam: a fake FirstFailedWorldGate result ("" = the real table)
+
     string WorldReasonText() {
-        return WorldLayerReason(NativeReason(), g_native.bound && g_native.SceneDepthState() == 1);
+        string gate = worldGateOverride.Length > 0 ? worldGateOverride
+                                                   : FirstFailedWorldGate(Meta::IsDeveloperMode());
+        // Not drawing natively (vector renderer or before the bind): the world layer is not_native
+        // outright — the depth-chain reasons only apply while the native path is the one drawing.
+        string nativeReason = g_renderer.mode == "native" ? NativeReason() : "not_native";
+        return WorldLayerReason(nativeReason, int(g_native.SceneDepthState()), g_native.DepthDetail(), gate);
     }
 
     bool WorldDraws() { return WorldReasonText().Length == 0; }

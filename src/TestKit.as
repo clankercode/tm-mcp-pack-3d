@@ -239,6 +239,7 @@ namespace Tests {
         Reg("LayerBits_PerRecord", LayerBits_PerRecord);
         Reg("Sort_InterleavesLayers", Sort_InterleavesLayers);
         Reg("Cache_LayerChangeRebuilds", Cache_LayerChangeRebuilds);
+        Reg("World_GateFailsSkips", World_GateFailsSkips);
         Reg("World_SkippedInVector", World_SkippedInVector);
         Reg("World_SkippedCalloutsToo", World_SkippedCalloutsToo);
         Reg("World_UnknownBuildUnsupported", World_UnknownBuildUnsupported);

@@ -16,7 +16,7 @@
    ],
    "fovDeg": 60
   },
-  "scene": "t9-01cdfe-a1w",
+  "scene": "t9-15cd43-a1w",
   "objects": [
    {
     "id": "zone",
@@ -81,7 +81,7 @@
    },
    "targetDistance": 140.679
   },
-  "frame": 166873,
+  "frame": 1255,
   "center": [
    770,
    14.0148,
@@ -98,34 +98,34 @@
   "lastPacketBytes": 22928,
   "sceneDepthSamples": 1,
   "sceneDepthFormat": 19,
-  "binds": 7,
-  "sceneDepthChanges": 7,
+  "binds": 13,
+  "sceneDepthChanges": 13,
   "worldSkipped": 0,
   "pinned": 1,
   "abiVersion": 65792,
-  "drawOpportunities": 412317,
+  "drawOpportunities": 496609,
   "sceneDepthH": 1058,
   "deviceLost": 0,
-  "cpuUsLast": 53,
+  "cpuUsLast": 53.6,
   "drawThreadId": 1156,
   "state": 1,
   "backbufferFormat": 91,
   "size": 132,
-  "missedOpportunities": 118679,
+  "missedOpportunities": 151396,
   "translucentVerts": 36,
-  "worldRecordsDrawn": 66009500.0,
+  "worldRecordsDrawn": 68217900.0,
   "overlayW": 1920,
-  "framesDrawn": 281458,
+  "framesDrawn": 329605,
   "packetsRejected": 0,
   "solidVerts": 672,
   "sceneDepthW": 1920,
-  "packetsAccepted": 293657,
+  "packetsAccepted": 345234,
   "gpuMsLast": 0,
   "resizes": 0
  },
  "moved": 0.2517292859924129,
  "capture": "docs/evidence/raw/A1/canonical.png",
- "imageMean": 113.40360224674421,
+ "imageMean": 112.4177491135633,
  "row": "A1-world",
- "at": "2026-11-21 08:39:58"
+ "at": "2026-11-21 09:19:25"
 }

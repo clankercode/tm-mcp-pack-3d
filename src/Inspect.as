@@ -121,6 +121,12 @@ namespace Draw3D {
         res["revision"] = int(s.revision);
         res["frame"] = camOk ? int(cam.frame) : 0;
         res["source"] = source;
+        // R77 (spec 05 § Inspect): the scene's layer and whether the layer can draw right now
+        // (a skipped world scene reports layerReason; overlay never skips).
+        res["layer"] = s.layer;
+        bool layerAvail = !SceneSkipped(s);
+        res["layerAvailable"] = layerAvail;
+        if (!layerAvail) res["layerReason"] = WorldReasonText();
         auto camera = Json::Object();
         camera["available"] = camOk;
         if (camOk) {

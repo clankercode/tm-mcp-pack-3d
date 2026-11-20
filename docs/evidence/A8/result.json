@@ -3,10 +3,10 @@
  "renderer": {
   "world": {
    "depth": {
-    "format": 19,
-    "samples": 1,
-    "h": 1058,
-    "w": 1920
+    "format": 0,
+    "samples": 0,
+    "h": 0,
+    "w": 0
    },
    "available": false,
    "reason": "not_native",
@@ -15,14 +15,14 @@
   "mode": "vector",
   "reason": "disabled_by_setting"
  },
- "differingFraction": 0.004258104100623786,
- "markPx": 310810,
- "vectorOverlap": 0.9982046909687591,
+ "differingFraction": 0.0037917987524286735,
+ "markPx": 335197,
+ "vectorOverlap": 0.9982517743297226,
  "md5": {
-  "native": "63eb43c46ce86cf8201155ac14d99dc8",
-  "vector": "5f6afc9b3ddd8b150fdbbf243fccd716",
-  "noMarks": "12b3fdb25e06f9a9cc8889170416afac"
+  "native": "762562fd84262f34d0e2d6eee26169e6",
+  "vector": "6aba253638bba815412ff16f63879b6e",
+  "noMarks": "bd2d3180c7b2b78520a7a8608bf72a65"
  },
  "row": "A8",
- "at": "2026-11-21 08:42:39"
+ "at": "2026-11-21 09:30:24"
 }

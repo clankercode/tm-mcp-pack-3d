@@ -58,9 +58,9 @@ namespace Draw3D {
     // The world gates are their own check (R77): G8 (the depth is this frame's, in every context) and G9
     // (frame-aligned occlusion under motion) passed 2026-11-21 on draw3d_0101_63f4aa58.dll (replay, render-scale
     // and AA variants recorded not-tested on the lease). A failed world gate never blocks the native/overlay path.
-    const array<string> kGatesPassed = {"G0", "G1", "G2", "G3", "G4", "G8", "G9"};
+    const array<string> kGatesPassed = {"G0", "G1", "G2", "G3", "G4", "G8", "G9", "G10"};
     const array<string> kNativeGates = {"G0", "G1", "G2", "G3"};
-    const array<string> kWorldGates = {"G8", "G9"};
+    const array<string> kWorldGates = {"G8", "G9", "G10"};  // spec 02: the world layer's eligibility is G8-G10
 
     // "" when the native path is eligible, else the first failing gate.
     string FirstFailedGate(bool dev) {

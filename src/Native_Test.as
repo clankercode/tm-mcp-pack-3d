@@ -320,7 +320,7 @@ namespace Tests {
             throw("ApiVersion and SchemaVersion are 2 since R77, got " + Draw3D::ApiVersion() + "/" + Draw3D::SchemaVersion());
     }
 
-    // T17: the world gates are their own table. A failed G8 (or G9) leaves the native/overlay path
+    // T17: the world gates are their own table (G8-G10). A failed world gate leaves the native/overlay path
     // eligible while making the world layer unavailable (spec 02 § World layer).
     [Test]
     void WorldGateTable_Separate(Tests::Context@ ctx) {
@@ -329,8 +329,10 @@ namespace Tests {
         if (Draw3D::FirstFailedWorldGate(false, overlayOk) != "G8") throw("The world layer needs G8 first");
         const array<string> withG8 = {"G0", "G1", "G2", "G3", "G4", "G8"};
         if (Draw3D::FirstFailedWorldGate(false, withG8) != "G9") throw("The world layer then needs G9");
-        const array<string> all = {"G0", "G1", "G2", "G3", "G4", "G8", "G9"};
-        if (Draw3D::FirstFailedWorldGate(false, all) != "") throw("The world layer is eligible with G8 and G9");
+        const array<string> withG8G9 = {"G0", "G1", "G2", "G3", "G4", "G8", "G9"};
+        if (Draw3D::FirstFailedWorldGate(false, withG8G9) != "G10") throw("The world layer then needs G10");
+        const array<string> all = {"G0", "G1", "G2", "G3", "G4", "G8", "G9", "G10"};
+        if (Draw3D::FirstFailedWorldGate(false, all) != "") throw("The world layer is eligible with G8-G10");
         if (Draw3D::FirstFailedWorldGate(true, overlayOk) != "") throw("DEV builds run the gates so they can pass");
         const array<string> noG2 = {"G0", "G1", "G8", "G9"};
         if (Draw3D::FirstFailedGate(false, noG2) != "G2") throw("The native gates stay independent of the world table");

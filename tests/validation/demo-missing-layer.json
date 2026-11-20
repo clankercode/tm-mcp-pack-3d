@@ -1,0 +1,16 @@
+{
+ "tool": "Demo",
+ "input": {
+  "name": "tour",
+  "distanceM": 60
+ },
+ "expect": {
+  "adapter": "invalid_input",
+  "pack": {
+   "code": "layer_required",
+   "path": "layer",
+   "hint": "layer is required: \"world\" (hidden behind the game's world; native only) or \"overlay\" (always on top; every mode)"
+  }
+ },
+ "note": "required layer (spec 05 \u00a7 Demo): the adapter rejects it first"
+}

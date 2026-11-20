@@ -1561,3 +1561,26 @@ map to hook.
 - soak 305 s: world available True, worldSkipped 0 (base 0), framesDrawn 12106+
 - soak done: worldSkipped 0 (must stay 0), frames drawn +12114 → OK
 - window resize / render-scale change: NOT TESTED — the lease display is fixed-size and the game's render-scale setting has no programmatic path (bloom-only display tool)
+
+## G10: PASS (Observed)
+
+*Does the world layer coexist and survive the lifecycle?*
+
+- baseline: world + overlay scenes live, native bound
+- reload: alive True, world available True (reason 'None'), wrongThreadCalls 0, worldSkipped 0 → OK
+- re-enabled: alive True, world available True (reason 'None'), wrongThreadCalls 0, worldSkipped 0 → OK
+- disable: game alive while the plugin was off True, tools back on enable → OK
+- soak 25 s: world available True, worldSkipped 0 (base 0), framesDrawn 1008+
+- soak 51 s: world available True, worldSkipped 0 (base 0), framesDrawn 2016+
+- soak 76 s: world available True, worldSkipped 0 (base 0), framesDrawn 3020+
+- soak 102 s: world available True, worldSkipped 0 (base 0), framesDrawn 4028+
+- soak 127 s: world available True, worldSkipped 0 (base 0), framesDrawn 5038+
+- soak 152 s: world available True, worldSkipped 0 (base 0), framesDrawn 6048+
+- soak 178 s: world available True, worldSkipped 0 (base 0), framesDrawn 7050+
+- soak 203 s: world available True, worldSkipped 0 (base 0), framesDrawn 8052+
+- soak 229 s: world available True, worldSkipped 0 (base 0), framesDrawn 9060+
+- soak 254 s: world available True, worldSkipped 0 (base 0), framesDrawn 10070+
+- soak 280 s: world available True, worldSkipped 0 (base 0), framesDrawn 11078+
+- soak 305 s: world available True, worldSkipped 0 (base 0), framesDrawn 12084+
+- soak done: worldSkipped 0 (must stay 0), frames drawn +12092 → OK
+- window resize / render-scale change: NOT TESTED — the lease display is fixed-size and the game's render-scale setting has no programmatic path (bloom-only display tool)

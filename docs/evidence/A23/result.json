@@ -1,12 +1,12 @@
 {
  "result": "PASS",
- "hudPx": 4777,
+ "hudPx": 4772,
  "overUi": true,
  "pause": {
   "paused": false,
-  "maskPx": 4772,
+  "maskPx": 4774,
   "note": "marks over the HUD manialinks and with the (programmatic) pause menu up; the menu backdrop cannot be opened clock-frozen on the lease (ControlPause UNPROVEN-live observed false) \u2014 recorded, not failed"
  },
  "row": "A23",
- "at": "2026-11-21 07:46:48"
+ "at": "2026-11-21 10:01:56"
 }

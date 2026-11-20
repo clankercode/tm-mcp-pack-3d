@@ -256,6 +256,7 @@ namespace Draw3D {
         // cannot draw now ("" when it can). Set only from Render(); never from the publish tick.
         uint64 lastDepthPtr = 0;
         string worldReason = "";
+        string depthDetail = "";  // the last depth-side failure detail (spec 02 Reasons), "" when fine
 
         NativeRenderer() {
             @env = LiveNativeEnv();
@@ -513,7 +514,12 @@ namespace Draw3D {
         // From Render() in native mode.
         void DrawNow() {
             if (!bound) return;
-            UpdateSceneDepth(); // re-resolve the chain and hand it to the DLL, in the same call, no yield
+            // R90 idle trim: while the DLL's current packet is the empty one (nothing to composite and
+            // nothing new published), the per-frame depth re-resolve and D3_SetSceneDepth are idle-path
+            // cost — the DLL draws no world records from an empty packet, so the never-x-ray rule and
+            // the world reasons are unaffected (they refresh before the next non-empty draw). The
+            // D3_DrawNow call itself still runs: the frame hook draws into the game's Present.
+            if (!lastSubmitEmpty) UpdateSceneDepth(); // re-resolve the chain and hand it to the DLL, no yield
             int rc = lib.drawNow.CallInt32(token);
             if (rc == kD3Ok) return;
             if (rc == kD3ErrDeviceLost) {
@@ -537,15 +543,25 @@ namespace Draw3D {
         // Render only). An empty chain reads nothing and makes the world layer unsupported_build.
         uint64 ReadSceneDepth() {
             worldReason = "";
+            depthDetail = "";
             if (profile is null || profile.sceneDepth.Length == 0) {
                 worldReason = "unsupported_build";
+                depthDetail = "unsupported_build";
                 return 0;
             }
             uint64 tex;
             string err;
             if (env.SampleDepth(profile, tex, err)) return tex;
             worldReason = "not_found";
+            depthDetail = "not_found";
             return 0;
+        }
+
+        // The depth-side detail for Status.layers.world.reason (spec 02 Reasons): the DLL's last
+        // SetSceneDepth error text, or the out-of-band depth size. "" when the depth is fine.
+        string DepthDetail() {
+            if (SceneDepthState() == 3) return SceneDepthW() + "x" + SceneDepthH();  // OUT_OF_BAND: <w>x<h>
+            return depthDetail;
         }
 
         // From DrawNow: re-resolve the depth and hand it to the DLL (or 0 to clear). The DLL keeps the
@@ -561,11 +577,16 @@ namespace Draw3D {
             }
             if (ptr != lastDepthPtr) {
                 int rc = lib.setSceneDepth.CallInt32(ptr, token);
+                // R90/M3: the pointer is remembered either way, so a persistently-rejected texture is
+                // retried only when the pointer changes (no per-frame COM call and no warn spam). The
+                // DLL cleared its cache on the failure, so the scene stays skipped (never x-ray).
+                lastDepthPtr = ptr;
                 if (rc != kD3Ok) {
-                    warn("Draw3D: D3_SetSceneDepth returned " + rc + " (" + lib.LastError() + ")");
+                    depthDetail = lib.LastError();
+                    warn("Draw3D: D3_SetSceneDepth returned " + rc + " (" + depthDetail + ")");
                     return;
                 }
-                lastDepthPtr = ptr;
+                depthDetail = "";
             }
         }
 

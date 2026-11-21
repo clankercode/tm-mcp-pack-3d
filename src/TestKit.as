@@ -222,6 +222,7 @@ namespace Tests {
         Reg("Native_ZipDllSizeMismatchGivesDllMissing", Native_ZipDllSizeMismatchGivesDllMissing);
         Reg("Native_ZipDllUnreadableListingGivesDllMissing", Native_ZipDllUnreadableListingGivesDllMissing);
         Reg("Native_DllPathFolderUnchanged", Native_DllPathFolderUnchanged);
+        Reg("DebugTex_DefaultMaxRange", DebugTex_DefaultMaxRange);
         Reg("Native_BadFormatSwitchesToVector", Native_BadFormatSwitchesToVector);
         Reg("Native_RebindRequestRuns", Native_RebindRequestRuns);
         Reg("Native_RunningRequestAlwaysFinishes", Native_RunningRequestAlwaysFinishes);

@@ -254,6 +254,23 @@ void fullscreen_depth_visualise() {
     EXPECT_RGB(f.out, 4, 4, 0.05f, 0.10f, 0.45f, 2, "sky corner: the encoded dark blue");
     EXPECT_RGB(f.out, 108, 108, 1.f, 0.f, 1.f, 2, "the mark keeps its exact colour");
     CHECKF(std::fabs(f.out.value(16, 16, 3) - 0.4f) < 0.02f, "backbuffer alpha untouched (RGB-only mask)");
+    // N1/R100: an UNSET range (0) maps to the 500 m default, not the old 2 m floor - a 45 m ground
+    // is mid-grey, not black (with the floor, every texel >= 2 m saturates g to 0).
+    {
+        struct F45 { float z; } f45{45.f};
+        auto at45 = [](unsigned, unsigned, unsigned, void *user) -> float {
+            return scene_d(static_cast<const F45 *>(user)->z);
+        };
+        SceneDepth d45;
+        REQUIRE_VOID(d45.create(kSize, kSize, 1, at45, &f45));
+        REQUIRE_VOID(hold(reinterpret_cast<uint64_t>(d45.tex)).width == kSize);
+        preview(fullscreen(false, 0.f, 0.f));
+        DFrame fu;
+        REQUIRE_VOID(fu.render(Packet()));
+        const float g45 = ramp_g(45.f, 500.f);
+        EXPECT_RGB(fu.out, 16, 16, g45, g45, g45, 2, "unset maxRangeM: the 500 m default, not black");
+        CHECKF(g45 > 0.3f, "45 m is comfortably inside the default range: %.3f", double(g45));
+    }
     CHECKF(hide() == D3_OK, "hide");
     write_png("debug_fullscreen_depth.png", f.out);
 }

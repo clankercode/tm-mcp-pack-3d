@@ -50,7 +50,7 @@ returns `{request: {id, state: "queued"}}`. The publish coroutine and `Render()`
 | `name` | `show` | A known alias from the build profile: `HyperZ` (the `sceneDepth` chain's bitmap; `+0x1640` on the probed build, 97c807d. E++ recorded `+0x1620` for its build, which is the alternative the profile checks) and `DepthBuffer` (`+0x16C0`). More can be added to the profile as they are identified. |
 | `mode` | `show` | `depth-fullscreen` (the headline mode; default for a depth format), `depth-inset`, or `color-inset` (default for any other format). |
 | `contourM` | `show depth-*` | Contour band spacing in metres of view depth, 0.5–1000, or 0 for none. Default 8. |
-| `maxRangeM` | `show depth-*` | View distance that maps to black on the log ramp, 2–100000. Default the snapshot's far plane. |
+| `maxRangeM` | `show depth-*` | View distance that maps to black on the log ramp, 2–100000. Default `min(farZ of the snapshot camera, 500)` m, floored at 2; with no camera, 500 (R100 — the raw far plane leaves an ~18-level grey spread at editor distances, 500 m gives ~50; the DLL maps ≤ 0 to 500 as defence in depth). |
 | `occlude` | `show depth-fullscreen` | `true`: every mark (both layers) also gets the world-layer depth test against the held texture, so occlusion can be checked by eye. Default `false`. |
 | `planes` | `show depth-*`, `sample` | `[near, far]` override for the linearisation, for use before Task 17's probe settles the mapping. Default: the world layer's mapping (`02-renderer.md` § The depth test). |
 | `ttlSec` | `show` | Auto-hide after this many seconds, 0 = until `hide`. Default 300, so a forgotten full-screen view can't leave a DEV game unusable. |

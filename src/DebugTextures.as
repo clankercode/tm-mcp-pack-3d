@@ -611,7 +611,16 @@ namespace Draw3D {
             modeWanted = req.HasKey("mode") ? string(req["mode"]) : "";
             occlude = req.HasKey("occlude") && bool(req["occlude"]);
             contourM = req.HasKey("contourM") ? float(double(req["contourM"])) : 8.f;
-            maxRangeM = req.HasKey("maxRangeM") ? float(double(req["maxRangeM"])) : 0.f;
+            if (req.HasKey("maxRangeM")) {
+                maxRangeM = float(double(req["maxRangeM"]));
+            } else {
+                // R100: the default range is min(far, 500) m, floored at 2 - the raw 50 km far plane
+                // leaves an ~18-level grey spread at editor distances, 500 m gives ~50; no camera yet
+                // (or an unset far) means 500. The DLL also maps <= 0 to 500 (defence in depth).
+                float far = 500.f;
+                if (g_snap !is null && g_snap.cam !is null && g_snap.cam.ok && g_snap.cam.farZ > 0) far = g_snap.cam.farZ;
+                maxRangeM = Math::Max(2.f, Math::Min(far, 500.f));
+            }
             if (req.HasKey("planes")) {
                 planesNear = float(double(req["planes"][0]));
                 planesFar = float(double(req["planes"][1]));
@@ -628,8 +637,8 @@ namespace Draw3D {
                 rangeLo = float(double(req["range"][0]));
                 rangeHi = float(double(req["range"][1]));
             } else if (req.HasKey("mode") && string(req["mode"]) == "depth-inset") {
-                rangeLo = 0.f;  // the DLL clamps: [max(lo, 0.5), maxRangeM or the packet's far]
-                rangeHi = maxRangeM > 0 ? maxRangeM : 100.f;
+                rangeLo = 0.f;  // the DLL clamps lo to >= 0.5; hi is maxRangeM (always real since R100)
+                rangeHi = maxRangeM;
             }
             double ttl = req.HasKey("ttlSec") ? double(req["ttlSec"]) : 300.0;
             ttlAtMs = ttl > 0 ? nowMs + ttl * 1000.0 : 0;
@@ -647,6 +656,7 @@ namespace Draw3D {
             o["desc"] = heldDesc;
             o["mode"] = mode;
             if (mode == "depth-fullscreen") o["occlude"] = occlude;
+            if (mode != "color-inset") o["maxRangeM"] = maxRangeM;  // the resolved range (R100 default included)
             if (mode == "depth-inset") {
                 auto r = Json::Array();
                 r.Add(rangeLo);
@@ -815,7 +825,7 @@ namespace Draw3D {
 
         // The show parameters, filled by StartShow and consumed by WritePreview.
         string modeWanted = "";
-        float contourM = 8.f, maxRangeM = 0.f;  // maxRangeM 0: the DLL's default (the packet's far plane)
+        float contourM = 8.f, maxRangeM = 500.f;  // R100 default: min(far, 500) m, floored at 2 (set at StartShow)
         string space = "screen";
     }
 
@@ -936,7 +946,8 @@ namespace Draw3D {
         if (input.HasKey("maxRangeM")) {
             double m = double(input["maxRangeM"]);
             if (!(m >= 2) || m > 100000)
-                return Err("bad_value", "maxRangeM is 2 to 100000 metres.", "maxRangeM", "Default the far plane.");
+                return Err("bad_value", "maxRangeM is 2 to 100000 metres.", "maxRangeM",
+                    "Default min(far, 500) metres (R100).");
         }
         if (input.HasKey("planes")) {
             auto p = input["planes"];

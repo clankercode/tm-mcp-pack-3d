@@ -15,6 +15,7 @@ namespace Tests {
         float sampleValue = 0.f;
         uint64 sampleRawLo = 0x3c23d70a, sampleRawHi = 0x5a;
         uint previewCalls = 0, requestCalls = 0;
+        float lastMaxRangeM = -1.f;           // R100: the preview struct's maxRangeM, per op 3
         array<uint> submittedX, submittedY;   // the coordinates op 4 received, per point in order
 
         bool Available() { return available; }
@@ -48,6 +49,9 @@ namespace Tests {
             } else if (op == 3) {
                 ops.InsertLast("3");
                 previewCalls++;
+                // R100: the preview struct's maxRangeM (offset 52) - the default-resolution test
+                // asserts the DLL always receives a real value.
+                lastMaxRangeM = Dev::ReadFloat(io + 52);
             } else if (op == 4) {
                 ops.InsertLast("4");
                 requestCalls++;
@@ -541,6 +545,39 @@ namespace Tests {
             auto r4 = Draw3D::g_debugTex.results[Draw3D::g_debugTex.results.Length - 1];
             if (string(r4["state"]) != "failed" || string(r4["reason"]) != "bad_state" || string(r4["path"]) != "occlude")
                 throw("occlude on a colour default: bad_state at the hold, got " + string(r4["reason"]));
+        } catch {
+            err = getExceptionInfo();
+        }
+        f.Restore();
+        if (err.Length > 0) throw(err);
+    }
+
+    // R100: a show with no maxRangeM sends min(far, 500) m (floored at 2); no camera means the flat
+    // 500. The DLL always receives a real value - never the 0 the DLL would floor to a 2 m black view.
+    [Test]
+    void DebugTex_DefaultMaxRange(Tests::Context@ ctx) {
+        DebugTexFixture@ f = DebugTexFixture();
+        string err;
+        try {
+            f.ShowDone();  // the fixture camera's far is 50000: capped at 500
+            if (Math::Abs(f.dll.lastMaxRangeM - 500.f) > 0.5f) throw("far 50000 must cap at 500, got " + f.dll.lastMaxRangeM);
+            // A nearer camera far: the default follows it down.
+            auto cam = Draw3D::CamSnap();
+            cam.ok = true;
+            cam.nearZ = 0.05f;
+            cam.farZ = 300.f;
+            @Draw3D::g_snap = Draw3D::BuildSnapshotWith(cam, 2000);
+            f.ShowDone();
+            if (Math::Abs(f.dll.lastMaxRangeM - 300.f) > 0.5f) throw("far 300 must send 300, got " + f.dll.lastMaxRangeM);
+            // The 2 m floor: a camera far below it still sends 2, never less.
+            cam.farZ = 1.f;
+            @Draw3D::g_snap = Draw3D::BuildSnapshotWith(cam, 2100);
+            f.ShowDone();
+            if (Math::Abs(f.dll.lastMaxRangeM - 2.f) > 0.5f) throw("far 1 must floor at 2, got " + f.dll.lastMaxRangeM);
+            // No camera at all: the flat 500 default.
+            @Draw3D::g_snap = null;
+            f.ShowDone();
+            if (Math::Abs(f.dll.lastMaxRangeM - 500.f) > 0.5f) throw("no camera must send 500, got " + f.dll.lastMaxRangeM);
         } catch {
             err = getExceptionInfo();
         }

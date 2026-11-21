@@ -1394,10 +1394,10 @@ def test_a30_debugtextures(gallery, run_token):
         # (game image vs view grey) and is excluded by construction.
         markFrac = None
         core = G.magenta(nim)
-        if int(core.sum()) > 100:
-            mdiff = np.abs(fim.astype(int) - nim.astype(int)).sum(axis=2)[core]
-            markFrac = float((mdiff <= 24).mean())
-            assert markFrac >= 0.95, {"markFrac": markFrac, "markPx": int(core.sum())}
+        assert int(core.sum()) > 100, {"markPx": int(core.sum())}  # N2: the probe sphere must be there
+        mdiff = np.abs(fim.astype(int) - nim.astype(int)).sum(axis=2)[core]
+        markFrac = float((mdiff <= 24).mean())
+        assert markFrac >= 0.95, {"markFrac": markFrac, "markPx": int(core.sum())}
         # Contour bands (R99 amendment): NOT asserted live. The view's ground grey measures nearly
         # flat on this lease (122-131 across 45-170 m, monotone but far flatter than spec 09's log
         # ramp), so the +-1-of-span/contourM count - even a >=3 floor - is not resolvable from a
@@ -1424,6 +1424,21 @@ def test_a30_debugtextures(gallery, run_token):
         # The ramp is g = 1 - log2(z)/log2(maxRangeM) (spec 09 § Views): nearer is brighter.
         assert gNear > gFar + 10, {"greyNear": gNear, "greyFar": gFar, "mNear": mNear, "mFar": mFar}
         assert mNear < mFar, {"mNear": mNear, "mFar": mFar}
+        # -- the default range (R100): a BARE show, no maxRangeM ----------------------------------------
+        # The old default floored to 2 m in the DLL and rendered the world black; the resolved default
+        # is min(far, 500) m (the camera's far here is the 50 km plane, so 500). The ground must not
+        # saturate black and the near ground must be clearly brighter than the far ground (N3's
+        # re-measure: these two boxes, on this grab, under the known default).
+        _dbg_result(b, _dbg(b, {"action": "hide"})["request"]["id"])
+        bare = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ"})["request"]["id"])
+        assert bare["state"] == "done", bare
+        assert abs(float(bare["output"]["maxRangeM"]) - 500.0) < 1.0, bare["output"]["maxRangeM"]
+        time.sleep(1.0)
+        bgrey = _im(grab(b, "A30", "fullscreen-default", stale_ok=True))[..., 0].astype(int)
+        gNearDef = int(np.median(bgrey[cn[1] - 15:cn[1] + 15, cn[0] - 15:cn[0] + 15]))
+        gFarDef = int(np.median(bgrey[cf[1] - 15:cf[1] + 15, cf[0] - 15:cf[0] + 15]))
+        assert gNearDef > 20 and gFarDef > 20, {"nearDef": gNearDef, "farDef": gFarDef}
+        assert gNearDef > gFarDef + 20, {"nearDef": gNearDef, "farDef": gFarDef}
         # -- occlude: a world box half behind the pillar is cut ------------------------------------------
         b.ok("Draw3D.CloseScene", {"scene": scene})
         _box_world_scene(b, scene, [G.G8_BOX])
@@ -1523,16 +1538,18 @@ def test_a30_debugtextures(gallery, run_token):
         dtSt = ev.status(b)["debugTextures"]
         assert dtSt["held"] is None and dtSt["lastOff"]["reason"] == "ttl", dtSt
         record("A30", result="PASS", skyPx=midsky.tolist(), differFrac=float(diff.mean()),
-               markFrac=markFrac, nearGrey=gNear, farGrey=gFar, occludeProj=proj, occludeInside=inside,
+               markFrac=markFrac, nearGrey=gNear, farGrey=gFar, nearGreyDefault=gNearDef,
+               farGreyDefault=gFarDef, occludeProj=proj, occludeInside=inside,
                insetDelta=corr, samples=ss, frameSameFrac=same, skyAfter=midskyAfter.tolist(),
                note="release-surface and refcount halves are covered by tests/test_static_pack.py and "
                     "native lifecheck (both builds); the A30 ruling: list carries the profile HyperZ "
                     "alias offset 0x1640 with a depth format at scene size; the colour inset's pixel "
                     "correlation with the presented frame is not a tool property (all scene-colour "
                     "textures sit before the game's post chain; intensity 0.16, gradient 0.036); "
-                    "contour bands are not assertable from a window grab (the live ground grey "
-                    "measures near-flat 122-131 across 45-170 m, monotone but far flatter than spec "
-                    "09's ramp; the encode is verified offscreen by rt_debug fullscreen)")
+                    "contour bands are not assertable from a window grab (a contourM 8 band is "
+                    "0.48 m of depth, about 1 px at this framing; the R100 default's ground greys "
+                    "are recorded as nearGreyDefault/farGreyDefault; the encode is verified "
+                    "offscreen by rt_debug fullscreen)")
     finally:
         b.call("Draw3D.DebugTextures", {"action": "hide"})
         b.call("Draw3D.CloseScene", {"scene": scene})

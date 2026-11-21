@@ -586,7 +586,9 @@ void debug_bind(ID3D11DeviceContext *ctx, uint32_t backW, uint32_t backH, float 
     DebugConstants c{};
     c.mode[0] = float(d.preview.mode), c.mode[1] = float(d.preview.occlude ? 1 : 0);
     c.mode[2] = d.preview.contourM > 0.f ? d.preview.contourM : 0.f;
-    c.mode[3] = d.preview.maxRangeM >= 2.f ? d.preview.maxRangeM : 2.f;
+    // R100: <= 0 means the default (min(far, 500) m); the AS side always sends a real value, this is
+    // defence in depth so a bare caller never gets the old 2 m floor (everything beyond it black).
+    c.mode[3] = d.preview.maxRangeM > 0.f ? std::max(d.preview.maxRangeM, 2.f) : 500.f;
     c.lin[0] = n * f, c.lin[1] = f - n, c.lin[2] = n, c.lin[3] = slackM;
     c.size[0] = float(d.desc.Width), c.size[1] = float(d.desc.Height);
     c.size[2] = float(backW), c.size[3] = float(backH);

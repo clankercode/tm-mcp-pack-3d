@@ -23,8 +23,10 @@ struct PassInput {
 // last of which sets LastError to "bad_format:<fmt>"). D3_ERR_RESOURCE for any
 // other failed step and D3_ERR_DEVICE_LOST for a removed device; the context
 // state is restored and the backbuffer released on every path.
-// `composited` is true when the composite ran.
-int32_t pass_draw(const PassInput &in, const PendingFrame &frame, D3Stats &stats, bool &composited);
+// `composited` is true when the composite ran. `frame` is null only in a
+// DRAW3D_DEBUG_TEXTURES build, for the pass order's DEV exception: a preview on
+// draws (without marks) from a synthetic empty frame (spec 09 § show).
+int32_t pass_draw(const PassInput &in, const PendingFrame *frame, D3Stats &stats, bool &composited);
 
 // T17 (spec 02 § World layer, spec 03 § D3_SetSceneDepth): cache a view of the
 // game's scene depth. A pointer equal to the cached one returns at once; a new

@@ -30,6 +30,16 @@ struct Pipelines {
     ID3D11DepthStencilState *off;      // the composite, which binds no DSV
     ID3D11BlendState *opaque, *premultiplied, *composite;
     ID3D11Buffer *frame;               // FrameConstants, dynamic
+#ifdef DRAW3D_DEBUG_TEXTURES
+    // T18 (spec 09 § Native, its own slots), DEV only: the fullscreen-visualisation composite variant, the
+    // two inset shaders and the occlude wrappers of the mark pipelines, one entry per sample count
+    // {1, 2, 4, 8} (kDebugSampleCounts); the per-count sample-load shaders (1x reads by copy, index 0
+    // unused); and the inset scissor rasterizer. Compiled with the others at bind; never in a release DLL.
+    ID3D11PixelShader *compositeDbg[4], *insetDepth[4], *insetColour[4];
+    ID3D11PixelShader *occSolid[4], *occTrans[4], *occStroke[4];
+    ID3D11PixelShader *sampleLoad[4];
+    ID3D11RasterizerState *debugScissor;
+#endif
 };
 struct FrameConstants {
     float viewProj[16];

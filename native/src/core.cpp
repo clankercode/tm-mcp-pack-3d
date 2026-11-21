@@ -1,7 +1,9 @@
 #include "internal.h"
 #include "pass.h"
 #include "test_seams.h"
-#include "dev_probe.h"
+#ifdef DRAW3D_DEBUG_TEXTURES
+#include "debug_textures.h"
+#endif
 #include <cstdio>
 #include <cstring>
 
@@ -221,15 +223,25 @@ int32_t draw_now(uint64_t token, ID3D11Texture2D *target) {
     }
     ++g.stats.drawOpportunities;
     const PendingFrame *frame = nullptr;
-    if (!packet_claim(&frame) || !frame) {
+    const bool claimed = packet_claim(&frame) && frame;
+#ifdef DRAW3D_DEBUG_TEXTURES
+    // Spec 09 § show (the pass order's DEV exception): while a preview is on, the draw runs without a
+    // claimable packet too; marks still come only from a packet claimed this frame.
+    if (!claimed && !debug_fullscreen_on() && !debug_inset_on()) {
         ++g.stats.missedOpportunities;
         return D3_OK;
     }
+#else
+    if (!claimed) {
+        ++g.stats.missedOpportunities;
+        return D3_OK;
+    }
+#endif
     LARGE_INTEGER start{}, end{}, frequency{};
     if (g.statsEnabled) QueryPerformanceCounter(&start);
     const PassInput in{g.device, g.ctx, g.swapchain, target, g.requestedMsaa, g.statsEnabled};
     bool composited = false;
-    const int32_t drawn = pass_draw(in, *frame, g.stats, composited);
+    const int32_t drawn = pass_draw(in, frame, g.stats, composited);
     if (drawn == D3_ERR_DEVICE_LOST || g.device->GetDeviceRemovedReason() != S_OK) return device_lost();
     if (composited) ++g.stats.framesDrawn;
     if (g.statsEnabled && QueryPerformanceCounter(&end) && QueryPerformanceFrequency(&frequency) &&
@@ -296,11 +308,14 @@ const char *__cdecl D3_LastError() {
     return check_thread() ? g.error : nullptr;
 }
 
-#ifdef DRAW3D_DEV_PROBE
-extern "C" __declspec(dllexport) int32_t __cdecl D3_DevDepthProbe(uint32_t op, uint64_t arg, void *io, uint32_t bytes) {
+// DEV only (spec 09): the debug-texture export exists in a DRAW3D_DEBUG_TEXTURES build and nowhere else;
+// the release oracle must not list it.
+#ifdef DRAW3D_DEBUG_TEXTURES
+extern "C" __declspec(dllexport) int32_t __cdecl D3_DebugTexture(uint32_t op, uint64_t arg, void *io,
+                                                                 uint32_t bytes) {
     ApiGuard api;
     if (!api) return D3_ERR_STATE;
-    if (!g.device) return fail(D3_ERR_STATE, "not bound");
-    return probe_call(g.device, op, arg, io, bytes);
+    if (!g.device) return fail(D3_ERR_STATE, "debug: not bound");
+    return debug_call(g.device, op, arg, io, bytes);
 }
 #endif

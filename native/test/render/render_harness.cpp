@@ -684,6 +684,7 @@ int main(int argc, char **argv) {
     run_draw_tests();
     run_frame_tests();
     run_state_tests();
+    run_debug_tests();
     D3_Detach(token);
     run_dll_tests(argv[1]);
     swap->Release();

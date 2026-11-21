@@ -1,6 +1,7 @@
 #include "fake_fixture.h"
 #include <cstring>
 #include <cwchar>
+#include <vector>
 
 using namespace test;
 namespace {
@@ -100,6 +101,14 @@ void failed_bind_holds_nothing() {
     CHECK(f.balanced());
     idle(a);
 }
+// ---- T18: D3_DebugTexture (spec 09; only a DRAW3D_DEBUG_TEXTURES DLL exports it) ----------------
+//
+// Resolved optionally, so this one host covers both builds: a release DLL has no export and the debug
+// scenarios skip (loadcheck and the oracle own the split itself).
+using DebugTextureFn = int32_t(__cdecl *)(uint32_t, uint64_t, void *, uint32_t);
+DebugTextureFn debugTexture = nullptr;
+constexpr unsigned kDebugPs = 27, kDebugRaster = 1;  // the DEV pipelines (spec 09 § Its own slots)
+
 // Spec 03 § D3_Bind: Bind creates the pipelines; when it cannot, it fails
 // D3_ERR_RESOURCE and holds nothing.
 void bind_creates_pipelines() {
@@ -108,11 +117,14 @@ void bind_creates_pipelines() {
     CHECK(bind(a, f, token) == D3_OK);
     // T17: the world layer adds the 1x world shader and the per-count MS
     // variants (2, 4, 8) for every mark pipeline; the base solid/stroke shaders
-    // are layer-aware at 1x.
-    CHECK(f.created[kFakeVS] == 4 && f.created[kFakePS] == 14 && f.created[kFakeLayout] == 3);
-    CHECK(f.created[kFakeRaster] == 5 && f.created[kFakeDepthState] == 6 && f.created[kFakeBlend] == 3);
+    // are layer-aware at 1x. T18: a DEV DLL also compiles the debug pipelines
+    // (27 pixel shaders, all compiled with the others, and the inset scissor).
+    const unsigned dev = debugTexture ? 1u : 0u;
+    const unsigned ps = 14 + dev * kDebugPs, raster = 5 + dev * kDebugRaster;
+    CHECK(f.created[kFakeVS] == 4 && f.created[kFakePS] == ps && f.created[kFakeLayout] == 3);
+    CHECK(f.created[kFakeRaster] == raster && f.created[kFakeDepthState] == 6 && f.created[kFakeBlend] == 3);
     CHECK(f.created[kFakeBuffer] == 1);  // frame constants; vertex streams grow on demand at draw
-    CHECK(f.pipelineRefs() == 4 + 14 + 3 + 5 + 6 + 3 + 1);
+    CHECK(f.pipelineRefs() == 4 + ps + 3 + raster + 6 + 3 + 1);
     CHECK(a.Detach(token) == D3_OK && f.balanced() && f.pipelineRefs() == 0);
     idle(a);
 }
@@ -162,22 +174,34 @@ const char *const kBindCreations[] = {
     "CreateBlendState", "CreateBlendState", "CreateBlendState",
     "CreateBuffer frame constants"};
 constexpr unsigned kBindCreationCount = sizeof(kBindCreations) / sizeof(kBindCreations[0]);
+// The full ordered list for this DLL: a DEV build's bind appends the debug pixel shaders and the inset
+// scissor rasterizer after the frame constants (the order create_all compiles them in).
+void bind_creation_list(std::vector<const char *> &out) {
+    out.assign(kBindCreations, kBindCreations + kBindCreationCount);
+    if (debugTexture) {
+        for (unsigned i = 0; i < kDebugPs; ++i) out.push_back("CreatePixelShader");
+        for (unsigned i = 0; i < kDebugRaster; ++i) out.push_back("CreateRasterizerState");
+    }
+}
 // Fail creation N for each N; after each, the fixture is at its baseline
 // refcounts and the image is as it was (idle, or fresh and unregistered).
 void fail_each_bind_creation(const Api &api, bool fresh) {
+    std::vector<const char *> creations;
+    bind_creation_list(creations);
+    const unsigned total = unsigned(creations.size());
     auto f = fixture->make();
     uint64_t token = 0;
     D3Image before[8]{};
     const int imagesBefore = api.Images(before, sizeof(before));
     unsigned held = 0;
-    for (unsigned n = 1; n <= kBindCreationCount; ++n) {
+    for (unsigned n = 1; n <= total; ++n) {
         f.creates = 0;
         f.failCreateAt = n;
         const int rc = api.Bind(&f.device.iface, &f.ctx.iface, &f.swap.iface, 0, &token);
         const char *err = api.LastError();
-        const bool named = err && std::strstr(err, kBindCreations[n - 1]);
+        const bool named = err && std::strstr(err, creations[n - 1]);
         const bool clean = rc == D3_ERR_RESOURCE && named && f.creates == n && f.balanced() && f.pipelineRefs() == 0;
-        if (!clean) std::fprintf(stderr, "  creation %u (%s): rc %d, %u calls, %s\n", n, kBindCreations[n - 1], rc,
+        if (!clean) std::fprintf(stderr, "  creation %u (%s): rc %d, %u calls, %s\n", n, creations[n - 1], rc,
                                  f.creates, err ? err : "");
         held += !clean;
         if (fresh) {
@@ -191,9 +215,9 @@ void fail_each_bind_creation(const Api &api, bool fresh) {
     CHECK(held == 0);
     // Past the last step: the bind succeeds after exactly that many creations.
     f.creates = 0;
-    f.failCreateAt = kBindCreationCount + 1;
+    f.failCreateAt = total + 1;
     if (!fresh) {
-        CHECK(bind(api, f, token) == D3_OK && f.creates == kBindCreationCount);
+        CHECK(bind(api, f, token) == D3_OK && f.creates == total);
         CHECK(api.Detach(token) == D3_OK && f.balanced() && f.pipelineRefs() == 0);
         idle(api);
     }
@@ -738,11 +762,156 @@ void set_scene_depth_view_creation_failure() {
     CHECK(a.Detach(token) == D3_OK && f.balanced());
     idle(a);
 }
+
+// Mirror of the DLL's D3DebugDesc; draw3d.h stays the release ABI.
+struct DbgDesc {
+    uint32_t size, width, height, mips, arraySize, format, samples, quality, usage, bindFlags, cpuFlags, miscFlags,
+        srvFormat, srvResult;
+};
+static_assert(sizeof(DbgDesc) == 56);
+
+#define DBG(op, arg, io) debugTexture(op, reinterpret_cast<uint64_t>(arg), io, uint32_t(sizeof(*io)))
+
+// The held texture's reference and every debug object are released on hide, on a new op 2, on Detach, on
+// D3_ReleaseAll (through another image's bind), on device loss and on a rebind: zero references after each.
+void debug_hold_released_on_hide_detach_releaseall_device_loss_rebind() {
+    if (!debugTexture) {
+        SKIP("D3_DebugTexture (release DLL)");
+        return;
+    }
+    const auto refsBack = [](Fake &f) {
+        return f.sceneDepthA.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1 && f.balanced();
+    };
+    {   // hide (op 2 with arg 0), and a new op 2 replacing the hold.
+        auto f = fixture->make();
+        uint64_t token = 0;
+        CHECK(bind(a, f, token) == D3_OK);
+        DbgDesc io[2];
+        CHECK(DBG(2, &f.sceneDepthA.iface, io) == D3_OK);
+        CHECK(io[0].size == 56 && io[0].srvResult == 0);
+        CHECK(f.sceneDepthA.count.refs == 2 && f.pipeline[kFakeSRV].count.refs == 2);
+        CHECK(DBG(2, &f.sceneDepthB.iface, &io[1]) == D3_OK);  // a new hold releases the old one
+        CHECK(f.sceneDepthA.count.refs == 1 && f.sceneDepthB.count.refs == 2);
+        CHECK(DBG(2, nullptr, &io) == D3_OK);  // hide
+        CHECK(refsBack(f));
+        CHECK(a.Detach(token) == D3_OK);
+        CHECK(refsBack(f));
+        idle(a);
+    }
+    {   // D3_ReleaseAll through another image's bind.
+        auto f = fixture->make();
+        uint64_t token = 0, second = 0;
+        CHECK(bind(a, f, token) == D3_OK);
+        DbgDesc io;
+        CHECK(DBG(2, &f.sceneDepthA.iface, &io) == D3_OK);
+        CHECK(f.sceneDepthA.count.refs == 2);
+        CHECK(bind(b, f, second) == D3_OK);  // releases every image's binding-held object
+        CHECK(f.sceneDepthA.count.refs == 1 && f.balanced());
+        CHECK(b.Detach(second) == D3_OK);
+        idle(a);
+    }
+    {   // Device loss.
+        auto f = fixture->make();
+        uint64_t token = 0;
+        CHECK(bind(a, f, token) == D3_OK);
+        DbgDesc io;
+        CHECK(DBG(2, &f.sceneDepthA.iface, &io) == D3_OK);
+        f.removed = DXGI_ERROR_DEVICE_REMOVED;
+        CHECK(a.DrawNow(token) == D3_ERR_DEVICE_LOST);
+        CHECK(refsBack(f));
+        idle(a);
+    }
+    {   // A rebind of the same image.
+        auto f = fixture->make();
+        uint64_t token = 0, again = 0;
+        CHECK(bind(a, f, token) == D3_OK);
+        DbgDesc io;
+        CHECK(DBG(2, &f.sceneDepthA.iface, &io) == D3_OK);
+        CHECK(bind(a, f, again) == D3_OK);
+        CHECK(refsBack(f));
+        CHECK(a.Detach(again) == D3_OK);
+        idle(a);
+    }
+}
+
+struct DebugThreadArgs {
+    const Fake *f;
+    int wrongResults;
+};
+DWORD WINAPI debug_other_thread(void *ptr) {
+    auto *args = static_cast<DebugThreadArgs *>(ptr);
+    DbgDesc io;
+    return !(debugTexture(2, reinterpret_cast<uint64_t>(&args->f->sceneDepthA.iface), &io, sizeof(io)) ==
+             D3_ERR_STATE);
+}
+
+// Ops need the binding (D3_ERR_STATE) and the owner thread; the structural checks run before any COM call.
+void debug_wrong_thread_state() {
+    if (!debugTexture) {
+        SKIP("D3_DebugTexture (release DLL)");
+        return;
+    }
+    auto f = fixture->make();
+    DbgDesc io;
+    // Not bound: every op is D3_ERR_STATE and no COM call happens.
+    const unsigned calls0 = f.calls;
+    CHECK(DBG(1, &f.sceneDepthA.iface, &io) == D3_ERR_STATE);
+    CHECK(DBG(2, &f.sceneDepthA.iface, &io) == D3_ERR_STATE);
+    CHECK(DBG(3, nullptr, &io) == D3_ERR_STATE);
+    CHECK(f.calls == calls0);
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    // The wrong thread is refused and counted.
+    const LONG wrong0 = a.stats().wrongThreadCalls;
+    DebugThreadArgs args{&f, 0};
+    HANDLE thread = CreateThread(nullptr, 0, debug_other_thread, &args, 0, nullptr);
+    if (WaitForSingleObject(thread, 5000) != WAIT_OBJECT_0) CHECK(false && "thread join");
+
+    CloseHandle(thread);
+    CHECK(a.stats().wrongThreadCalls == wrong0 + 1);
+    CHECK(f.sceneDepthA.count.refs == 1);  // nothing held by the refused call
+    // Bad shape: io and bytes are checked (D3_ERR_ARGS) with a debug-tagged detail.
+    CHECK(debugTexture(2, reinterpret_cast<uint64_t>(&f.sceneDepthA.iface), nullptr, sizeof(io)) == D3_ERR_ARGS);
+    CHECK(std::strstr(a.LastError(), "debug:") != nullptr);
+    CHECK(DBG(2, nullptr, &io) == D3_OK);  // hide leaves nothing
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    idle(a);
+}
+
+// The describe/hold validation reuses D3_SetSceneDepth's checks: a null vtable slot fails D3_ERR_BIND
+// before any COM call, and the error is debug-tagged.
+void debug_validation_before_com() {
+    if (!debugTexture) {
+        SKIP("D3_DebugTexture (release DLL)");
+        return;
+    }
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    struct Nod { void *vtable; } nod{nullptr};
+    const unsigned calls0 = f.calls;
+    DbgDesc io;
+    CHECK(DBG(1, &nod, &io) == D3_ERR_BIND);
+    CHECK(std::strstr(a.LastError(), "debug:") != nullptr);
+    CHECK(DBG(2, &nod, &io) == D3_ERR_BIND);
+    CHECK(f.calls == calls0);  // not one COM call before the structural checks pass
+    CHECK(f.sceneDepthA.count.refs == 1);
+    // A non-texture COM object of the device's runtime fails at QueryInterface.
+    CHECK(DBG(2, &f.ctx.iface, &io) == D3_ERR_BIND);
+    CHECK(std::strstr(a.LastError(), "debug:") != nullptr);
+    CHECK(DBG(2, nullptr, &io) == D3_OK);
+    CHECK(a.Detach(token) == D3_OK && f.balanced());
+    idle(a);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
     REQUIRE(argc == 4);
     REQUIRE(a.open(argv[1]));
+    // T18: optional in a release DLL; the DEV DLL exports it (loadcheck owns the oracle split).
+    debugTexture = reinterpret_cast<DebugTextureFn>(GetProcAddress(a.module, "D3_DebugTexture"));
+    if (!debugTexture) std::printf("D3_DebugTexture: not exported (release DLL); the debug scenarios skip\n");
     REQUIRE(a.AbiVersion() == D3_ABI_VERSION);
     REQUIRE(a.Detach(0) == D3_OK);
     REQUIRE(a.binding().state == D3_FRESH);
@@ -786,6 +955,10 @@ int main(int argc, char **argv) {
     run("scene_depth_pointer_change_releases_old", scene_depth_pointer_change_releases_old);
     run("set_scene_depth_wrong_thread_state", set_scene_depth_wrong_thread_state);
     run("set_scene_depth_view_creation_failure", set_scene_depth_view_creation_failure);
+    run("debug_hold_released_on_hide_detach_releaseall_device_loss_rebind",
+        debug_hold_released_on_hide_detach_releaseall_device_loss_rebind);
+    run("debug_wrong_thread_state", debug_wrong_thread_state);
+    run("debug_validation_before_com", debug_validation_before_com);
     CHECK(a.ReleaseAll() == D3_OK);
     return report();
 }

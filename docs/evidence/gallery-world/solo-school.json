@@ -1,0 +1,58 @@
+{
+ "id": "solo-school",
+ "kind": "still",
+ "title": "Solo play on a School mode map",
+ "shows": "Solo play (PlayMap, self-hosted Race, not the editor's test drive) on the Openplanet School mode map School #01 (uid vqxvpntW8rkSOgOfJwsTaH3_Jrj, from GetSchoolModeMaps). A magenta world-layer sphere anchored 6 m ahead of the viewed car (car frame), chase camera (cam1); the car is idle at the start.",
+ "expected": "layers.world.available true, scene depth state VALID (1), and the sphere drawn in the run; a sphere centred on the road surface has its lower half hidden by the road.",
+ "observed": "World layer available, state 1, depth 1920\u00d71058 (format 19), every row onscreen: 7291 magenta px in cam1. The road hides the lower half of the ground sphere with a clean horizontal cut, in both cam1 and the in-car cam3. No finish, no input: the car never left the line (CP 0/1).",
+ "surprise": false,
+ "measurements": {
+  "solo-cam1": {
+   "magentaPx": 7291,
+   "inspect": [
+    "onscreen"
+   ],
+   "sceneDepthState": 1
+  },
+  "solo-cam1-ground-cut": {
+   "magentaPx": 11030,
+   "inspect": [
+    "onscreen"
+   ],
+   "sceneDepthState": 1
+  },
+  "solo-cam3": {
+   "magentaPx": 25613,
+   "inspect": [
+    "onscreen"
+   ],
+   "sceneDepthState": 1
+  },
+  "solo-cam3-ground-cut": {
+   "magentaPx": 35826,
+   "inspect": [
+    "onscreen"
+   ],
+   "sceneDepthState": 1
+  }
+ },
+ "time": "2026-11-21 20:10:37 +1100",
+ "display": ":107",
+ "viewport": {
+  "x": 0,
+  "y": 0,
+  "w": 1920,
+  "h": 1058
+ },
+ "rawPng": "docs/evidence/raw/g8-solo/solo-cam1.png",
+ "overlayHidden": true,
+ "extraStills": [
+  "solo-school-ground-cut.jpg",
+  "solo-school-cam3.jpg"
+ ],
+ "extraStillCaptions": {
+  "solo-school-ground-cut.jpg": "Chase cam: a 1.2 m sphere centred on the road surface; the road hides its lower half.",
+  "solo-school-cam3.jpg": "In-car camera (cam3): the same 0.8 m sphere 6 m ahead, over the bonnet."
+ },
+ "evidence": "docs/evidence/g8-solo/ (result.json, notes.md, four stills with per-capture records)"
+}

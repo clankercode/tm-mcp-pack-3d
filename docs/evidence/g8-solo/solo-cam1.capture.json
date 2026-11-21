@@ -1,0 +1,183 @@
+{
+ "t0": 1795252237.421849,
+ "before": {
+  "build": {
+   "openplanet": "1.29.14",
+   "exe": "2026-02-02_17_51",
+   "profile": "2026-02-02_17_51"
+  },
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native"
+  },
+  "native": {
+   "state": 1,
+   "binds": 1,
+   "backbufferFormat": 91,
+   "overlayW": 1920,
+   "overlayH": 1058,
+   "msaa": 4,
+   "framesDrawn": 853,
+   "drawOpportunities": 13079,
+   "missedOpportunities": 11188,
+   "packetsAccepted": 1891,
+   "packetsRejected": 0,
+   "gpuMsLast": 0,
+   "cpuUsLast": 75.7,
+   "wrongThreadCalls": 0
+  },
+  "camera": {
+   "farZ": 50000,
+   "fov": 75,
+   "vel": [
+    0,
+    0,
+    0
+   ],
+   "projection": [
+    0,
+    -0.253125,
+    0.980958,
+    0.980956,
+    0,
+    1.27841,
+    0.19423,
+    0.194229,
+    0.718132,
+    0,
+    0,
+    0,
+    -540.035,
+    157.986,
+    -845.659,
+    -845.557
+   ],
+   "source": "GetCurrent",
+   "position": [
+    853,
+    45.314,
+    752
+   ],
+   "available": true,
+   "nearZ": 0.05,
+   "positionSource": "GetCurrentPosition (last RenderEarly cache)"
+  },
+  "scenes": {
+   "mcp": 1
+  }
+ },
+ "scenesBefore": {
+  "scenes": [
+   {
+    "ttlRemainingSec": 895.998,
+    "objectCount": 1,
+    "scene": "g8-solo",
+    "layer": "world",
+    "revision": 2,
+    "scope": "session",
+    "visible": true
+   }
+  ]
+ },
+ "t1": 1795252240.3606932,
+ "after": {
+  "build": {
+   "openplanet": "1.29.14",
+   "exe": "2026-02-02_17_51",
+   "profile": "2026-02-02_17_51"
+  },
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native"
+  },
+  "native": {
+   "state": 1,
+   "binds": 1,
+   "backbufferFormat": 91,
+   "overlayW": 1920,
+   "overlayH": 1058,
+   "msaa": 4,
+   "framesDrawn": 967,
+   "drawOpportunities": 13193,
+   "missedOpportunities": 11188,
+   "packetsAccepted": 2005,
+   "packetsRejected": 0,
+   "gpuMsLast": 0,
+   "cpuUsLast": 83,
+   "wrongThreadCalls": 0
+  },
+  "camera": {
+   "farZ": 50000,
+   "fov": 75,
+   "vel": [
+    0,
+    0,
+    0
+   ],
+   "projection": [
+    -8.76625e-06,
+    -0.253125,
+    0.980958,
+    0.980956,
+    0,
+    1.27841,
+    0.19423,
+    0.194229,
+    0.718132,
+    -3.0899e-06,
+    1.19746e-05,
+    1.19746e-05,
+    -540.028,
+    157.988,
+    -845.668,
+    -845.566
+   ],
+   "source": "GetCurrent",
+   "position": [
+    853,
+    45.314,
+    752
+   ],
+   "available": true,
+   "nearZ": 0.05,
+   "positionSource": "GetCurrentPosition (last RenderEarly cache)"
+  },
+  "scenes": {
+   "mcp": 1
+  }
+ },
+ "files": [
+  "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/raw/g8-solo/solo-cam1.png"
+ ],
+ "scenesAfter": {
+  "scenes": [
+   {
+    "ttlRemainingSec": 893.182,
+    "objectCount": 1,
+    "scene": "g8-solo",
+    "layer": "world",
+    "revision": 2,
+    "scope": "session",
+    "visible": true
+   }
+  ]
+ }
+}

@@ -909,9 +909,9 @@ def g8_solo_and_pause(b, res, rows, d):
         time.sleep(2.0)
     if mode != "Race":
         raise AssertionError(f"PlayMap never reached Race (last mode {mode!r})")
-    world_scene(b, "t17-g8", [
+    world_scene(b, "t17-g8", [  # frame car: 6 m ahead whatever way the map's spawn faces
         {"id": "m", "kind": "sphere", "color": "#FF00FF",
-         "anchor": {"car": "viewed", "offset": [0, 1.0, 6]},
+         "anchor": {"car": "viewed", "offset": [0, 1.0, 6], "frame": "car"},
          "radiusM": 0.8, "outlinePx": 0}])
     time.sleep(4.0)
     lw3, n3, _ = world_status(b)

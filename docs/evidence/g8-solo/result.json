@@ -1,0 +1,295 @@
+{
+ "map": {
+  "path": "School/School_vqxvpntW8rkSOgOfJwsTaH3_Jrj.Map.Gbx",
+  "expectedUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "name": "School #01",
+  "author": "Miss-tm",
+  "authorTime": 4429,
+  "mapId": "33099cc6-3476-4393-82f9-4dd37aa47d75",
+  "fileUrl": "https://core.trackmania.nadeo.live/maps/33099cc6-3476-4393-82f9-4dd37aa47d75/file",
+  "sha256": "d5283c51bf8592e1745a02352f3a32d594295701e3e6a3241f1e563ff04a196c",
+  "source": "GetSchoolModeMaps (club 9, campaign 35357 'School Campaign', 25 maps, source live)",
+  "liveUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj"
+ },
+ "rows": [
+  {
+   "inspect": [
+    "onscreen"
+   ],
+   "occlusion": "unknown",
+   "tag": "solo-cam1",
+   "objects": [
+    {
+     "id": "m",
+     "kind": "sphere",
+     "color": "#FF00FF",
+     "anchor": {
+      "car": "viewed",
+      "offset": [
+       0,
+       1.0,
+       6
+      ],
+      "frame": "car"
+     },
+     "radiusM": 0.8,
+     "outlinePx": 0
+    }
+   ],
+   "available": true,
+   "reason": null,
+   "sceneDepthState": 1,
+   "depth": {
+    "format": 19,
+    "samples": 1,
+    "h": 1058,
+    "w": 1920
+   },
+   "worldSkipped": null,
+   "magentaPx": 7291,
+   "preview": "docs/evidence/g8-solo/solo-cam1.jpg",
+   "framesDrawn": 841,
+   "worldRecordsDrawn": 565152,
+   "ok": true
+  },
+  {
+   "inspect": [
+    "onscreen"
+   ],
+   "occlusion": "unknown",
+   "tag": "solo-cam1-ground-cut",
+   "objects": [
+    {
+     "id": "m",
+     "kind": "sphere",
+     "color": "#FF00FF",
+     "anchor": {
+      "car": "viewed",
+      "offset": [
+       0,
+       0.0,
+       6
+      ],
+      "frame": "car"
+     },
+     "radiusM": 1.2,
+     "outlinePx": 0
+    }
+   ],
+   "available": true,
+   "reason": null,
+   "sceneDepthState": 1,
+   "depth": {
+    "format": 19,
+    "samples": 1,
+    "h": 1058,
+    "w": 1920
+   },
+   "worldSkipped": null,
+   "magentaPx": 11030,
+   "preview": "docs/evidence/g8-solo/solo-cam1-ground-cut.jpg",
+   "framesDrawn": 1113,
+   "worldRecordsDrawn": 747936,
+   "ok": true
+  },
+  {
+   "inspect": [
+    "onscreen"
+   ],
+   "occlusion": "unknown",
+   "tag": "solo-cam3",
+   "objects": [
+    {
+     "id": "m",
+     "kind": "sphere",
+     "color": "#FF00FF",
+     "anchor": {
+      "car": "viewed",
+      "offset": [
+       0,
+       1.0,
+       6
+      ],
+      "frame": "car"
+     },
+     "radiusM": 0.8,
+     "outlinePx": 0
+    }
+   ],
+   "available": true,
+   "reason": null,
+   "sceneDepthState": 1,
+   "depth": {
+    "format": 19,
+    "samples": 1,
+    "h": 1058,
+    "w": 1920
+   },
+   "worldSkipped": null,
+   "magentaPx": 25613,
+   "preview": "docs/evidence/g8-solo/solo-cam3.jpg",
+   "framesDrawn": 1483,
+   "worldRecordsDrawn": 996576,
+   "ok": true
+  },
+  {
+   "inspect": [
+    "onscreen"
+   ],
+   "occlusion": "unknown",
+   "tag": "solo-cam3-ground-cut",
+   "objects": [
+    {
+     "id": "m",
+     "kind": "sphere",
+     "color": "#FF00FF",
+     "anchor": {
+      "car": "viewed",
+      "offset": [
+       0,
+       0.0,
+       6
+      ],
+      "frame": "car"
+     },
+     "radiusM": 1.2,
+     "outlinePx": 0
+    }
+   ],
+   "available": true,
+   "reason": null,
+   "sceneDepthState": 1,
+   "depth": {
+    "format": 19,
+    "samples": 1,
+    "h": 1058,
+    "w": 1920
+   },
+   "worldSkipped": null,
+   "magentaPx": 35826,
+   "preview": "docs/evidence/g8-solo/solo-cam3-ground-cut.jpg",
+   "framesDrawn": 1723,
+   "worldRecordsDrawn": 1157860.0,
+   "ok": true
+  }
+ ],
+ "notes": [],
+ "maxFps": {
+  "safeModeMaxFps": 150,
+  "averageFps": 44.7,
+  "uncapped": false,
+  "maxFps": 120
+ },
+ "mode": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "Race",
+  "mapName": "School #01",
+  "curGameModeStr": "TM_PlayMap_Local",
+  "loading": false,
+  "selfHosted": true
+ },
+ "mapInfo": {
+  "decorationIdName": "48x48Day",
+  "name": "School #01",
+  "nbItems": 0,
+  "vertexCount": 24166,
+  "fileName": "School\\School_vqxvpntW8rkSOgOfJwsTaH3_Jrj.Map.Gbx",
+  "nbBakedBlocks": 2309,
+  "fullFileName": "C:\\users\\steamuser\\Documents\\Trackmania\\Maps\\School\\School_vqxvpntW8rkSOgOfJwsTaH3_Jrj.Map.Gbx",
+  "decorationName": "48x48Day",
+  "size": [
+   48,
+   40,
+   48
+  ],
+  "nbBlocks": 2329,
+  "bounds": {
+   "meters": {
+    "min": [
+     0,
+     -64,
+     0
+    ],
+    "maxExclusive": [
+     1536,
+     256,
+     1536
+    ],
+    "baseHeightOffset": 64,
+    "maxInclusiveCoordOrigin": [
+     1504,
+     248,
+     1504
+    ],
+    "blockUnitSize": [
+     32,
+     8,
+     32
+    ]
+   },
+   "coord": {
+    "min": [
+     0,
+     0,
+     0
+    ],
+    "maxExclusive": [
+     48,
+     40,
+     48
+    ],
+    "maxInclusive": [
+     47,
+     39,
+     47
+    ]
+   }
+  },
+  "decorationSize": {
+   "z": 48,
+   "y": 40,
+   "x": 48
+  }
+ },
+ "cameras": {
+  "cam1": {
+   "switched": true,
+   "type": null,
+   "class": "CGameControlCameraTrackManiaRace2"
+  },
+  "cam3": {
+   "switched": true,
+   "type": null,
+   "class": "CGameControlCameraVehicleInternal"
+  }
+ },
+ "modeAfter": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "Race",
+  "mapName": "School #01",
+  "curGameModeStr": "TM_PlayMap_Local",
+  "loading": false,
+  "selfHosted": true
+ },
+ "stats": {
+  "framesDrawn": 1971,
+  "drawOpportunities": 14205,
+  "missedOpportunities": 11188,
+  "binds": 1,
+  "sceneDepthState": 1
+ },
+ "verdict": "PASS",
+ "lease": {
+  "id": "l7-1795251670",
+  "instance": 7,
+  "port": 30700,
+  "display": ":107"
+ },
+ "build": {
+  "draw3d": "draw3d_0101_2615feff",
+  "selfcheck": "249 passed / 0 failed",
+  "repoHead": "2a66ad3"
+ }
+}

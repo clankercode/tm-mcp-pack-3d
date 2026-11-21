@@ -668,6 +668,15 @@ GALLERY_MAP = "MCP/gn-gallery.Map.Gbx"
 SOLO_MAP = os.environ.get("DRAW3D_SOLO_SCHOOL_MAP", "")
 
 
+def solo_map_allowed(path):
+    """An allowlist, not a denylist: the file name must start with School_ and carry no official-map marker
+    (a renamed campaign copy keeps the official UID, so a name check alone cannot prove a map safe; the
+    School_ prefix is the convention for the Openplanet School mode maps)."""
+    name = os.path.basename(path or "")
+    low = name.lower()
+    return name.startswith("School_") and not any(m in low for m in ("campaign", "training", "totd", "track of the day"))
+
+
 def ensure_gallery(b, g7m):
     """Put the lease in the gn-gallery editor — the map carrying the pillar/wall fixtures the strict
     cut-edge metric frames (StructureBase pillar grid (24,9..12,24), DecoWallBase at z 26)."""
@@ -844,7 +853,7 @@ def g8(b):
                  f"car-anchored box drawn {full} px → {'OK' if rows['test-drive'] else 'FAIL'}")
 
         # solo play: PlayMap a School mode map (see SOLO_MAP), then try the paused frame there.
-        if SOLO_MAP and "campaign" not in SOLO_MAP.lower():
+        if solo_map_allowed(SOLO_MAP):
             g8_solo_and_pause(b, res, rows, d)
         else:
             rows["solo"] = rows["pause"] = None
@@ -873,8 +882,8 @@ def g8(b):
 
 def g8_solo_and_pause(b, res, rows, d):
     """Solo play on SOLO_MAP (an Openplanet School mode map only), then the pause frame there."""
-    if "campaign" in SOLO_MAP.lower():  # belt and braces: never an official map (Max's rule)
-        raise AssertionError(f"refusing SOLO_MAP {SOLO_MAP!r}: official campaign maps are never used")
+    if not solo_map_allowed(SOLO_MAP):  # never an official map (Max's rule)
+        raise AssertionError(f"refusing SOLO_MAP {SOLO_MAP!r}: only Openplanet School mode maps (School_*) are used")
     r = b.call("BackToMainMenu", {})
     if not r.get("success") and "DIALOG" in json.dumps(r):
         b.call("SaveMapFlow", {"save": False})

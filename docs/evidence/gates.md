@@ -11,7 +11,7 @@
 | G3 | callouts above native marks | **PASS** | Observed |
 | G4 | export owner attribution | **PASS** | Observed |
 | G5 | map epoch transitions | **PASS** | Observed |
-| G6 | .op install loads its DLL | **NOT TESTED** |  |
+| G6 | .op install loads its DLL | **FAIL** | Observed |
 | G7 | coexistence with EppLines | **PASS** | Observed |
 | G8 | the scene depth is this frame's, in every context (R77 world) | **PASS** | Observed |
 | G9 | world occlusion is frame-aligned under motion (R77 world) | **PASS** | Observed |
@@ -241,13 +241,6 @@ Native eligibility (spec 02 § Draw path) needs G0–G3. Compiled table: `kGates
  }
 }
 ```
-
-## G6: NOT TESTED
-
-*Can a .op install load its bundled DLL?*
-
-- not tested: would disturb the owner's install. The decisive check needs a zip install on a clean data folder, i.e. a second game instance with its own fresh OpenplanetNext; the only instance available is the leased one, whose data folder holds the owner's plugins and the folder install under test.
-- fallback per spec 08 until tested: folder installs only (documented).
 
 ## G5: PASS (Observed)
 
@@ -1584,3 +1577,107 @@ map to hook.
 - soak 305 s: world available True, worldSkipped 0 (base 0), framesDrawn 12084+
 - soak done: worldSkipped 0 (must stay 0), frames drawn +12092 → OK
 - window resize / render-scale change: NOT TESTED — the lease display is fixed-size and the game's render-scale setting has no programmatic path (bloom-only display tool)
+
+## G6: FAIL (Observed)
+
+*Can a .op install load its bundled DLL?*
+
+- staged folder copy moved out of Plugins/ to g6-parked-folder-install (lease overlay only)
+- installed tm-mcp-pack-3d.op (283736 bytes; bin entries: ['bin/', 'bin/draw3d_0101_3ff32e27.dll', 'bin/current.txt'])
+- load: success True
+- Status renderer {'world': {'depth': {'format': 0, 'samples': 0, 'h': 0, 'w': 0}, 'available': False, 'reason': 'not_native', 'overUi': True}, 'mode': 'vector', 'reason': 'dll_missing'}; build {'openplanet': '1.29.14', 'exe': '2026-02-02_17_51', 'profile': '2026-02-02_17_51'}; images []
+
+```json
+{
+ "status": {
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "native": {},
+  "sceneLayers": {
+   "overlay": 1
+  },
+  "build": {
+   "openplanet": "1.29.14",
+   "exe": "2026-02-02_17_51",
+   "profile": "2026-02-02_17_51"
+  },
+  "warnings": [
+   "EppFxDev is loaded; both draw onto the same frame and their draw order is not guaranteed."
+  ],
+  "capture": {
+   "nativeScreenshot": false,
+   "recommended": "window grab",
+   "note": "The game's TakeScreenshot does not include these marks; capture the window instead (see Draw3D.Status capture). layer is required. \"world\": hidden behind blocks and terrain; native renderer only, skipped (not x-ray) otherwise. \"overlay\": always on top, every renderer. Both draw over the game's UI in v1."
+  },
+  "mapEpoch": 1,
+  "expired": 0,
+  "frame": {
+   "renderUs": 108,
+   "evalMeanUs": 210.425,
+   "publishUs": 93,
+   "evalUs": 224,
+   "gameFrame": 241625,
+   "budgetSkipped": 0,
+   "renderMeanUs": 114.158,
+   "publishMeanUs": 73.2621
+  },
+  "layers": {
+   "world": {
+    "depth": {
+     "format": 0,
+     "samples": 0,
+     "h": 0,
+     "w": 0
+    },
+    "available": false,
+    "reason": "not_native",
+    "overUi": true
+   },
+   "overlay": {
+    "available": true
+   }
+  },
+  "pack": {
+   "id": "Draw3D",
+   "registered": true,
+   "generation": "29"
+  },
+  "scenes": {
+   "mcp": 1
+  },
+  "images": [],
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 0,
+     "samples": 0,
+     "h": 0,
+     "w": 0
+    },
+    "available": false,
+    "reason": "not_native",
+    "overUi": true
+   },
+   "mode": "vector",
+   "reason": "dll_missing"
+  }
+ }
+}
+```
+
+Probe (one, per the fail protocol): the Openplanet log shows the zip plugin itself loaded cleanly —
+`Loaded zipped plugin 'tm-mcp-pack-3d' (version 0.1.0)`, then `Draw3D 0.1.0 ready` and
+`Draw3D: registered pack Draw3D (generation 29)` — with NO DLL-load error line anywhere after it;
+Status alone reports dll_missing. The AS sources compile from `tm-mcp-pack-3d.op/:/...` (the zip),
+so the plugin's folder path does not exist on disk and the loader's `bin/<dll>` resolution finds
+nothing — LoadLibrary cannot open a DLL inside a zip. The .op's bin/ layout itself is correct
+(info.toml at zip root, bin/draw3d_0101_3ff32e27.dll + bin/current.txt, no D3_DebugTexture bytes
+in the release DLL).
+
+- fallback per spec 08 remains: folder installs only (documented). A .op install would need the
+  loader to extract the DLL to disk (or resolve a zip-relative path) before binding.
+- restore after the run: .op removed from Plugins/, parked folder install moved back, ./build.sh dev
+  restaged the DEV build (generation 30), the in-game suite ran 238 passed 0 failed, and
+  renderer.mode returned to native with a scene live. The lease overlay is exactly as before the gate.

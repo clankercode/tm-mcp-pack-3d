@@ -19,6 +19,7 @@ namespace Draw3D {
     const uint kDebugMaxPending = 4;          // spec 09 § Tool: one queue, at most 4 pending
     const uint kDebugKeepResults = 8;
     const double kDebugSampleTimeoutMs = 500;
+    const double kDebugShowTimeoutMs = 2000;  // M5: a pending show whose Render walk never came
 
     // DXGI format values (no game headers here): the viewable depth families and list()'s labels.
     bool DebugIsDepthFormat(uint f) {
@@ -152,6 +153,7 @@ namespace Draw3D {
 
         // A show whose alias the publish side resolved, waiting for the render walk and hold.
         Json::Value@ showReq = null;
+        double showAtMs = 0;  // anchored at StartShow (M5): the pending show's own timeout
         // A sample whose points were validated, waiting for op 4 (Render) then op 5 (publish).
         Json::Value@ sampleReq = null;
         bool sampleSent = false;
@@ -261,7 +263,10 @@ namespace Draw3D {
             uint format = uint(double(desc["format"]));
             if (uint(double(desc["srvResult"])) != 0) {
                 showFailCode = "bad_state";  // no view of this format (spec 09 § Views)
-                showFailPath = "offset";
+                // M1: a sample count outside 1/2/4/8 has no compiled views (the DLL reports
+                // DXGI_ERROR_UNSUPPORTED); the hold is fine, the show is not viewable.
+                uint samples = uint(double(desc["samples"]));
+                showFailPath = samples == 1 || samples == 2 || samples == 4 || samples == 8 ? "offset" : "samples";
                 return false;
             }
             string want = modeWanted;
@@ -271,10 +276,19 @@ namespace Draw3D {
                 showFailPath = "mode";
                 return false;
             }
-            if (want == "depth-fullscreen" && !InSceneBand(desc)) {
-                showFailCode = "bad_state";
-                showFailPath = "mode";
-                return false;
+            if (want == "depth-fullscreen") {
+                if (SceneBackbufferW() == 0 || SceneBackbufferH() == 0) {
+                    // M2: no frame has drawn yet (overlayW/H still 0), so the band cannot be judged;
+                    // its own path says "retry once a frame has drawn", not "the texture is out of band".
+                    showFailCode = "bad_state";
+                    showFailPath = "scene_size_unknown";
+                    return false;
+                }
+                if (!InSceneBand(desc)) {
+                    showFailCode = "bad_state";
+                    showFailPath = "mode";
+                    return false;
+                }
             }
             if (occlude && want != "depth-fullscreen") {  // e.g. occlude on a colour texture's default
                 showFailCode = "bad_state";
@@ -291,10 +305,20 @@ namespace Draw3D {
             return true;
         }
 
-        // The scene band (spec 02 § World layer): the backbuffer's size, give or take a render scale.
+        // The scene band (spec 09 § list/show, "at scene size"): the overlay's own size, ±2%. This is
+        // deliberately NOT spec 02's render-scale band (aspect ±1 % + scale 0.5–2.0): at a render scale
+        // other than 1.0 the HyperZ texture is not scene-sized, `show HyperZ` answers bad_state (path
+        // "mode") and `list` labels it "other". The world layer keeps spec 02's wider band (M2).
+        uint SceneBackbufferW() {
+            return g_native.statsJson.HasKey("overlayW") ? uint(double(g_native.statsJson["overlayW"])) : 0;
+        }
+
+        uint SceneBackbufferH() {
+            return g_native.statsJson.HasKey("overlayH") ? uint(double(g_native.statsJson["overlayH"])) : 0;
+        }
+
         bool InSceneBand(Json::Value@ desc) {
-            uint bw = g_native.statsJson.HasKey("overlayW") ? uint(double(g_native.statsJson["overlayW"])) : 0;
-            uint bh = g_native.statsJson.HasKey("overlayH") ? uint(double(g_native.statsJson["overlayH"])) : 0;
+            uint bw = SceneBackbufferW(), bh = SceneBackbufferH();
             if (bw == 0 || bh == 0) return false;
             float w = float(double(desc["width"])), h = float(double(desc["height"]));
             return Math::Abs(w / float(bw) - 1.f) < 0.02f && Math::Abs(h / float(bh) - 1.f) < 0.02f;
@@ -415,6 +439,12 @@ namespace Draw3D {
                             showFailPath = "";
                         } else if (holding) {
                             FinishDone(req, ShowOutput(), nowMs);
+                            @showReq = null;
+                        } else if (nowMs - showAtMs >= kDebugShowTimeoutMs) {
+                            // M5: Render never walked it - the renderer left native (or never drew).
+                            // The show fails rather than squatting on a queue slot; a retry after the
+                            // renderer is back is the obvious next step.
+                            FinishFailed(req, "bad_state", "renderer_left_native", nowMs);
                             @showReq = null;
                         }
                     }
@@ -605,6 +635,7 @@ namespace Draw3D {
             ttlAtMs = ttl > 0 ? nowMs + ttl * 1000.0 : 0;
             showFailCode = "";
             showFailPath = "";
+            showAtMs = nowMs;
             @showReq = req;
         }
 
@@ -984,6 +1015,7 @@ namespace Draw3D {
 
     void DebugTexturesDrawLabel() {
         if (!g_debugTex.holding || g_debugTex.mode.Length == 0) return;
+        if (g_snap is null) return;  // M7: the two-level guard Callouts and SamplesOutput use
         auto cam = g_snap.cam;
         if (cam is null) return;
         if (!g_calloutDraw.FontReady()) return;

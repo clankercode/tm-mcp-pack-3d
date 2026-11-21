@@ -402,7 +402,13 @@ int32_t debug_call(ID3D11Device *device, ID3D11DeviceContext *ctx, uint32_t op, 
             tex->GetDesc(&d.desc);
             fill_desc(out, d.desc);
             d.variant = debug_sample_variant(d.desc.SampleDesc.Count);
-            if (out.srvFormat != DXGI_FORMAT_UNKNOWN) {
+            if (d.variant < 0) {
+                // M1: the views and the sample shaders are compiled for 1/2/4/8 samples only. No SRV
+                // is created (a view would promise a preview that cannot exist, and op 4's staging
+                // copy from a higher-count texture is invalid D3D11), so the hold reports no usable
+                // view and the AS-side show fails not-viewable with the count in the desc.
+                out.srvResult = DXGI_ERROR_UNSUPPORTED;
+            } else if (out.srvFormat != DXGI_FORMAT_UNKNOWN) {
                 D3D11_SHADER_RESOURCE_VIEW_DESC v{};
                 v.Format = DXGI_FORMAT(out.srvFormat);
                 if (d.desc.SampleDesc.Count > 1) {
@@ -437,6 +443,8 @@ int32_t debug_call(ID3D11Device *device, ID3D11DeviceContext *ctx, uint32_t op, 
     }
     case 4: {  // sample request: the next draw copies, a later one maps (never a blocking map).
         if (!d.texture) return fail(D3_ERR_STATE, "debug: nothing held");
+        if (d.variant < 0)
+            return fail(D3_ERR_ARGS, "debug: unsupported sample count");  // M1: staging copy would be invalid
         if (bytes < 8 || !readable(io, 8)) return dfail("debug: request in");
         uint32_t head[2];
         std::memcpy(head, io, 8);

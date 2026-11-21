@@ -229,14 +229,46 @@ class Corpus(unittest.TestCase):
         self.assertEqual(dev[-1].strip(), "#endif", "DebugTextures.as must end with #endif")
 
         def strip_dev_blocks(text):
-            out, depth = [], 0
+            # Models the preprocessor a release build runs: drops #if DEV blocks, keeps everything
+            # else. M8: a nested non-DEV #if inside a DEV block must not eat the DEV #endif (its
+            # #endif belongs to the nested condition), and the #else branch of a #if DEV is
+            # release-side content that stays visible to the guard.
+            out = []
+            dev_depth = 0     # open #if DEV blocks (dropped, or past their #else: kept)
+            in_else = []      # per open #if DEV: True once its #else started
+            nested = []       # per open #if DEV: nested #if/#endif pairs opened inside it
+            other_depth = 0   # a non-DEV conditional at top level (kept; tracked so its #endif is not miscounted)
             for line in text.splitlines():
                 stripped = line.strip()
-                if stripped.startswith("#if DEV"):
-                    depth += 1
-                elif stripped == "#endif" and depth > 0:
-                    depth -= 1
-                elif depth == 0:
+                if stripped.startswith("#if "):
+                    if dev_depth == 0:
+                        if stripped.startswith("#if DEV"):
+                            dev_depth += 1
+                            in_else.append(False)
+                            nested.append(0)
+                        else:
+                            other_depth += 1
+                            out.append(line)
+                    else:
+                        nested[-1] += 1
+                    continue
+                if stripped == "#else" and dev_depth > 0 and nested[-1] == 0:
+                    in_else[-1] = True
+                    continue
+                if stripped == "#endif":
+                    if dev_depth > 0:
+                        if nested[-1] > 0:
+                            nested[-1] -= 1
+                        else:
+                            dev_depth -= 1
+                            in_else.pop()
+                            nested.pop()
+                    else:
+                        if other_depth > 0:
+                            other_depth -= 1
+                        out.append(line)
+                    continue
+                if dev_depth == 0 or in_else[-1]:
                     out.append(line)
             return "\n".join(out)
 

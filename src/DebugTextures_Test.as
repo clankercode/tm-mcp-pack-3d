@@ -82,6 +82,8 @@ namespace Tests {
         array<uint64> viewport;    // the value at byte offset 8*i
         uint64 seed = 0x141ba4718;
         uint64 bitmap = 0x500000, renderInfo = 0x600000, texture = 0x700000;
+        // M6: the DepthBuffer alias's own chain at the profile's depthBufferOff (0x16C0).
+        uint64 bitmap2 = 0x510000, renderInfo2 = 0x610000, texture2 = 0x710000;
         uint64 hyperzNod = 0, hyperzFirst = 0;  // the cross-check nod (hyperzFirst: its first qword)
         uint viewportReads = 0;
 
@@ -103,13 +105,23 @@ namespace Tests {
                 if (off == Draw3D::kDebugHopRenderInfo) return renderInfo;
                 return 0;
             }
+            if (ptr == bitmap2) {
+                if (off == 0) return seed;  // both bitmaps carry the same vtable
+                if (off == Draw3D::kDebugHopRenderInfo) return renderInfo2;
+                return 0;
+            }
             if (ptr == renderInfo && off == Draw3D::kDebugHopTexture) return texture;
+            if (ptr == renderInfo2 && off == Draw3D::kDebugHopTexture) return texture2;
             if (ptr == hyperzNod && off == 0) return hyperzFirst;
             return 0;
         }
         uint64 VtableSeed() { return seed; }
         uint64 HyperZNod() { return hyperzNod; }
-        string NodId(uint64 nod) { return nod == bitmap ? "HyperZ" : ""; }
+        string NodId(uint64 nod) {
+            if (nod == bitmap) return "HyperZ";
+            if (nod == bitmap2) return "DepthBuffer";
+            return "";
+        }
     }
 
     // Counts the block allocations while delegating to the real allocator: the fake DLL writes its
@@ -374,13 +386,33 @@ namespace Tests {
             if (!bool(e["viewable"]) || string(e["plausible"]) != "scene depth") throw("described: viewable, scene depth");
             if (string(e["desc"]["formatName"]) != "R32G8X24_TYPELESS") throw("the format name");
             if (double(Draw3D::g_debugTex.lastList["bitmaps"]) != 1.0) throw("lastList counts bitmaps");
+            // The vtable seed the cross-check keys on: non-zero and 8-aligned (a vtable pointer), or
+            // the list fails internal outright (M6's non-zero half, by behaviour).
+            if (f.env.seed == 0 || f.env.seed % 8 != 0) throw("the scripted seed must model a real vtable pointer");
+            f.env.seed = 0;
+            f.Call("list");
+            Draw3D::g_debugTex.Tick(1500.0);
+            if (string(Draw3D::g_debugTex.results[1]["reason"]) != "internal")
+                throw("a zero seed must fail internal, got " + string(Draw3D::g_debugTex.results[1]["reason"]));
+            f.env.seed = 0x141ba4718;
+            // M6: the DepthBuffer alias at the profile's depthBufferOff (0x16C0) - its own chain, its
+            // own nod name, AliasAt's second branch.
+            f.env.Put(0x16C0, f.env.bitmap2);
+            f.Call("list");
+            Draw3D::g_debugTex.Tick(2000.0);
+            auto two = Draw3D::g_debugTex.results[2]["output"];
+            if (two["bitmaps"].Length != 2) throw("two bitmaps after the DepthBuffer plant, got " + two["bitmaps"].Length);
+            auto db = two["bitmaps"][1];
+            if (string(db["offset"]) != "0x16c0") throw("the DepthBuffer offset: " + string(db["offset"]));
+            if (string(db["alias"]) != "DepthBuffer" || string(db["nodId"]) != "DepthBuffer") throw("DepthBuffer alias and nodId");
+            if (string(db["texture"]) != "0x710000") throw("the second chain's texture: " + string(db["texture"]));
             // The vtable seed cross-check: a disagreeing reflected HyperZ nod fails the list, internal.
             f.env.hyperzNod = 0x800000;
             f.env.hyperzFirst = 0xdeadbeef;
             f.Call("list");
-            Draw3D::g_debugTex.Tick(2000.0);
-            if (string(Draw3D::g_debugTex.results[1]["reason"]) != "internal")
-                throw("a disagreeing seed must fail internal, got " + string(Draw3D::g_debugTex.results[1]["reason"]));
+            Draw3D::g_debugTex.Tick(3000.0);
+            if (string(Draw3D::g_debugTex.results[3]["reason"]) != "internal")
+                throw("a disagreeing seed must fail internal, got " + string(Draw3D::g_debugTex.results[3]["reason"]));
         } catch {
             err = getExceptionInfo();
         }

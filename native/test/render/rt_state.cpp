@@ -713,6 +713,25 @@ void state_restore_with_debug_preview_and_sample() {
            "samples after two draws: %s", D3_LastError());
     take(after);
     SAME_REFS("after a pass with the sample readback complete");
+    // The inset modes (I1): the inset draw rebinds ONE scissor rect of its own -- the sentinels
+    // plant two, so a pass that leaks its rect must show in the snapshot compare.
+    for (int mode = 2; mode <= 3; ++mode) {
+        s.bind();
+        BASE();
+        D3DebugPreview ip{};
+        ip.size = sizeof(ip);
+        ip.mode = unsigned(mode);
+        ip.occlude = 0;
+        ip.rect[0] = 0.25f, ip.rect[1] = 0.25f, ip.rect[2] = 0.75f, ip.rect[3] = 0.75f;
+        ip.maxRangeM = 100.f;
+        std::memcpy(io, &ip, sizeof(ip));
+        CHECKF(D3_DebugTexture(3, 0, io, sizeof(io)) == D3_OK, "inset preview mode %d: %s", mode,
+               D3_LastError());
+        CHECKF(submit(world) == D3_OK, "submit");
+        CHECKF(draw(out) == D3_OK, "draw with inset mode %d: %s", mode, D3_LastError());
+        take(after);
+        SAME_REFS("after a pass with an inset preview");
+    }
     // hide: the release path itself.
     s.bind();
     BASE();

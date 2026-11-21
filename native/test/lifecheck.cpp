@@ -843,10 +843,37 @@ void debug_hold_released_on_hide_detach_releaseall_device_loss_rebind() {
     }
 }
 
+// M1: sample counts outside {1,2,4,8} have no compiled views. The hold succeeds but reports no
+// usable view (DXGI_ERROR_UNSUPPORTED, no SRV created), and a sample request is rejected with a
+// named error before the invalid MS-to-1x staging copy could run.
+void debug_unsupported_sample_count() {
+    if (!debugTexture) {
+        SKIP("D3_DebugTexture (release DLL)");
+        return;
+    }
+    auto f = fixture->make();
+    uint64_t token = 0;
+    CHECK(bind(a, f, token) == D3_OK);
+    f.sceneDepthA.desc.SampleDesc.Count = 16;  // beyond the kDebugSampleCounts ladder
+    f.sceneDepthA.desc.SampleDesc.Quality = 0;
+    DbgDesc io;
+    const unsigned srvRefsBefore = f.pipeline[kFakeSRV].count.refs;
+    CHECK(debugTexture(2, reinterpret_cast<uint64_t>(&f.sceneDepthA.iface), &io, sizeof(io)) == D3_OK);
+    CHECK(io.srvResult == static_cast<uint32_t>(DXGI_ERROR_UNSUPPORTED));
+    CHECK(f.pipeline[kFakeSRV].count.refs == srvRefsBefore);  // no view created for this count
+    uint32_t request[4] = {1, 0, 8, 8};
+    CHECK(debugTexture(4, 0, request, sizeof(request)) == D3_ERR_ARGS);
+    CHECK(std::strstr(a.LastError(), "unsupported sample count") != nullptr);
+    CHECK(debugTexture(2, 0, &io, sizeof(io)) == D3_OK);  // hide still releases the hold
+    CHECK(a.Detach(token) == D3_OK);
+    idle(a);
+}
+
 struct DebugThreadArgs {
     const Fake *f;
     int wrongResults;
 };
+
 DWORD WINAPI debug_other_thread(void *ptr) {
     auto *args = static_cast<DebugThreadArgs *>(ptr);
     DbgDesc io;
@@ -973,6 +1000,7 @@ int main(int argc, char **argv) {
     run("set_scene_depth_view_creation_failure", set_scene_depth_view_creation_failure);
     run("debug_hold_released_on_hide_detach_releaseall_device_loss_rebind",
         debug_hold_released_on_hide_detach_releaseall_device_loss_rebind);
+    run("debug_unsupported_sample_count", debug_unsupported_sample_count);
     run("debug_wrong_thread_state", debug_wrong_thread_state);
     run("debug_validation_before_com", debug_validation_before_com);
     CHECK(a.ReleaseAll() == D3_OK);

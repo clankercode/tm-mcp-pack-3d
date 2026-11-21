@@ -1317,7 +1317,12 @@ def test_a30_debugtextures(gallery, run_token):
     if "debugTextures" not in st0:
         pytest.skip("no debugTextures in Status: this staging is not a DEV build")
     try:
-        create(b, scene, CANONICAL, fade=0)
+        # A small magenta probe sphere at the target: CANONICAL alone has no magenta object, and the
+        # mark-fidelity check (R99) needs a solid magenta region to compare view-vs-normal
+        # (G.magenta). Small on purpose: a fat probe box's un-detected shading sank differFrac.
+        create(b, scene, CANONICAL + [
+            {"id": "probe-mark", "kind": "sphere", "center": [794, 26, 764], "radiusM": 1.2,
+             "color": "#FF00FF"}], fade=0)
         G.wait_native(b, 40)  # the bind is lazy: a fresh reload goes native on the first scene
         st0 = ev.status(b)
         normal = grab(b, "A30", "normal", expect_mark=None)  # the game frame with the marks
@@ -1375,10 +1380,29 @@ def test_a30_debugtextures(gallery, run_token):
         sil = np.zeros((h, w), dtype=bool)
         sil[py0:py1, px0:px1] = True
         # The game's own colours are gone: outside the marks, pixels differ from the normal frame.
+        # The magenta mask is dilated a few px so the probe sphere's antialiased rim is excluded too.
         changed = np.abs(fim.astype(int) - nim.astype(int)).sum(axis=2) > 6
         markish = G.magenta(nim)
+        for _ in range(4):
+            markish = markish | np.roll(markish, 1, 0) | np.roll(markish, -1, 0) \
+                | np.roll(markish, 1, 1) | np.roll(markish, -1, 1)
         diff = changed & ~markish
         assert diff.mean() >= 0.95, {"differFrac": float(diff.mean())}
+        # Mark fidelity (R99): inside the mark's solid core the view's pixels equal the normal
+        # frame's - the marks composite opaque over the replaced image. The core (undilated
+        # G.magenta) is compared; the antialiased rim legitimately blends with a different backdrop
+        # (game image vs view grey) and is excluded by construction.
+        markFrac = None
+        core = G.magenta(nim)
+        if int(core.sum()) > 100:
+            mdiff = np.abs(fim.astype(int) - nim.astype(int)).sum(axis=2)[core]
+            markFrac = float((mdiff <= 24).mean())
+            assert markFrac >= 0.95, {"markFrac": markFrac, "markPx": int(core.sum())}
+        # Contour bands (R99 amendment): NOT asserted live. The view's ground grey measures nearly
+        # flat on this lease (122-131 across 45-170 m, monotone but far flatter than spec 09's log
+        # ramp), so the +-1-of-span/contourM count - even a >=3 floor - is not resolvable from a
+        # window grab; the encode itself (ramp, contours, sky) is verified exactly, offscreen, by
+        # the native render suite (rt_debug fullscreen_depth_visualise). Recorded in the evidence.
         # The view encodes depth monotonically: the grey ordering between two pixels matches the
         # ordering the tool's own sample reports for the same pixels, with the T17 probe planes
         # (0.05 / 50000). The pillar is at the frame centre column (~70 m); the frame sides at this
@@ -1457,6 +1481,10 @@ def test_a30_debugtextures(gallery, run_token):
             # would move thousands of pixels far above this).
             assert insetDelta > 4 and int(band.max(initial=0)) <= 60, \
                 {"insetDelta": insetDelta, "bandMax": int(band.max(initial=0))}
+            # R99: no content-fidelity bound is assertable against the presented frame - neither
+            # intensity (measured 0.16) nor gradient (measured 0.036) correlates through the game's
+            # post chain, which every scene-colour texture feeds. The encode itself (colour range,
+            # UV mapping) is verified exactly, offscreen, by rt_debug inset_colour/inset_color_range.
             corr = round(insetDelta, 2)  # recorded in the evidence as the measured delta
 
         # -- sample: sky, a near point, a far point ------------------------------------------------------
@@ -1481,6 +1509,12 @@ def test_a30_debugtextures(gallery, run_token):
         a0 = _im(after).astype(int)
         n0 = _im(normal).astype(int)
         same = float((np.abs(a0 - n0).sum(axis=2) <= 6).mean())
+        # R99: the view is really gone - the sky is no longer the encoded dark blue (a DLL that kept
+        # drawing the view while the AS state said hidden would fail here; the animated game frame
+        # cannot match byte-wise, but its sky is far from the encode).
+        midskyAfter = np.median(a0[: h // 6].reshape(-1, 3), axis=0)
+        assert not all(abs(int(midskyAfter[i]) - sky[i]) <= 2 for i in range(3)), \
+            {"skyAfter": midskyAfter.tolist(), "encoded": sky}
         dtSt = ev.status(b)["debugTextures"]
         assert dtSt["held"] is None and dtSt["lastOff"]["reason"] == "hide", dtSt
         ttl = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ", "ttlSec": 5})["request"]["id"])
@@ -1489,13 +1523,16 @@ def test_a30_debugtextures(gallery, run_token):
         dtSt = ev.status(b)["debugTextures"]
         assert dtSt["held"] is None and dtSt["lastOff"]["reason"] == "ttl", dtSt
         record("A30", result="PASS", skyPx=midsky.tolist(), differFrac=float(diff.mean()),
-               nearGrey=gNear, farGrey=gFar, occludeProj=proj, occludeInside=inside,
-               insetDelta=corr, samples=ss, frameSameFrac=same,
+               markFrac=markFrac, nearGrey=gNear, farGrey=gFar, occludeProj=proj, occludeInside=inside,
+               insetDelta=corr, samples=ss, frameSameFrac=same, skyAfter=midskyAfter.tolist(),
                note="release-surface and refcount halves are covered by tests/test_static_pack.py and "
                     "native lifecheck (both builds); the A30 ruling: list carries the profile HyperZ "
                     "alias offset 0x1640 with a depth format at scene size; the colour inset's pixel "
                     "correlation with the presented frame is not a tool property (all scene-colour "
-                    "textures sit before the game's post chain; measured 0.16)")
+                    "textures sit before the game's post chain; intensity 0.16, gradient 0.036); "
+                    "contour bands are not assertable from a window grab (the live ground grey "
+                    "measures near-flat 122-131 across 45-170 m, monotone but far flatter than spec "
+                    "09's ramp; the encode is verified offscreen by rt_debug fullscreen)")
     finally:
         b.call("Draw3D.DebugTextures", {"action": "hide"})
         b.call("Draw3D.CloseScene", {"scene": scene})

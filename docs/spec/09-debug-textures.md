@@ -121,7 +121,12 @@ Holds one texture and draws it every frame, in the native pass, until `hide`, `t
   packet claimed that frame, so the freshness rule is unchanged. With `occlude: true`, every mark record
   gets the world-layer test (`02-renderer.md` § The depth test, with the same slack) against the held
   texture, whatever its scene layer, so a box behind a block is visibly cut. The held texture must be a
-  depth format inside the scene band; otherwise `bad_state`.
+  depth format inside the scene band; otherwise `bad_state`. The scene band here is the overlay's own
+  size ±2 % ("at scene size", § list) — deliberately not `02-renderer.md`'s wider render-scale band: at a
+  render scale other than 1.0 the HyperZ texture is *not* scene-sized, so `show HyperZ` answers
+  `bad_state` (path `mode`) there and `list` labels it `other`; the world layer is unaffected (it keeps
+  spec 02's band). A `show depth-fullscreen` before any frame has drawn (`overlayW`/`H` still 0) is
+  `bad_state` with path `scene_size_unknown` — retry after the first frame (M2).
 - **Every mode draws without marks.** Insets also draw on frames with no claimable or empty packet (the pass
   order's DEV exception), so a texture can be inspected with no scene open.
 - **`depth-inset`.** The same visualisation (ramp over `range`, contours, sky colour) in the inset `rect`

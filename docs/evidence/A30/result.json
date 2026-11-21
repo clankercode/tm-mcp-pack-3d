@@ -5,12 +5,13 @@
   89.0,
   179.0
  ],
- "differFrac": 0.9632876031414653,
+ "differFrac": 0.9621935580077543,
+ "markFrac": 1.0,
  "nearGrey": 129,
  "farGrey": 88,
  "occludeProj": 80228,
  "occludeInside": 0,
- "insetDelta": 49.46,
+ "insetDelta": 49.35,
  "samples": [
   {
    "value": 0,
@@ -55,8 +56,13 @@
    ]
   }
  ],
- "frameSameFrac": 0.35423749875733174,
- "note": "release-surface and refcount halves are covered by tests/test_static_pack.py and native lifecheck (both builds); the A30 ruling: list carries the profile HyperZ alias offset 0x1640 with a depth format at scene size; the colour inset's pixel correlation with the presented frame is not a tool property (all scene-colour textures sit before the game's post chain; measured 0.16)",
+ "frameSameFrac": 0.3737846704443782,
+ "skyAfter": [
+  135.0,
+  163.0,
+  206.0
+ ],
+ "note": "release-surface and refcount halves are covered by tests/test_static_pack.py and native lifecheck (both builds); the A30 ruling: list carries the profile HyperZ alias offset 0x1640 with a depth format at scene size; the colour inset's pixel correlation with the presented frame is not a tool property (all scene-colour textures sit before the game's post chain; intensity 0.16, gradient 0.036); contour bands are not assertable from a window grab (the live ground grey measures near-flat 122-131 across 45-170 m, monotone but far flatter than spec 09's ramp; the encode is verified offscreen by rt_debug fullscreen)",
  "row": "A30",
- "at": "2026-11-21 14:38:25"
+ "at": "2026-11-21 16:15:01"
 }

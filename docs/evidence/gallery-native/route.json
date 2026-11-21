@@ -4,7 +4,7 @@
  "title": "Scrolling chevrons and a dashed tube (native)",
  "shows": "A screen-style path with a halo and chevron dashes scrolling at 4 m/s, and a tube with dashes scrolling at 4 m/s.",
  "expected": "Both dash patterns scroll forward smoothly.",
- "observed": "",
+ "observed": "Chevrons on the orange halo path and dashes on the teal tube both scroll forward along their routes.",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -95,5 +95,6 @@
   "w": 1920
  },
  "driveLog": [],
- "overlayHidden": true
+ "overlayHidden": true,
+ "observedBy": "T16 frame review of the published MP4 (2026-11-21)"
 }

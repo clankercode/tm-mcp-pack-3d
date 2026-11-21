@@ -4,7 +4,7 @@
  "title": "Dash speeds 0 / 1 / 4 / 12 m/s (native)",
  "shows": "Four dashed paths, near to far: static, 1, 4 and 12 m/s.",
  "expected": "Speed proportional to speedMps; 0 is still.",
- "observed": "",
+ "observed": "The nearest (white) path holds still; the other three scroll, visibly faster from far to near (1, 4, 12 m/s).",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -95,5 +95,6 @@
   "w": 1920
  },
  "driveLog": [],
- "overlayHidden": true
+ "overlayHidden": true,
+ "observedBy": "T16 frame review of the published MP4 (2026-11-21)"
 }

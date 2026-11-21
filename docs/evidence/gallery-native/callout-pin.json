@@ -4,7 +4,7 @@
  "title": "Callouts: pinned label and an offscreen chip",
  "shows": "A label pinned to screen (0.65, 0.25) with a leader to a moving sphere, and an offscreen-anchored callout shown as an edge chip with an arrow.",
  "expected": "Leader tracks the sphere; the chip sits at the screen edge pointing toward the offscreen anchor. Callouts are NanoVG (Openplanet), not the native renderer.",
- "observed": "",
+ "observed": "The pinned 'Moving marker' label stays put while its leader line follows the sphere along the path; the offscreen-anchored callout shows as an edge chip ('Offscreen checkpoint') at the left edge. Callouts are NanoVG (Openplanet), the sphere and path native.",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -95,5 +95,6 @@
   "w": 1920
  },
  "driveLog": [],
- "overlayHidden": true
+ "overlayHidden": true,
+ "observedBy": "T16 frame review of the published MP4 (2026-11-21)"
 }

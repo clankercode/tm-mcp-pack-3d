@@ -4,7 +4,7 @@
  "title": "Follow, ping-pong loop",
  "shows": "A sphere follows a curved path back and forth (3 s each way).",
  "expected": "Smooth motion, reversing at each end.",
- "observed": "",
+ "observed": "The sphere follows the curved path out and back, reversing at each end.",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -95,5 +95,6 @@
   "w": 1920
  },
  "driveLog": [],
- "overlayHidden": true
+ "overlayHidden": true,
+ "observedBy": "T16 frame review of the published MP4 (2026-11-21)"
 }

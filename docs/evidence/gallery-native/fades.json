@@ -4,7 +4,7 @@
  "title": "Scene fade in and out (150 ms)",
  "shows": "The canonical scene is created at 0.8 s and closed at 3.2 s with the default fade.",
  "expected": "A short fade-in and fade-out rather than a pop.",
- "observed": "",
+ "observed": "Empty before the create call, the full canonical scene in the middle, empty again after the close; it fades in and out over a few frames instead of popping.",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -106,5 +106,6 @@
    true
   ]
  ],
- "overlayHidden": true
+ "overlayHidden": true,
+ "observedBy": "T16 frame review of the published MP4 (2026-11-21)"
 }

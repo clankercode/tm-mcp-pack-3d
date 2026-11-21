@@ -4,7 +4,7 @@
  "title": "Motion: reduced (left on screen) vs normal (right on screen)",
  "shows": "Two identical scenes, a pulsing ring and a scrolling dash each; motion=normal at world x 752 (screen right: hAngle 0 mirrors x), motion=reduced at x 786 (screen left).",
  "expected": "Normal (right) pulses and scrolls; reduced (left) holds still (spec: reduced motion disables pulses and dash scrolling).",
- "observed": "",
+ "observed": "The right ring (normal) changes size and fades between frames; the left ring (reduced) stays the same. The right half of the dashed line scrolls; the left half stays still.",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -95,5 +95,6 @@
   "w": 1920
  },
  "driveLog": [],
- "overlayHidden": true
+ "overlayHidden": true,
+ "observedBy": "T16 frame review of the published MP4 (2026-11-21)"
 }

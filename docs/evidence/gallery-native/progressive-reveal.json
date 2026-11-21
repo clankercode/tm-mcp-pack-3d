@@ -4,7 +4,7 @@
  "title": "Progressive reveal (from start / from end)",
  "shows": "A screen path revealed from its start and a tube revealed from its end over 3 s, starting at 1 s.",
  "expected": "Both draw on progressively; the arrow cap rides the tip.",
- "observed": "",
+ "observed": "Nothing at 1 s; by 2.5 s the screen path is partly drawn with its arrow cap at the tip and the tube is growing from its far end; by 4 s both are fully drawn.",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -101,5 +101,6 @@
    true
   ]
  ],
- "overlayHidden": true
+ "overlayHidden": true,
+ "observedBy": "T16 frame review of the published MP4 (2026-11-21)"
 }

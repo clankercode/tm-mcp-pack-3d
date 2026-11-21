@@ -4,7 +4,7 @@
  "title": "Region demo: pulsing ring (native)",
  "shows": "The region demo's objects placed in the world: translucent zone box, a pulsing focus ring at its door, and a callout.",
  "expected": "The ring's radius and alpha pulse; the box is static.",
- "observed": "",
+ "observed": "The zone box, its outline and the 'Look at this area' callout hold still; the small door ring in front of the box pulses in radius and alpha.",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -95,5 +95,6 @@
   "w": 1920
  },
  "driveLog": [],
- "overlayHidden": true
+ "overlayHidden": true,
+ "observedBy": "T16 frame review of the published MP4 (2026-11-21)"
 }

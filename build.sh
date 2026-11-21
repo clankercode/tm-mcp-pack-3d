@@ -54,6 +54,14 @@ elif [[ "$mode" == native ]]; then
 fi
 [[ "$mode" != native ]] || exit 0
 
+# M6: say where this run stages, before it stages — a mistaken run is visible in the transcript
+# (the misstage incident, T13). dev already refuses to run without an explicit OPENPLANET_DIR.
+if [[ -n "${OPENPLANET_DIR:-}" ]]; then
+    printf 'Staging into: %s (OPENPLANET_DIR)\n' "$op_dir"
+else
+    printf 'Staging into: %s (primary default)\n' "$op_dir"
+fi
+
 [[ -d "$plugins_dir" ]] || { printf 'Missing Plugins directory: %s\n' "$plugins_dir" >&2; exit 1; }
 [[ ! -L "$dest" ]] || { printf 'Refusing to stage into a symlink: %s\n' "$dest" >&2; exit 1; }
 mkdir -p "$dest"

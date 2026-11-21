@@ -9,6 +9,10 @@ implementations behind one interface:
 | `vector` | everything through NanoVG, from projected points | the native renderer is unavailable or turned off (setting `Renderer: auto | native | vector`) |
 | `off` | nothing | no camera, or rendering turned off by the setting |
 
+The `off` row is reserved: v1 never reports it — with no camera the mode stays `vector` or `native` and
+Status says `camera.available: false` instead — but the Status `renderer.mode` enum keeps it (`05-tools.md`
+§ Published schemas) so the reserved value stays documented.
+
 `Draw3D.Status` reports the mode in use and, if it isn't `native`, the reason: `unsupported_build:<exe>`,
 `dll_missing`, `abi_mismatch`, `binding` (waiting for the stability window), `bind_failed:<detail>`,
 `device_lost`, `disabled_by_setting`, `signature_mode`, `bad_format:<fmt>`, or `gate_failed:G<n>`.
@@ -605,3 +609,28 @@ budget, and it covers MSAA edge coverage on both images. As a scale: one frame o
 (`f = 540 / tan 35° ≈ 771 px`). G9 can't miss that. There is no extrapolation, because there is no lag to
 correct. If G9 fails, the world layer is unavailable with `gate_failed:G9`; it does not ship with lagged
 occlusion.
+
+### Verified contexts (R102)
+
+What v1 claims, and what it does not. The world layer is **verified live at render scale 100 % with game
+anti-aliasing off**, in the stadium editor (including the strict editor variant), in playground/test-drive,
+and with the pause menu open as a backdrop (the menu over the live game; `gates.md` G8). **Not verified
+live** (the reasons are recorded in `gates.md` G8):
+
+- **replay** — the verification lease exposes no replay loader (tm-control-mcp has no replay tool);
+- **true pause** — `ControlPause`'s programmatic menu does not freeze the clocks in this build, so a
+  genuinely paused frame was never held (the menu-backdrop observation above is what the run recorded);
+- **solo play** — the harness now drives an Openplanet School mode map named by `DRAW3D_SOLO_SCHOOL_MAP`
+  and records NOT TESTED when none is configured; the earlier solo row was withdrawn (it had loaded an
+  official campaign map);
+- **render scale 50 %/200 % and AA on** — the lease exposes no programmatic path to the game's render-scale
+  or AA settings (the video settings live in the profile Gbx), so the strict cut-edge metric was measured
+  at 100 %/AA-off only.
+
+In the unverified contexts the risk is bounded to **edge accuracy, and it is unmeasured**: the shader maps
+screen pixels to depth texels by scale (`floor((pos − viewport.xy) × worldMap.xy / viewport.zw)`,
+`pipelines.cpp:65`), so at a scale other than 1.0 a screen pixel reads the neighbouring depth texel, and
+the MS path is covered by the native render suite (never-x-ray, the smallest-`d` rule, offscreen). The
+never-x-ray invariant itself holds in **every** context, verified or not, because the DLL fails closed: a
+world record with no valid, in-band scene-depth view is discarded and the frame is counted in
+`worldSkipped` — the world gate table and `D3_SetSceneDepth(0)` both land on that same path.

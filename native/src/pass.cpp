@@ -476,7 +476,13 @@ int32_t draw_frame(const PassInput &in, const PendingFrame *claimed, const D3Pac
             const D3TranslucentRange &r = f.ranges[i];
             if (!r.vertexCount) continue;
 #ifdef DRAW3D_DEBUG_TEXTURES
-            ID3D11PixelShader *ps = dbgOcc ? p.occTrans[dbgVar]
+            ID3D11PixelShader *ps = dbgOcc
+                ? ((r.flags & D3_RANGE_WORLD) && !worldOn
+                       // M2: occlude replaces the depth test, never the never-x-ray gate — a world range
+                       // with no valid scene depth draws with the plain world twin, whose worldMap.z check
+                       // discards it, while overlay ranges keep the occlude test against the held texture.
+                       ? (msScene ? p.translucentWorldMs[ms] : p.translucentPsWorld)
+                       : p.occTrans[dbgVar])
                 : !(r.flags & D3_RANGE_WORLD) ? p.translucentPs
                 : msScene ? p.translucentWorldMs[ms] : p.translucentPsWorld;
 #else

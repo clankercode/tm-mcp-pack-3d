@@ -330,6 +330,49 @@ void fullscreen_occlude_cuts_marks_both_layers() {
     CHECKF(wrote, "png written");
 }
 
+// M2: occlude replaces the depth test, never the never-x-ray gate. With occlude on and no valid scene
+// depth (D3_SetSceneDepth(0) here), world records of every family are skipped — even in the sky half,
+// where the held texture's own test would let them draw — while overlay records draw occlude-tested.
+// With the scene depth back in band, the world records return: the skip was the gate, not the test.
+void occlude_world_records_skip_without_scene_depth() {
+    QuadDepth quad{32, 0, 96, kSize, scene_d(10.f)};  // a nearer plane over the left three-eighths; sky elsewhere
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, quad_depth_at, &quad));
+    REQUIRE_VOID(hold(reinterpret_cast<uint64_t>(depth.tex)).width == kSize);
+    REQUIRE_VOID(D3_SetSceneDepth(nullptr, token) == D3_OK);  // worldOn false, exactly as World layer Off
+    preview(fullscreen(true));
+    Packet p;
+    const uint8_t red[3] = {200, 30, 10}, blue[3] = {20, 40, 220};
+    const uint8_t green[4] = {0, 220, 0, 255}, yellow[4] = {220, 220, 0, 255};
+    p.solid_rect(96, 8, 120, 20, 40.f, red);    // overlay, sky half: the occlude test passes (the sky never occludes)
+    p.solid_rect(96, 24, 120, 36, 40.f, blue);  // world solid, sky half: the occlude test ALONE would draw it
+    p.trans_rect(96, 40, 120, 52, 40.f, green, D3_RANGE_WORLD);
+    p.seg(p.at(100, 62, 40.f), 0.f, p.at(116, 62, 40.f), 16.f, 5.f, yellow, uint8_t(D3_STROKE_WORLD));
+    for (auto &v : p.solid) v.layer = v.rgba[2] == 220 ? 1u : 0u;
+    const unsigned skip0 = stats().worldSkipped;
+    DFrame f;
+    REQUIRE_VOID(f.render(p));
+    CHECKF(stats().worldSkipped == skip0 + 1, "no valid scene depth: the frame counts as worldSkipped");
+    EXPECT_RGB(f.out, 108, 14, 200 / 255.f, 30 / 255.f, 10 / 255.f, 2, "overlay draws occlude-tested over the sky");
+    EXPECT_RGB(f.out, 108, 30, 0.05f, 0.10f, 0.45f, 2, "world solid skipped, not occlude-drawn (sky blue)");
+    EXPECT_RGB(f.out, 108, 46, 0.05f, 0.10f, 0.45f, 2, "world translucent skipped too");
+    EXPECT_RGB(f.out, 108, 62, 0.05f, 0.10f, 0.45f, 2, "world stroke skipped too");
+    write_png("debug_occlude_world_skip.png", f.out);
+    // The scene depth back (in band): the layer is eligible and the sky half still never occludes, so
+    // every world record draws — the skip above was the never-x-ray gate, not the occlude test.
+    REQUIRE_VOID(depth.set() == D3_OK);
+    const unsigned skip1 = stats().worldSkipped;
+    DFrame g;
+    REQUIRE_VOID(g.render(p));
+    CHECKF(stats().worldSkipped == skip1, "eligible again: nothing skipped");
+    EXPECT_RGB(g.out, 108, 14, 200 / 255.f, 30 / 255.f, 10 / 255.f, 2, "overlay unchanged");
+    EXPECT_RGB(g.out, 108, 30, 20 / 255.f, 40 / 255.f, 220 / 255.f, 2, "world solid draws again");
+    EXPECT_RGB(g.out, 108, 46, 0.f, 220 / 255.f, 0.f, 2, "world translucent draws again");
+    EXPECT_RGB(g.out, 108, 62, 220 / 255.f, 220 / 255.f, 0.f, 3, "world stroke draws again");
+    CHECKF(hide() == D3_OK, "hide");
+    D3_SetSceneDepth(nullptr, token);
+}
+
 void release_pipelines_unchanged_when_off() {
     Packet p;
     const uint8_t red[3] = {200, 30, 10};
@@ -678,6 +721,7 @@ void run_debug_tests() {
     rt::run("fullscreen_depth_visualise", fullscreen_depth_visualise);
     rt::run("fullscreen_draws_without_packet", fullscreen_draws_without_packet);
     rt::run("fullscreen_occlude_cuts_marks_both_layers", fullscreen_occlude_cuts_marks_both_layers);
+    rt::run("occlude_world_records_skip_without_scene_depth", occlude_world_records_skip_without_scene_depth);
     rt::run("release_pipelines_unchanged_when_off", release_pipelines_unchanged_when_off);
     rt::run("inset_depth_false_colour", inset_depth_false_colour);
     rt::run("inset_color_range", inset_color_range);

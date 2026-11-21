@@ -231,12 +231,15 @@ const char kOccTestMs[] =
     "    if (zScene + dbgLin.w + dbgRange.z * dbg_view_z(pos) < dbg_view_z(pos)) discard;\n"
     "}\n";
 // Solid and stroke declare and call d3_world_test in their own ps_main: the occlude variant defines it
-// as the debug test (the scene depth at t0 never enters these shaders). Translucent has no such call, so
-// its wrapper renames the entry point and tests before it.
+// as the debug test (the scene depth at t0 never enters these shaders). M2: the world records' own gate
+// stays ahead of dbg_occlude — with occlude on and no valid scene depth (worldOn false) world records
+// are still skipped, never drawn tested only against the held texture. Translucent has no such call and
+// no layer bit in its vertex output, so its wrapper renames the entry point and tests before it; a world
+// translucent range is skipped by the pass under the same condition (pass.cpp).
 const char *const kOccWorldDef[3] = {
-    "void d3_world_test(SolidOut i) { dbg_occlude(i.pos); }\n",
+    "void d3_world_test(SolidOut i) { if (i.world != 0u && worldMap.z < 0.5) discard; dbg_occlude(i.pos); }\n",
     "float4 ps_main(TransOut i) : SV_TARGET { dbg_occlude(i.pos); return ps_inner(i); }\n",
-    "void d3_world_test(SegOut i) { dbg_occlude(i.pos); }\n"};
+    "void d3_world_test(SegOut i) { if (i.world != 0u && worldMap.z < 0.5) discard; dbg_occlude(i.pos); }\n"};
 
 // The composite's fullscreen variant (spec 09 § show): the whole image becomes the held depth and the
 // marks composite on top. The mapping is over the full backbuffer (no viewport offset).

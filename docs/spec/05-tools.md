@@ -4,7 +4,7 @@ Pack id `Draw3D`, registered with `RegisterToolPackEx`, so every tool carries `a
 `output_schema` for its **output payload** (not the `{success, output}` envelope).
 
 Every tool that reaches this pack returns `{"success": true, "output": {...}}` or the error shape in
-`04-scene-model.md` § Errors. Write tools include `output.render: {mode, reason?}`.
+`04-scene-model.md` § Errors. Write tools include `output.render: {mode, reason?, world}`.
 
 ## Published schemas
 

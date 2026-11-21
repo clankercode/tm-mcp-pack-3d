@@ -1,0 +1,19 @@
+# T15 verify (2026-11-21): game-side compile failure of the DEV staging — HEAD 19320a0
+# Lease l6-1795244019, instance 6, port 30600, DISPLAY :106
+# Fresh reload window from Openplanet.log byte 511542 (build.sh dev via tm-control-mcp).
+# LSP reported 0 errors / 0 warnings (12 info) on the same bytes (fix report, DEV profile).
+
+[    ScriptEngine] [ TRAC] [17:56:24.642] [tm-control-mcp]  Starting build for "tm-mcp-pack-3d"
+[    ScriptEngine] [ERROR] [17:56:26.790] [tm-control-mcp]  C:/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d/Frame_Test.as (735, 13) :  ERR : No matching symbol 'g_debugTex'
+[    ScriptEngine] [ERROR] [17:56:27.518] [tm-control-mcp]  C:/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d/Native_Test.as (409, 22) :  ERR : 'depthSamples' is not a member of 'Draw3D::NativeEnv'
+[    ScriptEngine] [ERROR] [17:56:27.518] [tm-control-mcp]  C:/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d/Native_Test.as (410, 109) :  ERR : 'depthSamples' is not a member of 'Draw3D::NativeEnv'
+[    ScriptEngine] [ERROR] [17:56:31.109] [tm-control-mcp]  Script compilation failed!
+[    ScriptEngine] [ TRAC] [17:56:31.112] [tm-control-mcp]  -- Build: 6466.22 ms
+[    ScriptEngine] [ TRAC] [17:56:31.112] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.2.0)
+[    ScriptEngine] [ TRAC] [17:59:40.879] [tm-control-mcp]  Starting build for "tm-mcp-pack-3d"
+[    ScriptEngine] [ERROR] [17:59:43.291] [tm-control-mcp]  C:/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d/Frame_Test.as (735, 13) :  ERR : No matching symbol 'g_debugTex'
+[    ScriptEngine] [ERROR] [17:59:44.034] [tm-control-mcp]  C:/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d/Native_Test.as (409, 22) :  ERR : 'depthSamples' is not a member of 'Draw3D::NativeEnv'
+[    ScriptEngine] [ERROR] [17:59:44.034] [tm-control-mcp]  C:/users/steamuser/OpenplanetNext/Plugins/tm-mcp-pack-3d/Native_Test.as (410, 109) :  ERR : 'depthSamples' is not a member of 'Draw3D::NativeEnv'
+[    ScriptEngine] [ERROR] [17:59:47.701] [tm-control-mcp]  Script compilation failed!
+[    ScriptEngine] [ TRAC] [17:59:47.709] [tm-control-mcp]  -- Build: 6821.10 ms
+[    ScriptEngine] [ TRAC] [17:59:47.709] [tm-control-mcp]  Loaded plugin 'tm-mcp-pack-3d' (version 0.2.0)

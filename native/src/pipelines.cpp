@@ -1,15 +1,18 @@
 #include "internal.h"
 #include "pipelines.h"
 #include "test_seams.h"
-#include "dev_probe.h"
+#ifdef DRAW3D_DEBUG_TEXTURES
+#include "debug_textures.h"
+#endif
 #include <cstdio>
 #include <cstring>
 
 namespace draw3d {
-namespace {
-// kSolidHlsl, kTranslucentHlsl, kStrokeHlsl, kCompositeHlsl: each pipeline's
-// shaders/*.hlsl after shaders/common.hlsl, embedded by CMakeLists.txt.
+// kSolidHlsl, kTranslucentHlsl, kStrokeHlsl, kCompositeHlsl (and kCommonHlsl in a DEV build): each
+// pipeline's shaders/*.hlsl after shaders/common.hlsl, embedded by CMakeLists.txt. At draw3d scope so
+// the DEV debug sources (debug_textures.cpp) can compose from them too.
 #include "shaders.inc"
+namespace {
 
 template <typename T> void drop(T *&p) {
     if (p) p->Release();
@@ -120,12 +123,6 @@ char *compose(const char *a, const char *b = "", const char *c = "", const char 
     const int n = std::snprintf(source, sizeof(source), "%s%s%s%s", a, b, c, d);
     return n > 0 && size_t(n) < sizeof(source) ? source : nullptr;
 }
-#ifdef DRAW3D_DEV_PROBE
-const char *wrapped(int program, const char *source) { return probe_source(program, source); }
-#else
-const char *wrapped(int, const char *source) { return source; }
-#endif
-
 D3D11_DEPTH_STENCIL_DESC depth_desc(bool test, D3D11_COMPARISON_FUNC func, bool write, bool singleCoverage) {
     D3D11_DEPTH_STENCIL_DESC d{};
     d.DepthEnable = test;
@@ -209,9 +206,8 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
         {kCompositeHlsl, "draw3d_composite.hlsl", &p.compositeVs, &p.compositePs, nullptr, nullptr, nullptr, nullptr,
          nullptr, 0}};
     for (const Program &g : programs) {
-        const int index = int(&g - programs);
         Compiled blobs;
-        int32_t rc = compile_entry(fn, wrapped(index, g.source), g.name, "vs_main", "vs_5_0", blobs.vs);
+        int32_t rc = compile_entry(fn, g.source, g.name, "vs_main", "vs_5_0", blobs.vs);
         if (rc) return rc;
         HRESULT hr = device->CreateVertexShader(blobs.vs->GetBufferPointer(), blobs.vs->GetBufferSize(), nullptr, g.vs);
         if (FAILED(hr) || !*g.vs) return resource_failure("CreateVertexShader", hr);
@@ -219,8 +215,8 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
         if (test_seams.failPipelines) return resource_failure("CreatePixelShader", E_FAIL);
 #endif
         const bool testInBase = g.worldDef != nullptr;  // solid and stroke
-        rc = compile_pixel(fn, wrapped(index, testInBase ? compose(g.source, kWorldBody1x, g.worldDef) : g.source),
-                           g.name, device, g.ps);
+        rc = compile_pixel(fn, testInBase ? compose(g.source, kWorldBody1x, g.worldDef) : g.source, g.name,
+                           device, g.ps);
         if (rc) return rc;
         if (g.layout) {
             hr = device->CreateInputLayout(g.elements, g.count, blobs.vs->GetBufferPointer(),
@@ -229,17 +225,17 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
         }
         if (testInBase) {
             for (unsigned i = 0; i < 3; ++i) {
-                rc = compile_pixel(fn, wrapped(index, compose(g.source, ms_body(kMsCounts[i]), g.worldDef)), g.name,
-                                   device, g.ms + i);
+                rc = compile_pixel(fn, compose(g.source, ms_body(kMsCounts[i]), g.worldDef), g.name, device,
+                                   g.ms + i);
                 if (rc) return rc;
             }
         } else if (g.world1x && g.ms) {
-            rc = compile_pixel(fn, wrapped(index, compose(g.source, kWorldBody1x, kWorldTransTail)), g.name, device,
-                               g.world1x, "ps_world");
+            rc = compile_pixel(fn, compose(g.source, kWorldBody1x, kWorldTransTail), g.name, device, g.world1x,
+                               "ps_world");
             if (rc) return rc;
             for (unsigned i = 0; i < 3; ++i) {
-                rc = compile_pixel(fn, wrapped(index, compose(g.source, ms_body(kMsCounts[i]), kWorldTransTail)),
-                                   g.name, device, g.ms + i, "ps_world");
+                rc = compile_pixel(fn, compose(g.source, ms_body(kMsCounts[i]), kWorldTransTail), g.name, device,
+                                   g.ms + i, "ps_world");
                 if (rc) return rc;
             }
         }
@@ -277,8 +273,41 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
     cb.Usage = D3D11_USAGE_DYNAMIC;
     cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     cb.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    const HRESULT hr = device->CreateBuffer(&cb, nullptr, &p.frame);
-    return SUCCEEDED(hr) && p.frame ? D3_OK : resource_failure("CreateBuffer frame constants", hr);
+    HRESULT hr = device->CreateBuffer(&cb, nullptr, &p.frame);
+    if (FAILED(hr) || !p.frame) return resource_failure("CreateBuffer frame constants", hr);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    // The debug pipelines (spec 09 § Its own slots), compiled with the others: the composite's fullscreen
+    // depth variant, the two insets, the occlude wrappers of the three mark pipelines, and the per-count
+    // sample-load shaders — one entry per sample count {1,2,4,8} (sampleLoad's 1x entry is unused).
+    int32_t rc = D3_OK;
+    for (unsigned i = 0; i < 4; ++i) {
+        const unsigned count = kDebugSampleCounts[i];
+        // Each source composes as the argument of its own compile call: the composers share one static
+        // buffer per variant, so composing several up front would leave every entry pointing at the
+        // last one's text (D3DCompile consumes the source fully inside its call).
+        rc = compile_pixel(fn, debug_composite_source(count), "draw3d_debug.hlsl", device, &p.compositeDbg[i]);
+        if (!rc) rc = compile_pixel(fn, debug_inset_source(true, count), "draw3d_debug.hlsl", device, &p.insetDepth[i]);
+        if (!rc) rc = compile_pixel(fn, debug_inset_source(false, count), "draw3d_debug.hlsl", device, &p.insetColour[i]);
+        if (!rc) rc = compile_pixel(fn, debug_occlude_source(0, count), "draw3d_debug.hlsl", device, &p.occSolid[i]);
+        if (!rc) rc = compile_pixel(fn, debug_occlude_source(1, count), "draw3d_debug.hlsl", device, &p.occTrans[i]);
+        if (!rc) rc = compile_pixel(fn, debug_occlude_source(2, count), "draw3d_debug.hlsl", device, &p.occStroke[i]);
+        if (rc) return rc;
+        if (i > 0) {
+            rc = compile_pixel(fn, debug_sample_source(count), "draw3d_debug.hlsl", device, &p.sampleLoad[i]);
+            if (rc) return rc;
+        }
+    }
+    {
+        D3D11_RASTERIZER_DESC d{};
+        d.FillMode = D3D11_FILL_SOLID;
+        d.CullMode = D3D11_CULL_NONE;
+        d.DepthClipEnable = TRUE;
+        d.ScissorEnable = TRUE;  // the insets write only their rect (spec 09 § show)
+        hr = device->CreateRasterizerState(&d, &p.debugScissor);
+        if (FAILED(hr) || !p.debugScissor) return resource_failure("CreateRasterizerState", hr);
+    }
+#endif
+    return D3_OK;
 }
 }  // namespace
 
@@ -308,5 +337,12 @@ void pipelines_release(Pipelines &p) {
     drop(p.solid), drop(p.core), drop(p.blended), drop(p.single), drop(p.overlay), drop(p.off);
     drop(p.opaque), drop(p.premultiplied), drop(p.composite);
     drop(p.frame);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    for (int i = 0; i < 4; ++i) {
+        drop(p.compositeDbg[i]), drop(p.insetDepth[i]), drop(p.insetColour[i]);
+        drop(p.occSolid[i]), drop(p.occTrans[i]), drop(p.occStroke[i]), drop(p.sampleLoad[i]);
+    }
+    drop(p.debugScissor);
+#endif
 }
 }  // namespace draw3d

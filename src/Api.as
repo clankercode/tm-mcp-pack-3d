@@ -65,6 +65,16 @@ namespace Draw3D {
                     "Build the scene with CreateScene; the typed builders in Exports/Draw3DBuild.as help.");
                 return DemoTool(input);
             }
+#if DEV
+            if (tool == "DebugTextures") {
+                // T18 (spec 09 § Gating): a DEV MCP tool and not an export - debugging belongs to the
+                // agent; native state must not be reachable from another plugin's context.
+                if (owner != kMcpOwner)
+                    return Err("bad_request", "DebugTextures is a DEV MCP tool with no export.", "",
+                        "Run it over MCP; the pack's exports are the spec 06 surface.");
+                return DebugTexturesTool(input);
+            }
+#endif
             return Err("bad_request", "Unknown tool '" + tool + "'.", "", "Use one of: " + Text::Join(kToolNames, ", ") + ".");
         }
     }
@@ -161,12 +171,21 @@ namespace Draw3D {
             warnings.Add(Json::Value("pack id Draw3D is registered by '" + g_pack.collision + "'; Draw3D tools are unavailable over MCP until it is free."));
         string hint = g_native.ReasonHint();
         if (hint.Length > 0) warnings.Add(Json::Value(hint));
+#if DEV
+        // T18 (spec 09 § Status): the debug view's warning, so a capture with it on is never mistaken
+        // for a clean one; the key itself is DEV-only (release builds omit it).
+        string dbgWarn = DebugTexturesWarning();
+        if (dbgWarn.Length > 0) warnings.Add(Json::Value(dbgWarn));
+#endif
         o["warnings"] = warnings;
         auto capture = Json::Object();
         capture["nativeScreenshot"] = false;
         capture["recommended"] = "window grab";
         capture["note"] = kFactCapture + " " + kFactLayer;
         o["capture"] = capture;
+#if DEV
+        o["debugTextures"] = DebugTexturesStatusJson();  // T18 (spec 09 § Status); omitted in release
+#endif
         o["pack"] = g_pack.StatusJson();
         return o;
     }

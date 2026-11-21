@@ -1,0 +1,70 @@
+{
+ "result": "PASS",
+ "skyPx": [
+  63.0,
+  89.0,
+  179.0
+ ],
+ "differFrac": 0.963227457997813,
+ "markFrac": 1.0,
+ "nearGrey": 129,
+ "farGrey": 88,
+ "nearGreyDefault": 143,
+ "farGreyDefault": 115,
+ "occludeProj": 80228,
+ "occludeInside": 0,
+ "insetDelta": 48.42,
+ "samples": [
+  {
+   "value": 0,
+   "texel": [
+    960,
+    31
+   ],
+   "rawHi": "0x00000000",
+   "raw": "0x00000000",
+   "linearM": 50000,
+   "point": [
+    0.5,
+    0.03
+   ]
+  },
+  {
+   "value": 0.000714369,
+   "texel": [
+    960,
+    634
+   ],
+   "rawHi": "0x00000000",
+   "raw": "0x3a3b4484",
+   "linearM": 69.894,
+   "point": [
+    0.5,
+    0.6
+   ]
+  },
+  {
+   "value": 0.000297198,
+   "texel": [
+    576,
+    476
+   ],
+   "rawHi": "0x00000000",
+   "raw": "0x399bd148",
+   "linearM": 167.674,
+   "point": [
+    0.3,
+    0.45
+   ]
+  }
+ ],
+ "frameSameFrac": 0.2980847996818769,
+ "skyAfter": [
+  139.0,
+  165.0,
+  206.0
+ ],
+ "note": "release-surface and refcount halves are covered by tests/test_static_pack.py and native lifecheck (both builds); the A30 ruling: list carries the profile HyperZ alias offset 0x1640 with a depth format at scene size; the colour inset's pixel correlation with the presented frame is not a tool property (all scene-colour textures sit before the game's post chain; intensity 0.16, gradient 0.036); contour bands are not assertable from a window grab (a contourM 8 band is 0.48 m of depth, about 1 px at this framing; the R100 default's ground greys are recorded as nearGreyDefault/farGreyDefault; the encode is verified offscreen by rt_debug fullscreen)",
+ "row": "A30",
+ "at": "2026-11-21 16:45:58"
+}

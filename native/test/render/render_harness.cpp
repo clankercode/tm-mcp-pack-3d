@@ -514,6 +514,10 @@ bool SceneDepth::sample_check(unsigned char &s0, unsigned char &s1, unsigned cha
     ctx->PSSetShader(ps, nullptr, 0);
     ctx->PSSetShaderResources(0, 1, &ssrv);
     ctx->Draw(3, 0);
+    // Unbind before the view is released below: a released-but-bound SRV makes later draws that do not
+    // rebind t0 (fill_geometry) drop on this rasterizer, and D3D11 calls it undefined anyway.
+    ID3D11ShaderResourceView *noSrv = nullptr;
+    ctx->PSSetShaderResources(0, 1, &noSrv);
     ctx->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, oldRtv, oldDsv);
     for (UINT i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; ++i)
         if (oldRtv[i]) oldRtv[i]->Release();
@@ -684,6 +688,7 @@ int main(int argc, char **argv) {
     run_draw_tests();
     run_frame_tests();
     run_state_tests();
+    run_debug_tests();
     D3_Detach(token);
     run_dll_tests(argv[1]);
     swap->Release();

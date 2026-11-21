@@ -216,6 +216,13 @@ namespace Tests {
         Reg("UnknownBuild_NoRead", UnknownBuild_NoRead);
         Reg("Native_GatesInOrder", Native_GatesInOrder);
         Reg("Native_FormatTableAndDllName", Native_FormatTableAndDllName);
+        Reg("Native_ZipDllExtractsToStorage", Native_ZipDllExtractsToStorage);
+        Reg("Native_ZipDllExistingTargetNotRewritten", Native_ZipDllExistingTargetNotRewritten);
+        Reg("Native_ZipDllBadNameGivesDllMissing", Native_ZipDllBadNameGivesDllMissing);
+        Reg("Native_ZipDllSizeMismatchGivesDllMissing", Native_ZipDllSizeMismatchGivesDllMissing);
+        Reg("Native_ZipDllUnreadableListingGivesDllMissing", Native_ZipDllUnreadableListingGivesDllMissing);
+        Reg("Native_DllPathFolderUnchanged", Native_DllPathFolderUnchanged);
+        Reg("DebugTex_DefaultMaxRange", DebugTex_DefaultMaxRange);
         Reg("Native_BadFormatSwitchesToVector", Native_BadFormatSwitchesToVector);
         Reg("Native_RebindRequestRuns", Native_RebindRequestRuns);
         Reg("Native_RunningRequestAlwaysFinishes", Native_RunningRequestAlwaysFinishes);
@@ -248,6 +255,20 @@ namespace Tests {
         Reg("SceneDepth_EmptyProfileNoRead", SceneDepth_EmptyProfileNoRead);
         Reg("Status_LayersShape", Status_LayersShape);
         Reg("WriteOutputs_RenderWorld", WriteOutputs_RenderWorld);
+        // T18 (spec 09): the DEV texture-debug tool.
+        Reg("DebugTex_ValidateActions", DebugTex_ValidateActions);
+        Reg("DebugTex_QueueAndResult", DebugTex_QueueAndResult);
+        Reg("DebugTex_ListScan", DebugTex_ListScan);
+        Reg("DebugTex_ListNoDll", DebugTex_ListNoDll);
+        Reg("DebugTex_ShowHoldsInRenderOnly", DebugTex_ShowHoldsInRenderOnly);
+        Reg("DebugTex_ShowAutoModeAndBadState", DebugTex_ShowAutoModeAndBadState);
+        Reg("DebugTex_StaleAutoOff", DebugTex_StaleAutoOff);
+        Reg("DebugTex_AutoOffEvents", DebugTex_AutoOffEvents);
+        Reg("DebugTex_SampleLifecycle", DebugTex_SampleLifecycle);
+        Reg("DebugTex_DevMemBlockOnce", DebugTex_DevMemBlockOnce);
+        Reg("DebugTex_StatusAndWarnings", DebugTex_StatusAndWarnings);
+        Reg("DebugTex_StopFailsPending", DebugTex_StopFailsPending);
+        Reg("DebugTex_LiveSeamsRestored", DebugTex_LiveSeamsRestored);
     }
 
     Json::Value@ RunAll() {

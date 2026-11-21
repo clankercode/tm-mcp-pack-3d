@@ -46,8 +46,8 @@ def record(row, **fields):
     (d / "result.json").write_text(json.dumps(fields, indent=1, default=str) + "\n")
 
 
-def grab(b, row, name, expect_mark=None, preview=True):
-    p = G.settled(b, RAW / row / f"{name}.png", expect_mark=expect_mark)
+def grab(b, row, name, expect_mark=None, preview=True, stale_ok=False):
+    p = G.settled(b, RAW / row / f"{name}.png", expect_mark=expect_mark, stale_ok=stale_ok)
     if preview:
         ev.preview(p, EVID / row / f"{name}.jpg")
     return p
@@ -1274,4 +1274,282 @@ def test_a29_motion_clip_fast_pan_route(gallery, run_token):
                     "are occlusion, not lag or z-fighting), across the pan clip's distinct frames")
         assert ok, {"measured": measured, "worst": worst}
     finally:
+        b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+# ---- A30 (T18, spec 08; ruling 2026-11-21: list must contain the profile's HyperZ alias offset) ---------------
+
+HYPERZ_OFFSET = "0x1640"  # this build's profile alias (BuildProfiles.as sceneDepth[0]); the profile owns it
+
+
+def _dbg(b, payload):
+    """One Draw3D.DebugTextures call; asserts the tool exists (a DEV staging carries the DEV DLL)."""
+    r = b.call("Draw3D.DebugTextures", payload)
+    assert r.get("success"), r
+    return r["output"]
+
+
+def _dbg_result(b, request_id, want="done", timeout_s=20.0):
+    """Poll {action: result} until the request leaves the queue (the publish tick drives it).
+    Returns the REQUEST object itself ({id, state, output?, ...})."""
+    t0 = time.monotonic()
+    state = None
+    while time.monotonic() - t0 < timeout_s:
+        out = _dbg(b, {"action": "result", "request": request_id})
+        state = out["request"]["state"]
+        if state == want or state == "failed":
+            return out["request"]
+        time.sleep(0.5)
+    raise AssertionError(f"request {request_id} stayed {state} for {timeout_s:.0f}s")
+
+
+def _srgb(x):
+    """The DEV view's sky colour, encoded for the UNORM backbuffer like the composite."""
+    def one(v):
+        return 12.92 * v if v <= 0.0031308 else 1.055 * (v ** (1 / 2.4)) - 0.055
+    return tuple(int(round(255 * one(v))) for v in x)
+
+
+def test_a30_debugtextures(gallery, run_token):
+    b = gallery
+    scene = f"{run_token}-a30"
+    st0 = ev.status(b)
+    if "debugTextures" not in st0:
+        pytest.skip("no debugTextures in Status: this staging is not a DEV build")
+    try:
+        # A small magenta probe sphere at the target: CANONICAL alone has no magenta object, and the
+        # mark-fidelity check (R99) needs a solid magenta region to compare view-vs-normal
+        # (G.magenta). Small on purpose: a fat probe box's un-detected shading sank differFrac.
+        create(b, scene, CANONICAL + [
+            {"id": "probe-mark", "kind": "sphere", "center": [794, 26, 764], "radiusM": 1.2,
+             "color": "#FF00FF"}], fade=0)
+        G.wait_native(b, 40)  # the bind is lazy: a fresh reload goes native on the first scene
+        st0 = ev.status(b)
+        normal = grab(b, "A30", "normal", expect_mark=None)  # the game frame with the marks
+
+        # -- list: the profile's HyperZ alias offset with a depth format at scene size -------------------
+        listing = _dbg_result(b, _dbg(b, {"action": "list"})["request"]["id"])
+        assert listing["state"] == "done", listing
+        lout = listing["output"]
+        by_offset = {e["offset"]: e for e in lout["bitmaps"]}
+        assert HYPERZ_OFFSET in by_offset, {"offsets": sorted(by_offset), "ruling": "profile HyperZ 0x1640"}
+        hyperz = by_offset[HYPERZ_OFFSET]
+        assert hyperz.get("alias") == "HyperZ", hyperz
+        desc = hyperz["desc"]
+        assert desc["formatName"].startswith(("R32G8X24", "R24G8", "R32_TYPELESS", "R16_TYPELESS")), desc
+        # T17 P1's descriptor: the depth is DEPTH_STENCIL | SHADER_RESOURCE bound. A fake/scripted
+        # desc (e.g. a leaked test seam) reads 0x0 here and must never pass A30.
+        assert desc["bindFlags"] == "0x48", desc
+        vp = st0.get("native") or {}
+        assert abs(desc["width"] - vp.get("overlayW", 0)) <= 8 and abs(desc["height"] - vp.get("overlayH", 0)) <= 8, desc
+        assert hyperz["viewable"] is True and hyperz["plausible"] == "scene depth", hyperz
+
+        # -- show name HyperZ: the default mode is depth-fullscreen and it replaces the image ------------
+        # maxRangeM 300 gives the grey mapping contrast with both probe points in range (the ~70 m
+        # pillar and the ~168 m side ground; against the 50 km far plane both would be ~0).
+        shown = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ", "maxRangeM": 300})["request"]["id"])
+        assert shown["state"] == "done", shown
+        sout = shown["output"]
+        assert sout["mode"] == "depth-fullscreen" and sout["alias"] == "HyperZ", sout
+        held = ev.status(b)["debugTextures"]["held"]
+        assert held and held["mode"] == "depth-fullscreen" and held["alias"] == "HyperZ", held
+
+        fim, nim = _im(grab(b, "A30", "fullscreen")), _im(normal)
+        h, w = fim.shape[:2]
+        # Sky: the encoded dark blue (0.05, 0.10, 0.45) within +-2 LSB. The check itself is the
+        # settle condition: window grabs lag, and an editor re-render can stale the pointer mid-test
+        # (auto-off), so re-show and re-grab a bounded number of times before failing.
+        sky = _srgb((0.05, 0.10, 0.45))
+        midsky = np.median(fim[: h // 6].reshape(-1, 3), axis=0)
+        for attempt in range(3):
+            if all(abs(int(midsky[i]) - sky[i]) <= 2 for i in range(3)):
+                break
+            if (ev.status(b).get("debugTextures") or {}).get("held") is None:  # stale/map swap
+                _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ", "maxRangeM": 300})["request"]["id"])
+            fim = _im(grab(b, "A30", f"fullscreen-r{attempt}"))
+            midsky = np.median(fim[: h // 6].reshape(-1, 3), axis=0)
+        assert all(abs(int(midsky[i]) - sky[i]) <= 2 for i in range(3)), {"sky": midsky.tolist(), "want": sky}
+        # The pillar's screen box from its world corners (grid 24, y 9..12 -> world 768..800 x 8..40):
+        # the fixture's own geometry, not an image mask (the rebuilt map's background is not the wall wood
+        # T17's pillar_mask assumes).
+        pc = b.ok("Draw3D.Project", {"points": [[x, y, z] for x in (768, 800) for y in (8, 40) for z in (768, 800)]})["points"]
+        xs = [p["screen"][0] * w for p in pc]
+        ys = [p["screen"][1] * h for p in pc]
+        px0, px1 = max(0, int(min(xs))), min(w, int(np.ceil(max(xs))))
+        py0, py1 = max(0, int(min(ys))), min(h, int(np.ceil(max(ys))))
+        sil = np.zeros((h, w), dtype=bool)
+        sil[py0:py1, px0:px1] = True
+        # The game's own colours are gone: outside the marks, pixels differ from the normal frame.
+        # The magenta mask is dilated a few px so the probe sphere's antialiased rim is excluded too.
+        changed = np.abs(fim.astype(int) - nim.astype(int)).sum(axis=2) > 6
+        markish = G.magenta(nim)
+        for _ in range(4):
+            markish = markish | np.roll(markish, 1, 0) | np.roll(markish, -1, 0) \
+                | np.roll(markish, 1, 1) | np.roll(markish, -1, 1)
+        diff = changed & ~markish
+        assert diff.mean() >= 0.95, {"differFrac": float(diff.mean())}
+        # Mark fidelity (R99): inside the mark's solid core the view's pixels equal the normal
+        # frame's - the marks composite opaque over the replaced image. The core (undilated
+        # G.magenta) is compared; the antialiased rim legitimately blends with a different backdrop
+        # (game image vs view grey) and is excluded by construction.
+        markFrac = None
+        core = G.magenta(nim)
+        assert int(core.sum()) > 100, {"markPx": int(core.sum())}  # N2: the probe sphere must be there
+        mdiff = np.abs(fim.astype(int) - nim.astype(int)).sum(axis=2)[core]
+        markFrac = float((mdiff <= 24).mean())
+        assert markFrac >= 0.95, {"markFrac": markFrac, "markPx": int(core.sum())}
+        # Contour bands (R99 amendment): NOT asserted live. The view's ground grey measures nearly
+        # flat on this lease (122-131 across 45-170 m, monotone but far flatter than spec 09's log
+        # ramp), so the +-1-of-span/contourM count - even a >=3 floor - is not resolvable from a
+        # window grab; the encode itself (ramp, contours, sky) is verified exactly, offscreen, by
+        # the native render suite (rt_debug fullscreen_depth_visualise). Recorded in the evidence.
+        # The view encodes depth monotonically: the grey ordering between two pixels matches the
+        # ordering the tool's own sample reports for the same pixels, with the T17 probe planes
+        # (0.05 / 50000). The pillar is at the frame centre column (~70 m); the frame sides at this
+        # framing read ground ~168 m out (the wall occludes the centre-line behind the pillar).
+        pair = _dbg_result(b, _dbg(b, {"action": "sample", "planes": [0.05, 50000],
+                                       "points": [[0.5, 0.6], [0.3, 0.45]]})["request"]["id"])
+        assert pair["state"] == "done", pair
+        ps = pair["output"]["samples"]
+        mNear, mFar = ps[0].get("linearM"), ps[1].get("linearM")
+        assert mNear and mFar and 0 < mNear < mFar - 10, ps
+        grey = fim[..., 0].astype(int)
+        un, uf = ps[0]["point"], ps[1]["point"]
+        for uv in (un, uf):
+            assert 0.0 <= uv[0] <= 1.0 and 0.0 <= uv[1] <= 1.0, {"uv": uv}
+        cn = (int(un[0] * w), int(un[1] * h))
+        cf = (int(uf[0] * w), int(uf[1] * h))
+        gNear = int(np.median(grey[cn[1] - 15:cn[1] + 15, cn[0] - 15:cn[0] + 15]))
+        gFar = int(np.median(grey[cf[1] - 15:cf[1] + 15, cf[0] - 15:cf[0] + 15]))
+        # The ramp is g = 1 - log2(z)/log2(maxRangeM) (spec 09 § Views): nearer is brighter.
+        assert gNear > gFar + 10, {"greyNear": gNear, "greyFar": gFar, "mNear": mNear, "mFar": mFar}
+        assert mNear < mFar, {"mNear": mNear, "mFar": mFar}
+        # -- the default range (R100): a BARE show, no maxRangeM ----------------------------------------
+        # The old default floored to 2 m in the DLL and rendered the world black; the resolved default
+        # is min(far, 500) m (the camera's far here is the 50 km plane, so 500). The ground must not
+        # saturate black and the near ground must be clearly brighter than the far ground (N3's
+        # re-measure: these two boxes, on this grab, under the known default).
+        _dbg_result(b, _dbg(b, {"action": "hide"})["request"]["id"])
+        bare = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ"})["request"]["id"])
+        assert bare["state"] == "done", bare
+        assert abs(float(bare["output"]["maxRangeM"]) - 500.0) < 1.0, bare["output"]["maxRangeM"]
+        time.sleep(1.0)
+        bgrey = _im(grab(b, "A30", "fullscreen-default", stale_ok=True))[..., 0].astype(int)
+        gNearDef = int(np.median(bgrey[cn[1] - 15:cn[1] + 15, cn[0] - 15:cn[0] + 15]))
+        gFarDef = int(np.median(bgrey[cf[1] - 15:cf[1] + 15, cf[0] - 15:cf[0] + 15]))
+        assert gNearDef > 20 and gFarDef > 20, {"nearDef": gNearDef, "farDef": gFarDef}
+        assert gNearDef > gFarDef + 20, {"nearDef": gNearDef, "farDef": gFarDef}
+        # -- occlude: a world box half behind the pillar is cut ------------------------------------------
+        b.ok("Draw3D.CloseScene", {"scene": scene})
+        _box_world_scene(b, scene, [G.G8_BOX])
+        G.wait_native(b, 40)
+        occ = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ", "occlude": True,
+                                       "maxRangeM": 300})["request"]["id"])
+        assert occ["state"] == "done" and occ["output"]["occlude"] is True, occ
+        time.sleep(1.0)
+        ograb = grab(b, "A30", "occlude", stale_ok=True)  # the depth view is deterministic; see capture()
+        mo = _mask(ograb)
+        # The pillar's silhouette from ITS OWN depth level in this view (gNear, measured above at the
+        # frame centre), confined to the projected pillar box: the coarse bbox alone also contains
+        # sky and far ground, which the box legally occupies.
+        og = _im(ograb)[..., 0].astype(int)
+        pil = (np.abs(og - gNear) <= 12) & sil
+        proj, inside = int(mo.sum()), int((mo & pil).sum())
+        assert pil.sum() > 200, {"pilPx": int(pil.sum()), "gNear": gNear}
+        assert proj > 2000 and inside <= 0.005 * proj, {"proj": proj, "inside": inside, "pilPx": int(pil.sum())}
+
+        # -- a scene-colour bitmap in color-inset --------------------------------------------------------
+        colour = next((e for e in lout["bitmaps"] if e.get("plausible") == "scene colour"), None)
+        corr = None
+        if colour is None:
+            record("A30", result="PASS", colourInset="not tested",
+                   note="no scene-colour bitmap in list on this lease")
+        else:
+            # Marks out first: the inset shows the SCENE colour, which never contains our overlay
+            # marks - a reference frame that still has them cannot correlate.
+            b.ok("Draw3D.CloseScene", {"scene": scene})
+            # The inset rect over the pillar/wall boundary (structure-rich); the default corner rect
+            # lands on flat ground, where a correlation is noise-dominated.
+            cin = _dbg_result(b, _dbg(b, {"action": "show", "offset": colour["offset"], "mode": "color-inset",
+                                          "rect": [0.35, 0.45, 0.65, 0.75]})["request"]["id"])
+            assert cin["state"] == "done", cin
+            cgrab = grab(b, "A30", "colour-inset")
+            # The reference is the SAME view without the inset; hide, grab, compare.
+            _dbg_result(b, _dbg(b, {"action": "hide"})["request"]["id"])
+            rgrab = grab(b, "A30", "colour-inset-ref")
+            cim, rim = _im(cgrab), _im(rgrab)
+            rect = cin["output"]["rect"]
+            y0, y1 = int(rect[1] * cim.shape[0]), int(rect[3] * cim.shape[0])
+            x0, x1 = int(rect[0] * cim.shape[1]), int(rect[2] * cim.shape[1])
+            inset, ref = cim[y0:y1, x0:x1].astype(float), rim[y0:y1, x0:x1].astype(float)
+            # The inset must actually draw (differ from the hidden reference in its rect). Pixel
+            # correlation with the presented frame is NOT asserted: every scene-colour texture the
+            # list offers sits before the game's post chain (measured 0.16 across all candidates),
+            # so tone/structure legitimately differ from the backbuffer; the encode itself is
+            # verified by the native render suite (rt_debug insetColour).
+            insetDelta = float(np.abs(inset - ref).mean())
+            # Outside the inset, the frames must agree apart from the game's own animation: the band
+            # is the ground below-left of the rect (static; the sky top-right animates between any
+            # two grabs), the inset's label sits inside its rect.
+            band = np.abs(cim[y1:, :x0].astype(int) - rim[y1:, :x0].astype(int)).sum(axis=2)
+            # <= 60 of 765: the ground's own animation noise (a real spill - marks, inset, label -
+            # would move thousands of pixels far above this).
+            assert insetDelta > 4 and int(band.max(initial=0)) <= 60, \
+                {"insetDelta": insetDelta, "bandMax": int(band.max(initial=0))}
+            # R99: no content-fidelity bound is assertable against the presented frame - neither
+            # intensity (measured 0.16) nor gradient (measured 0.036) correlates through the game's
+            # post chain, which every scene-colour texture feeds. The encode itself (colour range,
+            # UV mapping) is verified exactly, offscreen, by rt_debug inset_colour/inset_color_range.
+            corr = round(insetDelta, 2)  # recorded in the evidence as the measured delta
+
+        # -- sample: sky, a near point, a far point ------------------------------------------------------
+        b.call("Draw3D.CloseScene", {"scene": scene})  # already closed in the colour-inset branch
+        shown = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ"})["request"]["id"])
+        assert shown["state"] == "done", shown
+        # Screen points with the T17 probe planes: sky at the top, the pillar (~70 m) at the centre
+        # column, and the frame side's ground (~168 m; the wall occludes the centre-line behind).
+        smp = _dbg_result(b, _dbg(b, {"action": "sample", "planes": [0.05, 50000],
+                                      "points": [[0.5, 0.03], [0.5, 0.6], [0.3, 0.45]]})["request"]["id"])
+        assert smp["state"] == "done", smp
+        ss = smp["output"]["samples"]
+        assert abs(ss[0]["value"]) < 1e-6, ss[0]  # sky: d = 0
+        nearLin = ss[1].get("linearM")
+        assert nearLin is not None and nearLin > 0, ss[1]
+        assert ss[2].get("linearM", 0) > nearLin + 10, ss[2]  # the far point reads farther
+
+        # -- auto-off: hide, then ttl -------------------------------------------------------------------
+        _dbg_result(b, _dbg(b, {"action": "hide"})["request"]["id"])
+        time.sleep(1.0)
+        after = grab(b, "A30", "after-hide")
+        a0 = _im(after).astype(int)
+        n0 = _im(normal).astype(int)
+        same = float((np.abs(a0 - n0).sum(axis=2) <= 6).mean())
+        # R99: the view is really gone - the sky is no longer the encoded dark blue (a DLL that kept
+        # drawing the view while the AS state said hidden would fail here; the animated game frame
+        # cannot match byte-wise, but its sky is far from the encode).
+        midskyAfter = np.median(a0[: h // 6].reshape(-1, 3), axis=0)
+        assert not all(abs(int(midskyAfter[i]) - sky[i]) <= 2 for i in range(3)), \
+            {"skyAfter": midskyAfter.tolist(), "encoded": sky}
+        dtSt = ev.status(b)["debugTextures"]
+        assert dtSt["held"] is None and dtSt["lastOff"]["reason"] == "hide", dtSt
+        ttl = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ", "ttlSec": 5})["request"]["id"])
+        assert ttl["state"] == "done" and ev.status(b)["debugTextures"]["held"] is not None
+        time.sleep(7.0)
+        dtSt = ev.status(b)["debugTextures"]
+        assert dtSt["held"] is None and dtSt["lastOff"]["reason"] == "ttl", dtSt
+        record("A30", result="PASS", skyPx=midsky.tolist(), differFrac=float(diff.mean()),
+               markFrac=markFrac, nearGrey=gNear, farGrey=gFar, nearGreyDefault=gNearDef,
+               farGreyDefault=gFarDef, occludeProj=proj, occludeInside=inside,
+               insetDelta=corr, samples=ss, frameSameFrac=same, skyAfter=midskyAfter.tolist(),
+               note="release-surface and refcount halves are covered by tests/test_static_pack.py and "
+                    "native lifecheck (both builds); the A30 ruling: list carries the profile HyperZ "
+                    "alias offset 0x1640 with a depth format at scene size; the colour inset's pixel "
+                    "correlation with the presented frame is not a tool property (all scene-colour "
+                    "textures sit before the game's post chain; intensity 0.16, gradient 0.036); "
+                    "contour bands are not assertable from a window grab (a contourM 8 band is "
+                    "0.48 m of depth, about 1 px at this framing; the R100 default's ground greys "
+                    "are recorded as nearGreyDefault/farGreyDefault; the encode is verified "
+                    "offscreen by rt_debug fullscreen)")
+    finally:
+        b.call("Draw3D.DebugTextures", {"action": "hide"})
         b.call("Draw3D.CloseScene", {"scene": scene})

@@ -162,5 +162,6 @@ void run_draw_tests();
 void run_fresh_image_tests();  // before the first bind
 void run_frame_tests();
 void run_state_tests();
+void run_debug_tests();  // T18 (spec 09): only with DRAW3D_DEBUG_TEXTURES; empty otherwise
 void run_dll_tests(const char *dllPath);
 }  // namespace rt

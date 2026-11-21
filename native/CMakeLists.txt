@@ -16,24 +16,29 @@ function(draw3d_target target)
                            -Wall -Wextra -Wformat=2 -Werror=format -Wno-cast-function-type)
 endfunction()
 
+# DEV-only texture debugging (spec 09): D3_DebugTexture, absent from the release DLL and its oracle.
+option(DRAW3D_DEBUG_TEXTURES "DEV-only D3_DebugTexture export (the DEV staging build)" OFF)
+
 # Shaders are HLSL files embedded as strings and compiled at the first draw.
+# With DRAW3D_DEBUG_TEXTURES the common block is also emitted on its own
+# (kCommonHlsl): the DEV-only inset and sample shaders compose from it.
 set(DRAW3D_SHADERS shaders/common.hlsl shaders/solid.hlsl shaders/translucent.hlsl shaders/stroke.hlsl
     shaders/composite.hlsl)
 set(DRAW3D_SHADERS_INC "${CMAKE_BINARY_DIR}/generated/shaders.inc")
 add_custom_command(OUTPUT "${DRAW3D_SHADERS_INC}"
     COMMAND "${CMAKE_COMMAND}" -DSRC=${CMAKE_SOURCE_DIR}/shaders -DOUT=${DRAW3D_SHADERS_INC}
+            -DDEBUG_TEXTURES=$<BOOL:${DRAW3D_DEBUG_TEXTURES}>
             -P "${CMAKE_SOURCE_DIR}/tools/embed-shaders.cmake"
     DEPENDS ${DRAW3D_SHADERS} tools/embed-shaders.cmake VERBATIM)
 set(DRAW3D_IMAGE_SOURCES src/core.cpp src/registry.cpp src/bind.cpp src/compiler.cpp src/state_save.cpp
     src/packet.cpp src/pipelines.cpp src/pass.cpp "${DRAW3D_SHADERS_INC}")
 
-option(DRAW3D_DEV_PROBE "DEV-only HyperZ probe export (never shipped)" OFF)
-if(DRAW3D_DEV_PROBE)
-    list(APPEND DRAW3D_IMAGE_SOURCES src/dev_probe.cpp)
+if(DRAW3D_DEBUG_TEXTURES)
+    list(APPEND DRAW3D_IMAGE_SOURCES src/debug_textures.cpp)
 endif()
 add_library(draw3d SHARED ${DRAW3D_IMAGE_SOURCES})
-if(DRAW3D_DEV_PROBE)
-    target_compile_definitions(draw3d PRIVATE DRAW3D_DEV_PROBE)
+if(DRAW3D_DEBUG_TEXTURES)
+    target_compile_definitions(draw3d PRIVATE DRAW3D_DEBUG_TEXTURES)
 endif()
 draw3d_target(draw3d)
 target_include_directories(draw3d PRIVATE src "${CMAKE_BINARY_DIR}/generated")
@@ -74,10 +79,14 @@ target_link_libraries(draw3d_real_device PRIVATE d3d11 user32)
 
 # Render tests: the image sources compiled again with the test-only seams
 # (offscreen target, forced failures), linked into the host. The shipped DLL
-# is built without DRAW3D_TEST_SEAMS.
+# is built without DRAW3D_TEST_SEAMS. rt_debug.cpp covers itself only in a
+# DRAW3D_DEBUG_TEXTURES build (the whole file is guarded).
 draw3d_test(render test/render/render_harness.cpp test/render/rt_draw.cpp test/render/rt_frame.cpp
-            test/render/rt_state.cpp test/render/rt_dll.cpp ${DRAW3D_IMAGE_SOURCES})
+            test/render/rt_state.cpp test/render/rt_debug.cpp test/render/rt_dll.cpp ${DRAW3D_IMAGE_SOURCES})
 target_include_directories(draw3d_render PRIVATE src test/render "${CMAKE_BINARY_DIR}/generated")
 target_compile_definitions(draw3d_render PRIVATE DRAW3D_EXPORTS DRAW3D_TEST_SEAMS)
+if(DRAW3D_DEBUG_TEXTURES)
+    target_compile_definitions(draw3d_render PRIVATE DRAW3D_DEBUG_TEXTURES)
+endif()
 target_link_libraries(draw3d_render PRIVATE d3d11 dxguid uuid user32)
 target_link_options(draw3d_render PRIVATE -Wl,--exclude-all-symbols)

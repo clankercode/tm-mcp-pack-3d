@@ -13,6 +13,9 @@ test:
 native-build:
     @just --justfile native/justfile native-build
 
+native-build-dev:
+    @just --justfile native/justfile native-build-dev
+
 native-unit:
     @just --justfile native/justfile native-unit
 
@@ -30,3 +33,6 @@ native-render:
 
 native-all:
     @just --justfile native/justfile native-all
+
+native-all-dev:
+    @just --justfile native/justfile native-all-dev

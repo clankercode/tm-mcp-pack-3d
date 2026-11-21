@@ -61,6 +61,10 @@ struct MeshSavedState {
     Com<ID3D11RasterizerState> rs;
     D3D11_VIEWPORT vp[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
     UINT nvp = 0;
+    // Scissor rects are live context state independent of the rasterizer object: the DEV inset
+    // preview (T18) rebinds them, so the array is saved like the viewports (I1).
+    RECT sc[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+    UINT nsc = 0;
 
     Com<ID3D11BlendState> bs;
     FLOAT blend_factor[4] = {0, 0, 0, 0};

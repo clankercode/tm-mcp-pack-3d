@@ -15,7 +15,26 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-MY_PLUGINS = ROOT.parent
+
+
+def _my_plugins():
+    """tm-control-mcp sits beside the MAIN checkout; a worktree's parent is .claude/worktrees/, so
+    resolve the main checkout through git before falling back to ROOT.parent."""
+    candidates = [ROOT.parent]
+    try:
+        git = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True, text=True, check=True).stdout.strip()
+        candidates.insert(0, Path(git).resolve().parent.parent)
+    except (subprocess.CalledProcessError, OSError):
+        pass
+    for base in candidates:
+        if (base / "tm-control-mcp" / "tools" / "call.py").is_file():
+            return base
+    return ROOT.parent
+
+
+MY_PLUGINS = _my_plugins()
 CALL_PY = MY_PLUGINS / "tm-control-mcp" / "tools" / "call.py"
 ADAPTER = MY_PLUGINS / "tm-control-mcp" / "mcp-cli" / "target" / "debug" / "tm-control-mcp"
 HOST = "127.0.0.1"

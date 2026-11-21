@@ -40,6 +40,14 @@ build_native() {
 
 if [[ -f "$root/native/CMakeLists.txt" ]]; then
     build_native
+    if [[ "$mode" == dev ]]; then
+        # T18 (spec 09 § Gating): a DEV staging carries the DEV DLL (D3_DebugTexture exists only there).
+        # native-build-dev is its own incremental build with its own content-addressed name.
+        just --justfile "$root/native/justfile" native-build-dev
+        [[ -f "$root/native/dist/dev-current.txt" ]] || {
+            printf 'DEV build did not produce native/dist/dev-current.txt\n' >&2; exit 1;
+        }
+    fi
 elif [[ "$mode" == native ]]; then
     printf 'Native build is not available yet (no native/CMakeLists.txt).\n' >&2
     exit 1
@@ -70,6 +78,9 @@ else
         dll="$(<"$root/native/dist/current.txt")"
     elif (( ${#artifacts[@]} == 1 )); then
         dll="${artifacts[0]##*/}"
+    fi
+    if [[ "$mode" == dev && -f "$root/native/dist/dev-current.txt" ]]; then
+        dll="$(<"$root/native/dist/dev-current.txt")"  # T18: the DEV staging carries the DEV DLL
     fi
     [[ "$dll" =~ ^draw3d_[0-9a-f]{4}_([0-9a-f]{8})\.dll$ ]] || {
         printf 'Cannot identify the current content-addressed Draw3D DLL (check native/dist/current.txt).\n' >&2; exit 1;

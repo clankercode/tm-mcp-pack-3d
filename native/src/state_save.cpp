@@ -46,6 +46,8 @@ void mesh_capture_state(ID3D11DeviceContext *ctx, MeshSavedState *s) {
     ctx->RSGetState(s->rs.put());
     s->nvp = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
     ctx->RSGetViewports(&s->nvp, s->vp);
+    s->nsc = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ctx->RSGetScissorRects(&s->nsc, s->sc);
 
     ctx->OMGetBlendState(s->bs.put(), s->blend_factor, &s->sample_mask);
     ctx->OMGetDepthStencilState(s->dss.put(), &s->stencil_ref);
@@ -177,6 +179,10 @@ void mesh_restore_state(ID3D11DeviceContext *ctx, MeshSavedState *s) {
     // produces a zero-viewport context and used to inherit the mesh viewport
     // from it.
     ctx->RSSetViewports(s->nvp, s->nvp > 0 ? s->vp : nullptr);
+    // Unconditional for the same reason as the viewports: a saved count of zero is expressed as
+    // RSSetScissorRects(0, nullptr), and skipping the call would hand back OUR single rect -- the
+    // inset preview's -- to every later scissored draw (I1).
+    ctx->RSSetScissorRects(s->nsc, s->nsc > 0 ? s->sc : nullptr);
 
     ctx->OMSetBlendState(s->bs.get(), s->blend_factor, s->sample_mask);
     ctx->OMSetDepthStencilState(s->dss.get(), s->stencil_ref);

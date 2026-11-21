@@ -360,5 +360,190 @@ namespace Tests {
         if (env.depthSamples != 1 || tex != env.depth) throw("Expected one depth read through the seam, got " + env.depthSamples);
         if (n.DepthDetail().Length != 0) throw("A successful read clears the depth detail, got " + n.DepthDetail());
     }
+
+    // R98 (G6): the zip-extraction loader seam. The fake records the storage-side effects so the tests
+    // can prove the path chosen, the never-overwrite rule, and the failure details, without a zip install.
+    class FakeZipDllIo : Draw3D::NativeDllIo {
+        bool zip = true;
+        string currentTxt = "draw3d_0101_aabbccdd.dll\n";
+        bool currentReadable = true;
+        uint64 dllSize = 100000;
+        bool dllReadable = true;
+        uint64 writeSize = 100000; // what a written .tmp reports (the mismatch test lowers this)
+        bool targetExists = false;
+        bool moveOk = true;
+        uint reads = 0, writes = 0, moves = 0;
+        string lastWritePath, lastMoveFrom, lastMoveTo;
+
+        bool ZipInstall() { return zip; }
+
+        bool ReadPluginText(const string &in path, string &out text) {
+            text = "";
+            if (!currentReadable || path != "bin/current.txt") return false;
+            text = currentTxt;
+            return true;
+        }
+
+        MemoryBuffer@ ReadPluginBytes(const string &in path) {
+            reads++;
+            if (!dllReadable || path != "bin/draw3d_0101_aabbccdd.dll") return null;
+            return MemoryBuffer(dllSize);
+        }
+
+        string StoragePath(const string &in rel) { return "STORAGE/" + rel; }
+
+        bool StorageExists(const string &in abs) {
+            return targetExists && abs == "STORAGE/bin/draw3d_0101_aabbccdd.dll";
+        }
+
+        uint64 StorageFileSize(const string &in abs) {
+            if (abs.EndsWith(".tmp")) return writeSize;
+            return targetExists ? dllSize : 0;
+        }
+
+        bool StorageWriteAll(const string &in abs, MemoryBuffer@ bytes) {
+            writes++;
+            lastWritePath = abs;
+            return true;
+        }
+
+        bool StorageMove(const string &in from, const string &in to) {
+            moves++;
+            lastMoveFrom = from;
+            lastMoveTo = to;
+            return moveOk;
+        }
+    }
+
+    // A zip install extracts the content-addressed DLL into the plugin's own storage folder
+    // (.tmp write, then move) and returns the storage path.
+    [Test]
+    void Native_ZipDllExtractsToStorage(Tests::Context@ ctx) {
+        Draw3D::NativeDllIo@ saved = Draw3D::g_dllIo;
+        string err;
+        try {
+            auto io = FakeZipDllIo();
+            @Draw3D::g_dllIo = io;
+            string reason, detail;
+            string path = Draw3D::DllPath(reason, detail);
+            if (reason.Length > 0 || detail.Length > 0) throw("reason '" + reason + "' detail '" + detail + "'");
+            if (path != "STORAGE/bin/draw3d_0101_aabbccdd.dll") throw("path " + path);
+            if (io.reads != 1 || io.writes != 1 || io.moves != 1)
+                throw("reads " + io.reads + " writes " + io.writes + " moves " + io.moves);
+            if (!io.lastWritePath.EndsWith("draw3d_0101_aabbccdd.dll.tmp")) throw("tmp " + io.lastWritePath);
+            if (io.lastMoveFrom != io.lastWritePath || io.lastMoveTo != path)
+                throw("move " + io.lastMoveFrom + " -> " + io.lastMoveTo);
+        } catch { err = getExceptionInfo(); }
+        @Draw3D::g_dllIo = saved;
+        if (err.Length > 0) throw(err);
+    }
+
+    // An existing storage target is never rewritten: the content-addressed name means the bytes are
+    // the same, and a pinned earlier generation may have the file mapped.
+    [Test]
+    void Native_ZipDllExistingTargetNotRewritten(Tests::Context@ ctx) {
+        Draw3D::NativeDllIo@ saved = Draw3D::g_dllIo;
+        string err;
+        try {
+            auto io = FakeZipDllIo();
+            io.targetExists = true;
+            @Draw3D::g_dllIo = io;
+            string reason, detail;
+            string path = Draw3D::DllPath(reason, detail);
+            if (reason.Length > 0 || detail.Length > 0) throw("reason '" + reason + "' detail '" + detail + "'");
+            if (path != "STORAGE/bin/draw3d_0101_aabbccdd.dll") throw("path " + path);
+            if (io.reads != 0 || io.writes != 0 || io.moves != 0)
+                throw("an existing target must not be read again or rewritten: reads " + io.reads
+                    + " writes " + io.writes + " moves " + io.moves);
+        } catch { err = getExceptionInfo(); }
+        @Draw3D::g_dllIo = saved;
+        if (err.Length > 0) throw(err);
+    }
+
+    // A bin/current.txt that names anything but a content-addressed DLL is dll_missing, with the
+    // offending name in the detail, and nothing is written.
+    [Test]
+    void Native_ZipDllBadNameGivesDllMissing(Tests::Context@ ctx) {
+        Draw3D::NativeDllIo@ saved = Draw3D::g_dllIo;
+        string err;
+        try {
+            auto io = FakeZipDllIo();
+            io.currentTxt = "trojan.dll\n";
+            @Draw3D::g_dllIo = io;
+            string reason, detail;
+            string path = Draw3D::DllPath(reason, detail);
+            if (path.Length > 0 || reason != "dll_missing") throw("path '" + path + "' reason '" + reason + "'");
+            if (detail.IndexOf("bad dll name") < 0 || detail.IndexOf("trojan.dll") < 0) throw("detail '" + detail + "'");
+            if (io.writes != 0 || io.moves != 0) throw("a bad name must write nothing");
+        } catch { err = getExceptionInfo(); }
+        @Draw3D::g_dllIo = saved;
+        if (err.Length > 0) throw(err);
+    }
+
+    // A .tmp whose size does not match the zip entry is never promoted: dll_missing, no move.
+    [Test]
+    void Native_ZipDllSizeMismatchGivesDllMissing(Tests::Context@ ctx) {
+        Draw3D::NativeDllIo@ saved = Draw3D::g_dllIo;
+        string err;
+        try {
+            auto io = FakeZipDllIo();
+            io.writeSize = io.dllSize - 1;
+            @Draw3D::g_dllIo = io;
+            string reason, detail;
+            string path = Draw3D::DllPath(reason, detail);
+            if (path.Length > 0 || reason != "dll_missing") throw("path '" + path + "' reason '" + reason + "'");
+            if (detail.IndexOf("size mismatch") < 0) throw("detail '" + detail + "'");
+            if (io.moves != 0) throw("a size-mismatched tmp must not be moved onto the target");
+        } catch { err = getExceptionInfo(); }
+        @Draw3D::g_dllIo = saved;
+        if (err.Length > 0) throw(err);
+    }
+
+    // An unreadable bin/current.txt inside the zip is dll_missing with its own detail.
+    [Test]
+    void Native_ZipDllUnreadableListingGivesDllMissing(Tests::Context@ ctx) {
+        Draw3D::NativeDllIo@ saved = Draw3D::g_dllIo;
+        string err;
+        try {
+            auto io = FakeZipDllIo();
+            io.currentReadable = false;
+            @Draw3D::g_dllIo = io;
+            string reason, detail;
+            string path = Draw3D::DllPath(reason, detail);
+            if (path.Length > 0 || reason != "dll_missing") throw("path '" + path + "' reason '" + reason + "'");
+            if (detail.IndexOf("current.txt") < 0) throw("detail '" + detail + "'");
+            if (io.writes != 0) throw("an unreadable listing must write nothing");
+        } catch { err = getExceptionInfo(); }
+        @Draw3D::g_dllIo = saved;
+        if (err.Length > 0) throw(err);
+    }
+
+    // Folder installs are unchanged through the new seam: the staged bin/ path is returned as before.
+    // Only meaningful when the executing plugin IS a folder install: under a zip DEV install (the .op
+    // lease workaround) the folder branch correctly finds no bin/ on disk, so the test skips with a note.
+    [Test]
+    void Native_DllPathFolderUnchanged(Tests::Context@ ctx) {
+        auto self = Meta::ExecutingPlugin();
+        if (self !is null && self.Type == Meta::PluginType::Zip) {
+            print("SELFCHECK NOTE: tm-mcp-pack-3d / Native_DllPathFolderUnchanged skips: zip install");
+            return;
+        }
+        Draw3D::NativeDllIo@ saved = Draw3D::g_dllIo;
+        string err;
+        try {
+            auto io = FakeZipDllIo();
+            io.zip = false;
+            @Draw3D::g_dllIo = io;
+            string reason, detail;
+            string path = Draw3D::DllPath(reason, detail);
+            string folder = Draw3D::PluginFolder();
+            if (reason.Length > 0) throw("a staged folder install must resolve: '" + reason + "' '" + detail + "'");
+            if (!path.StartsWith(folder) || !path.EndsWith(".dll")) throw("path " + path);
+            if (io.reads != 0 || io.writes != 0 || io.moves != 0)
+                throw("a folder install must not touch storage: reads " + io.reads + " writes " + io.writes);
+        } catch { err = getExceptionInfo(); }
+        @Draw3D::g_dllIo = saved;
+        if (err.Length > 0) throw(err);
+    }
 }
 #endif

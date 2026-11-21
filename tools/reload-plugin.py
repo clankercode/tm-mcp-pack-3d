@@ -11,7 +11,27 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-CALL = ROOT.parent / "tm-control-mcp/tools/call.py"
+
+
+def _call_py():
+    """tm-control-mcp sits beside the main checkout, never beside a worktree copy of this repo
+    (a worktree's parent is .claude/worktrees/). Resolve the main checkout through git."""
+    bases = [ROOT]
+    try:
+        git = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True, text=True, check=True).stdout.strip()
+        bases.insert(0, Path(git).resolve().parent)
+    except (subprocess.CalledProcessError, OSError):
+        pass
+    for base in bases:
+        call = base.parent / "tm-control-mcp" / "tools" / "call.py"
+        if call.is_file():
+            return call
+    raise RuntimeError(f"tm-control-mcp/tools/call.py not found beside {ROOT} or its main checkout")
+
+
+CALL = _call_py()
 HOST = "127.0.0.1"
 PROC_ROOT = Path("/proc")
 SLUG = "tm-mcp-pack-3d"

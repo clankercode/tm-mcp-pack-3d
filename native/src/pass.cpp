@@ -2,7 +2,9 @@
 #include "pipelines.h"
 #include "state_save.h"
 #include "test_seams.h"
-#include "dev_probe.h"
+#ifdef DRAW3D_DEBUG_TEXTURES
+#include "debug_textures.h"
+#endif
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -196,6 +198,10 @@ int composite_mode(DXGI_FORMAT f) {
 
 float length3(const float *v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 
+// The DEV exception's synthetic frame (spec 09 § show): no marks ever come from it, so any finite
+// nonzero planes serve; the visualisation's own mapping comes from the preview (its planes override).
+constexpr float kSyntheticNear = 0.5f, kSyntheticFar = 100.f;
+
 // ---- The world layer (spec 02 § World layer) ----------------------------------------------------
 
 // The typed view of a typeless depth format (the probe's table, spec 02 § Checks in the DLL).
@@ -326,11 +332,12 @@ void draw_strokes(ID3D11DeviceContext *ctx, const PendingFrame &f, StrokeStep st
 
 // Steps 1-4, resolve and composite. Context state is saved by the caller.
 // worldOn: the packet has world records and the scene-depth view is valid and in band.
-int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTargetView *backRtv, int mode,
-                   uint32_t width, uint32_t height, bool worldOn) {
+int32_t draw_frame(const PassInput &in, const PendingFrame *claimed, const D3PacketHeader *header,
+                   ID3D11RenderTargetView *backRtv, int mode, uint32_t width, uint32_t height, bool worldOn) {
     ID3D11Device *device = in.device;
     ID3D11DeviceContext *ctx = in.ctx;
-    const D3PacketHeader &h = *f.header;
+    const PendingFrame &f = *claimed;  // the synthetic frame's sections are null; its counts are zero
+    const D3PacketHeader &h = *header;
     Pipelines &p = s.pipes;
     const SceneDepth &scene = s.scene;
     // The world test's mapping constants (spec 02 § The depth test): reversed-Z
@@ -375,6 +382,13 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
     ID3D11ShaderResourceView *noViews[2] = {nullptr, nullptr};
     ctx->PSSetShaderResources(0, 2, noViews);
 
+#ifdef DRAW3D_DEBUG_TEXTURES
+    // The sample copy/map (spec 09 § sample) runs before the pass's own targets, so its MS readback draw
+    // never disturbs them; it leaves t0 unbound again.
+    const int dbgVar = debug_variant();
+    DebugPassObjects dbgPass{p.compositeVs, p.sampleLoad[dbgVar > 0 ? dbgVar : 1], p.noCull, p.opaque, p.off};
+    debug_readback(device, ctx, dbgPass);
+#endif
     Overlay &o = s.overlay;
     ctx->OMSetRenderTargets(1, &o.rtv, o.dsv);
     // The scene depth rides PS slot t0 (the composite rebinds t0 later); bound
@@ -383,9 +397,13 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
     // (spec 02 § Pass order, § Finding the scene depth).
     if (worldOn) ctx->PSSetShaderResources(0, 1, &scene.srv);
 
-#ifdef DRAW3D_DEV_PROBE
-    probe_readback(device, ctx);
-    probe_bind(ctx, width, height);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    // The debug view rides PS t2 with its own constants at b1 (spec 09 § Its own slots), bound only after
+    // the pass's own targets, like the scene depth.
+    debug_bind(ctx, width, height, h.nearZ, h.farZ, h.worldSlackM, h.worldSlackPerM);
+    const bool dbgOcc = debug_occlude_on();
+#else
+    constexpr bool dbgOcc = false;
 #endif
     const float clear[4] = {0.f, 0.f, 0.f, 0.f};
     ctx->ClearRenderTargetView(o.rtv, clear);
@@ -403,7 +421,11 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
         ctx->IASetInputLayout(p.solidLayout);
         ctx->IASetVertexBuffers(0, 1, &s.solid.buffer, &stride, &offset);
         ctx->VSSetShader(p.solidVs, nullptr, 0);
+#ifdef DRAW3D_DEBUG_TEXTURES
+        ctx->PSSetShader(dbgOcc ? p.occSolid[dbgVar] : msScene ? p.solidMs[ms] : p.solidPs, nullptr, 0);
+#else
         ctx->PSSetShader(msScene ? p.solidMs[ms] : p.solidPs, nullptr, 0);
+#endif
         ctx->RSSetState(p.cullBack[ccw]);
         ctx->OMSetBlendState(p.opaque, nullptr, 0xffffffffu);
         ctx->OMSetDepthStencilState(p.solid, 0);
@@ -422,7 +444,11 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
         ctx->IASetInputLayout(p.strokeLayout);
         ctx->IASetVertexBuffers(0, 1, &s.strokes.buffer, &stride, &offset);
         ctx->VSSetShader(p.strokeVs, nullptr, 0);
+#ifdef DRAW3D_DEBUG_TEXTURES
+        ctx->PSSetShader(dbgOcc ? p.occStroke[dbgVar] : msScene ? p.strokeMs[ms] : p.strokePs, nullptr, 0);
+#else
         ctx->PSSetShader(msScene ? p.strokeMs[ms] : p.strokePs, nullptr, 0);
+#endif
         ID3D11ShaderResourceView *dashes = h.dashStyles ? s.dashes.srv : nullptr;
         ctx->PSSetShaderResources(1, 1, &dashes);
         ctx->RSSetState(p.noCull);
@@ -449,8 +475,14 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
         for (uint32_t i = 0; i < h.translucentRanges; ++i) {
             const D3TranslucentRange &r = f.ranges[i];
             if (!r.vertexCount) continue;
+#ifdef DRAW3D_DEBUG_TEXTURES
+            ID3D11PixelShader *ps = dbgOcc ? p.occTrans[dbgVar]
+                : !(r.flags & D3_RANGE_WORLD) ? p.translucentPs
+                : msScene ? p.translucentWorldMs[ms] : p.translucentPsWorld;
+#else
             ID3D11PixelShader *ps = !(r.flags & D3_RANGE_WORLD) ? p.translucentPs
                 : msScene ? p.translucentWorldMs[ms] : p.translucentPsWorld;
+#endif
             if (ps != lastPs) ctx->PSSetShader(ps, nullptr, 0), lastPs = ps;
             ctx->RSSetState(r.flags & D3_RANGE_CULL_FRONT ? p.cullFront[ccw] : p.cullBack[ccw]);
             if (r.flags & D3_RANGE_SINGLE_COVERAGE) ctx->OMSetDepthStencilState(p.single, stencil.next());
@@ -474,12 +506,25 @@ int32_t draw_frame(const PassInput &in, const PendingFrame &f, ID3D11RenderTarge
     ctx->RSSetViewports(1, &full);
     ctx->IASetInputLayout(nullptr);
     ctx->VSSetShader(p.compositeVs, nullptr, 0);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    // The DEV composite variant replaces the game image with the held depth and composites the marks on
+    // top (spec 09 § show, depth-fullscreen).
+    ctx->PSSetShader(debug_fullscreen_on() ? p.compositeDbg[dbgVar] : p.compositePs, nullptr, 0);
+#else
     ctx->PSSetShader(p.compositePs, nullptr, 0);
+#endif
     ctx->PSSetShaderResources(0, 1, &o.srv);
     ctx->RSSetState(p.noCull);
     ctx->OMSetBlendState(p.composite, nullptr, 0xffffffffu);
     ctx->OMSetDepthStencilState(p.off, 0);
     ctx->Draw(3, 0);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    // The insets draw after the composite, before the state restore: their own viewport and scissor, no
+    // blend, writing only the backbuffer rect (spec 09 § show, insets).
+    if (debug_inset_on())
+        debug_after_composite(ctx, p.compositeVs,
+                              debug_inset_depth() ? p.insetDepth[dbgVar] : p.insetColour[dbgVar], p.debugScissor);
+#endif
     return D3_OK;
 }
 
@@ -529,8 +574,8 @@ void pass_adopt(OverlayTargets &overlay, PipelinesOwner &pipelines) {
 }
 
 void pass_release() {
-#ifdef DRAW3D_DEV_PROBE
-    probe_release();
+#ifdef DRAW3D_DEBUG_TEXTURES
+    debug_release();
 #endif
     release_scene_depth(s.scene);
     release_overlay(s.overlay);
@@ -538,18 +583,45 @@ void pass_release() {
     release_stream(s.solid), release_stream(s.translucent), release_stream(s.strokes), release_stream(s.dashes);
 }
 
-int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bool &composited) {
+int32_t pass_draw(const PassInput &in, const PendingFrame *claimed, D3Stats &stats, bool &composited) {
     composited = false;
-    const D3PacketHeader &h = *f.header;
-    if (!h.solidVerts && !h.translucentVerts && !h.strokeSegs) return D3_OK;  // nothing to draw
-    if (!(h.viewport[2] >= 1.f) || !(h.viewport[3] >= 1.f)) return D3_OK;
+#ifdef DRAW3D_DEBUG_TEXTURES
+    // The DEV exception's empty frame (spec 09 § show): a preview draws with no packet at all.
+    D3PacketHeader synth{};
+    PendingFrame synthFrame{};
+    const bool previewOn = debug_fullscreen_on() || debug_inset_on();
+    if (!claimed && previewOn) {
+        synth.magic = D3_PACKET_MAGIC;
+        synth.abiVersion = D3_ABI_VERSION;
+        synth.viewport[2] = 1e6f;  // passes the gate; replaced by the backbuffer size once known
+        synth.nearZ = kSyntheticNear, synth.farZ = kSyntheticFar;
+        synth.pxScale = 1.f;
+        synth.worldSlackM = 0.10f, synth.worldSlackPerM = 0.002f;
+        synthFrame.header = &synth;
+        claimed = &synthFrame;
+    }
+    if (!claimed) return D3_OK;  // nothing to draw and no DEV preview
+#else
+    if (!claimed) return D3_OK;
+#endif
+    const D3PacketHeader &h = *claimed->header;
+    if (!h.solidVerts && !h.translucentVerts && !h.strokeSegs
+#ifdef DRAW3D_DEBUG_TEXTURES
+        && !previewOn
+#endif
+    ) return D3_OK;  // nothing to draw
+    if (!(h.viewport[2] >= 1.f) || !(h.viewport[3] >= 1.f))
+#ifdef DRAW3D_DEBUG_TEXTURES
+        if (!previewOn)
+#endif
+        return D3_OK;
 
     // The world layer (spec 02 § World layer): with world records but no valid,
     // in-band view, every world record is skipped for this frame (the shader
     // discards them) and the frame is counted in worldSkipped.
     bool anyWorld = false;
     uint32_t records = 0;
-    scan_world(f, anyWorld, records);
+    scan_world(*claimed, anyWorld, records);
     const bool inBand = s.scene.srv && scene_band_ok(s.scene.desc, h.viewport);
     // A scene sample count outside {1, 2, 4, 8} has no shader variant: skip the
     // world records (never x-ray) until a view with a supported count arrives.
@@ -572,6 +644,9 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
     }
     D3D11_TEXTURE2D_DESC desc{};
     back->GetDesc(&desc);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    if (claimed->header == &synth) synth.viewport[2] = float(desc.Width), synth.viewport[3] = float(desc.Height);
+#endif
     stats.backbufferFormat = desc.Format;
     const int mode = composite_mode(desc.Format);
     if (mode < 0) {
@@ -586,8 +661,8 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
 
     MeshSavedState saved;
     ExtraState extra;
-#ifdef DRAW3D_DEV_PROBE
-    probe_begin(in.ctx);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    debug_begin(in.ctx);  // the game's PS t2, saved across the whole pass (the saver covers t0/t1 only)
 #endif
     mesh_capture_state(in.ctx, &saved);
     extra.capture(in.ctx);
@@ -595,7 +670,7 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
 
     int32_t rc = ensure_overlay(in.device, desc.Width, desc.Height, in.requestedMsaa, stats);
     if (!rc) rc = ensure_composite_source(in.device, s.overlay);
-    if (!rc) rc = draw_frame(in, f, backRtv.get(), mode, desc.Width, desc.Height, worldOn);
+    if (!rc) rc = draw_frame(in, claimed, claimed->header, backRtv.get(), mode, desc.Width, desc.Height, worldOn);
     if (rc == D3_OK && worldOn) stats.worldRecordsDrawn += records;
     composited = rc == D3_OK;
 
@@ -603,13 +678,13 @@ int32_t pass_draw(const PassInput &in, const PendingFrame &f, D3Stats &stats, bo
     // Unbinding), so the game's own PS t0 comes back exactly as it was.
     ID3D11ShaderResourceView *noScene = nullptr;
     in.ctx->PSSetShaderResources(0, 1, &noScene);
-#ifdef DRAW3D_DEV_PROBE
-    probe_unbind(in.ctx);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    debug_unbind(in.ctx);
 #endif
     mesh_restore_state(in.ctx, &saved);
     extra.restore(in.ctx, saved);
-#ifdef DRAW3D_DEV_PROBE
-    probe_end(in.ctx);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    debug_end(in.ctx);
 #endif
     return rc;
 }

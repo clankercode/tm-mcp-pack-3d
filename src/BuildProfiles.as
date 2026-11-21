@@ -13,6 +13,10 @@ namespace Draw3D {
         string exe;
         uint viewportOff, deviceOff, ctxOff, swapOff;
         array<uint> sceneDepth;
+        // T18 (spec 09 § Tool): the texture-debug aliases. HyperZ is sceneDepth[0] itself (the chain's
+        // bitmap); DepthBuffer is the viewport's main depth bitmap, +0x16C0 on the probed build
+        // (97c807d, docs/evidence/gallery-hyperz/probe).
+        uint depthBufferOff = 0x16C0;
 
         BuildProfile(const string &in exe, uint viewportOff, uint deviceOff, uint ctxOff, uint swapOff) {
             this.exe = exe;

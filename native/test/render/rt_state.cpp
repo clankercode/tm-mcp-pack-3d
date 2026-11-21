@@ -5,6 +5,11 @@
 // every value; padding is zeroed, so memcmp is the comparison.
 #include <d3dcompiler.h>
 #include "render_harness.h"
+#ifdef DRAW3D_DEBUG_TEXTURES
+#include "debug_textures.h"
+using draw3d::D3DebugPreview;
+using draw3d::D3DebugSamples;
+#endif
 
 namespace draw3d {
 decltype(&D3DCompile) load_compiler(HMODULE &compiler);
@@ -636,9 +641,115 @@ void state_restore_with_scene_depth() {
     CHECKF(draw(out) == D3_OK, "draw after re-set");
     take(after);
     SAME_REFS("after a pass following a re-set");
+    // Leave the context clean, as state_restore_sentinels does: the sentinel bindings (predicate
+    // included) are released with s at the end of this test, and a later suite's own draws (the MS
+    // content draws) do not rebind every slot, so a dangling binding drops them.
+    ctx->ClearState();
 #undef SAME_REFS
 #undef BASE
 }
+
+#ifdef DRAW3D_DEBUG_TEXTURES
+// T18 (spec 09 § Native, its own slots): the same sentinel contract with a debug preview on (fullscreen,
+// occluding, so the DEV mark shaders and the composite variant run) and a sample readback cycling through
+// the pass — including PS t2, where the debug SRV sits, and PS b1, its constant buffer.
+void state_restore_with_debug_preview_and_sample() {
+    Target out, before;
+    REQUIRE_VOID(out.create(kSize, kSize, DXGI_FORMAT_R8G8B8A8_UNORM));
+    out.clear(0.25f, 0.25f, 0.25f, 1.f);
+    REQUIRE_VOID(read_texture(out.tex, before));
+    Sentinels s;
+    REQUIRE_VOID(s.create(out.tex));
+    struct Quad { float x0, y0, x1, y1, d; } quad{40, 40, 88, 88, scene_d(8.f)};
+    auto quadAt = [](unsigned x, unsigned y, unsigned, void *user) -> float {
+        const Quad &q = *static_cast<const Quad *>(user);
+        return x >= unsigned(q.x0) && x < unsigned(q.x1) && y >= unsigned(q.y0) && y < unsigned(q.y1) ? q.d : 0.f;
+    };
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, quadAt, &quad));
+    Snapshot base, after;
+    std::vector<ULONG> baseRefs;
+#define BASE() (take(base), baseRefs = s.refs())
+#define SAME_REFS(when) do { \
+        SAME(base, after, when); \
+        const std::vector<ULONG> now = s.refs(); \
+        unsigned changed = 0; \
+        for (size_t i = 0; i < now.size(); ++i) changed += now[i] != baseRefs[i]; \
+        CHECKF(changed == 0 && now.size() == baseRefs.size(), "%s: %u of %u sentinel refcounts changed", when, \
+               changed, unsigned(now.size())); \
+    } while (0)
+    Packet world = everything();
+    all_world(world);
+    s.bind();
+    BASE();
+    // The full DEV stack: hold with a view, a fullscreen occluding preview, and a sample request.
+    unsigned char io[256];
+    memset(io, 0, sizeof(io));
+    CHECKF(D3_DebugTexture(2, reinterpret_cast<uint64_t>(depth.tex), io, sizeof(io)) == D3_OK,
+           "hold: %s", D3_LastError());
+    D3DebugPreview p{};
+    p.size = sizeof(p);
+    p.mode = 1;
+    p.occlude = 1;
+    p.maxRangeM = 100.f;
+    memcpy(io, &p, sizeof(p));
+    CHECKF(D3_DebugTexture(3, 0, io, sizeof(io)) == D3_OK, "preview: %s", D3_LastError());
+    uint32_t req[18] = {};
+    req[0] = 2, req[2] = 64, req[3] = 64, req[4] = 10, req[5] = 10;
+    memcpy(io, req, sizeof(req));
+    CHECKF(D3_DebugTexture(4, 0, io, 8 + 2 * 8) == D3_OK, "request: %s", D3_LastError());
+    CHECKF(depth.set() == D3_OK, "set the scene depth: %s", D3_LastError());
+    CHECKF(submit(world) == D3_OK, "submit");
+    CHECKF(draw(out) == D3_OK, "draw with the preview: %s", D3_LastError());
+    take(after);
+    SAME_REFS("after a pass with the debug preview and a pending sample");
+    // The sample completes on a later draw (copy then map); the pass runs again with the preview on.
+    s.bind();
+    BASE();
+    CHECKF(submit(world) == D3_OK, "submit");
+    CHECKF(draw(out) == D3_OK, "draw again: %s", D3_LastError());
+    D3DebugSamples samples{};
+    CHECKF(D3_DebugTexture(5, 0, &samples, sizeof(samples)) == D3_OK && samples.ready == 1,
+           "samples after two draws: %s", D3_LastError());
+    take(after);
+    SAME_REFS("after a pass with the sample readback complete");
+    // The inset modes (I1): the inset draw rebinds ONE scissor rect of its own -- the sentinels
+    // plant two, so a pass that leaks its rect must show in the snapshot compare.
+    for (int mode = 2; mode <= 3; ++mode) {
+        s.bind();
+        BASE();
+        D3DebugPreview ip{};
+        ip.size = sizeof(ip);
+        ip.mode = unsigned(mode);
+        ip.occlude = 0;
+        ip.rect[0] = 0.25f, ip.rect[1] = 0.25f, ip.rect[2] = 0.75f, ip.rect[3] = 0.75f;
+        ip.maxRangeM = 100.f;
+        std::memcpy(io, &ip, sizeof(ip));
+        CHECKF(D3_DebugTexture(3, 0, io, sizeof(io)) == D3_OK, "inset preview mode %d: %s", mode,
+               D3_LastError());
+        CHECKF(submit(world) == D3_OK, "submit");
+        CHECKF(draw(out) == D3_OK, "draw with inset mode %d: %s", mode, D3_LastError());
+        take(after);
+        SAME_REFS("after a pass with an inset preview");
+    }
+    // hide: the release path itself.
+    s.bind();
+    BASE();
+    CHECKF(D3_DebugTexture(2, 0, io, sizeof(io)) == D3_OK, "hide: %s", D3_LastError());
+    CHECKF(submit(world) == D3_OK, "submit");
+    CHECKF(draw(out) == D3_OK, "draw after hide: %s", D3_LastError());
+    take(after);
+    SAME_REFS("after hide");
+    ctx->ClearState();  // the sentinel bindings are released with s below; leave nothing dangling
+    unsigned drawn = 0;
+    if (out.read())
+        for (unsigned y = 0; y < kSize; ++y)
+            for (unsigned x = 0; x < kSize; ++x) drawn += out.covered(x, y, before);
+    CHECKF(drawn > 4000, "the pass still draws: %u px", drawn);
+#undef SAME_REFS
+#undef BASE
+}
+#endif
 
 // Gate G0 diagnostic guards (spec 03): the scan answers NO only when it ran on the draw thread over a
 // readable stack; any other caller, or an unreadable Present slot, reads UNKNOWN.
@@ -652,6 +763,9 @@ void present_nesting_guards() {
 void run_state_tests() {
     rt::run("state_restore_sentinels", state_restore_sentinels);
     rt::run("state_restore_with_scene_depth", state_restore_with_scene_depth);
+#ifdef DRAW3D_DEBUG_TEXTURES
+    rt::run("state_restore_with_debug_preview_and_sample", state_restore_with_debug_preview_and_sample);
+#endif
     rt::run("present_nesting_guards", present_nesting_guards);
 }
 }  // namespace rt

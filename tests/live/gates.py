@@ -686,6 +686,12 @@ def ensure_gallery(b, g7m):
         t0 = time.monotonic()
         while time.monotonic() - t0 < 60 and b.ok("GetMode", {})["mode"] in ("Race", "Loading", "MapEditor_Test"):
             time.sleep(2.0)
+    # T16: OpenMapInEditor only queues (success even for a missing file), so stage the committed fixture
+    # into a fresh prefix's Maps dir before opening it.
+    import fixture_map
+    maps = fixture_map.user_maps_dir()
+    if maps is not None and not (maps / GALLERY_MAP).is_file():
+        fixture_map.stage_gallery(print)
     r = b.call("OpenMapInEditor", {"path": GALLERY_MAP, "waitMs": 3000})
     if not r.get("success") and "DIALOG" in json.dumps(r):
         b.call("SaveMapFlow", {"save": False})

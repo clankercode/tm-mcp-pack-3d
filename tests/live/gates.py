@@ -845,7 +845,7 @@ def g8(b):
         g7m.drive(b)
         world_scene(b, "t17-g8", [
             {"id": "m", "kind": "sphere", "color": "#FF00FF",
-             "anchor": {"car": "viewed", "offset": [0, 1.0, 6]},
+             "anchor": {"car": "viewed", "offset": [0, 1.0, 6], "frame": "car"},
              "radiusM": 0.8, "outlinePx": 0}])
         time.sleep(3.0)
         lw, n, s = world_status(b)
@@ -853,7 +853,7 @@ def g8(b):
         res.captures.append(png)
         im = rgb(png)
         full = int(((im[..., 0] > 180) & (im[..., 2] > 180) & (im[..., 1] < 90)).sum())
-        rows["test-drive"] = lw.get("available") is True and n.get("sceneDepthState") == 1
+        rows["test-drive"] = lw.get("available") is True and n.get("sceneDepthState") == 1 and full >= 200
         res.note(f"test-drive: world available {lw.get('available')} (reason '{lw.get('reason')}'), state "
                  f"{n.get('sceneDepthState')}, depth {(lw.get('depth') or {}).get('w')}x{(lw.get('depth') or {}).get('h')}, "
                  f"car-anchored box drawn {full} px → {'OK' if rows['test-drive'] else 'FAIL'}")
@@ -1110,7 +1110,7 @@ def g10(b):
         g7m.drive(b)
         world_scene(b, "t17-g10", [
             {"id": "m", "kind": "sphere", "color": "#FF00FF",
-             "anchor": {"car": "viewed", "offset": [0, 1.0, 6]},
+             "anchor": {"car": "viewed", "offset": [0, 1.0, 6], "frame": "car"},
              "radiusM": 0.8, "outlinePx": 0}])
         n0 = world_status(b)[1]
         skipped0 = n0.get("worldSkipped", 0)

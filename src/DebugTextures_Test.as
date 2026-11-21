@@ -15,6 +15,7 @@ namespace Tests {
         float sampleValue = 0.f;
         uint64 sampleRawLo = 0x3c23d70a, sampleRawHi = 0x5a;
         uint previewCalls = 0, requestCalls = 0;
+        array<uint> submittedX, submittedY;   // the coordinates op 4 received, per point in order
 
         bool Available() { return available; }
         string LastError() { return "fake"; }
@@ -50,6 +51,12 @@ namespace Tests {
             } else if (op == 4) {
                 ops.InsertLast("4");
                 requestCalls++;
+                // Record what the tool submitted: the uv -> texel mapping is the AS side's job.
+                uint count = Dev::ReadUInt32(io);
+                for (uint i = 0; i < count && i < 8; i++) {
+                    submittedX.InsertLast(Dev::ReadUInt32(io + 8 + 8 * i));
+                    submittedY.InsertLast(Dev::ReadUInt32(io + 12 + 8 * i));
+                }
             } else if (op == 5) {
                 ops.InsertLast("5");
                 uint64 p = Draw3D::g_debugTex.block + Draw3D::kDbOffDesc;
@@ -130,6 +137,7 @@ namespace Tests {
         Draw3D::DebugEnv@ savedEnv;
         Draw3D::DevMemBackend@ savedMem;
         Draw3D::BuildProfile@ savedProfile;
+        Draw3D::FrameSnapshot@ savedSnap;
         uint64 savedToken;
         string savedMode;
         uint savedEpoch;
@@ -144,7 +152,12 @@ namespace Tests {
             savedMode = Draw3D::g_renderer.mode;
             savedEpoch = Draw3D::g_epoch.epoch;
             @savedStats = Draw3D::g_native.statsJson;
+            @savedSnap = Draw3D::g_snap;
             Draw3D::g_debugTex.Stop();  // clears any state and frees any real block
+            // The result ring and the id counter persist across tests (one global tool); a fresh
+            // fixture must not read a previous test's entries back.
+            Draw3D::g_debugTex.results.Resize(0);
+            Draw3D::g_debugTex.nextId = 1;
             @Draw3D::g_debugTex.dll = dll;
             @Draw3D::g_debugTex.env = env;
             @Draw3D::g_devMem.backend = mem;
@@ -158,6 +171,13 @@ namespace Tests {
             @Draw3D::g_native.statsJson = stats;
             // The HyperZ chain lives at the profile's first scene-depth hop.
             env.Put(Draw3D::g_buildProfiles[0].sceneDepth[0], env.bitmap);
+            // A snapshot with the T17 probe's planes (0.05 / 50000): sample's linearM needs a camera,
+            // and the live snapshot may be absent or stale at suite time.
+            auto cam = Draw3D::CamSnap();
+            cam.ok = true;
+            cam.nearZ = 0.05f;
+            cam.farZ = 50000.f;
+            @Draw3D::g_snap = Draw3D::BuildSnapshotWith(cam, 1000);
         }
 
         ~DebugTexFixture() {
@@ -166,13 +186,15 @@ namespace Tests {
             @Draw3D::g_debugTex.env = savedEnv;
             @Draw3D::g_devMem.backend = savedMem;
             @Draw3D::g_native.profile = savedProfile;
+            @Draw3D::g_snap = savedSnap;
             Draw3D::g_native.token = savedToken;
             Draw3D::g_renderer.mode = savedMode;
             Draw3D::g_epoch.epoch = savedEpoch;
             @Draw3D::g_native.statsJson = savedStats;
         }
 
-        // Queue an action through the tool's own dispatch (the validation path included).
+        // Queue an action through the tool's own dispatch (the validation path included). Call returns
+        // the tool envelope (error codes live at its top level); Out unwraps a success's output.
         Json::Value@ Call(const string &in action) {
             auto input = Json::Object();
             input["action"] = action;
@@ -181,6 +203,20 @@ namespace Tests {
         Json::Value@ Call(const string &in action, const string &in key, Json::Value@ value) {
             auto input = Json::Object();
             input["action"] = action;
+            input[key] = value;
+            return Draw3D::DebugTexturesTool(input);
+        }
+        Json::Value@ Out(const string &in action) {
+            auto r = Call(action);
+            if (!bool(r["success"])) throw("action '" + action + "' failed: " + string(r["code"]));
+            return r["output"];
+        }
+        // A show carrying one intentionally-bad field (a valid offset keeps the missing-field
+        // checks out of the way, so the field's own validation is what answers).
+        Json::Value@ BadShow(const string &in key, Json::Value@ value) {
+            auto input = Json::Object();
+            input["action"] = "show";
+            input["offset"] = "0x1640";
             input[key] = value;
             return Draw3D::DebugTexturesTool(input);
         }
@@ -223,20 +259,24 @@ namespace Tests {
         if (string(f.Call("show", "offset", Json::Value("zzz"))["code"]) != "bad_value") throw("bad hex");
         // Unknown alias.
         if (string(f.Call("show", "name", Json::Value("Nope"))["code"]) != "bad_value") throw("unknown name");
-        // occlude outside depth-fullscreen.
-        if (string(f.Call("show", "occlude", Json::Value(true))["code"]) != "bad_state") throw("occlude without a mode");
+        // occlude outside depth-fullscreen (an offset is required too; the mode check must still fire).
+        auto occIn = Json::Object();
+        occIn["action"] = "show";
+        occIn["offset"] = "0x1640";
+        occIn["occlude"] = true;
+        if (string(Draw3D::DebugTexturesTool(occIn)["code"]) != "bad_state") throw("occlude without a mode");
         // rect, range, contourM, maxRangeM, planes.
         auto rect = Json::Array();
         rect.Add(0.5); rect.Add(0.9); rect.Add(0.2); rect.Add(0.95);
-        if (string(f.Call("show", "rect", rect)["code"]) != "bad_value") throw("inverted rect");
+        if (string(f.BadShow("rect", rect)["code"]) != "bad_value") throw("inverted rect");
         auto range = Json::Array();
         range.Add(2.0); range.Add(1.0);
-        if (string(f.Call("show", "range", range)["code"]) != "bad_value") throw("inverted range");
-        if (string(f.Call("show", "contourM", Json::Value(0.2))["code"]) != "bad_value") throw("contourM below 0.5");
-        if (string(f.Call("show", "maxRangeM", Json::Value(1.0))["code"]) != "bad_value") throw("maxRangeM below 2");
+        if (string(f.BadShow("range", range)["code"]) != "bad_value") throw("inverted range");
+        if (string(f.BadShow("contourM", Json::Value(0.2))["code"]) != "bad_value") throw("contourM below 0.5");
+        if (string(f.BadShow("maxRangeM", Json::Value(1.0))["code"]) != "bad_value") throw("maxRangeM below 2");
         auto planes = Json::Array();
         planes.Add(10.0); planes.Add(5.0);
-        if (string(f.Call("show", "planes", planes)["code"]) != "bad_value") throw("inverted planes");
+        if (string(f.BadShow("planes", planes)["code"]) != "bad_value") throw("inverted planes");
         // sample without a hold.
         auto points = Json::Array();
         auto p0 = Json::Array();
@@ -259,17 +299,17 @@ namespace Tests {
     [Test]
     void DebugTex_QueueAndResult(Tests::Context@ ctx) {
         DebugTexFixture f;
-        auto r = f.Call("hide");
-        if (!r.HasKey("request") || string(r["request"]["state"]) != "queued" || double(r["request"]["id"]) != 1.0)
+        auto r = f.Out("hide");
+        if (string(r["request"]["state"]) != "queued" || double(r["request"]["id"]) != 1.0)
             throw("a queued action returns {request: {id, state: queued}}");
         if (string(Draw3D::g_debugTex.pending[0]["action"]) != "hide") throw("the request carries its action");
         // result reads it back while pending, with the queued state.
         auto q = f.Call("result", "request", r["request"]["id"]);
-        if (string(q["request"]["state"]) != "queued") throw("result of a pending request");
+        if (string(q["output"]["request"]["state"]) != "queued") throw("result of a pending request");
         // A tick finishes hide; result then reports done.
         Draw3D::g_debugTex.Tick(100.0);
         auto done = f.Call("result", "request", r["request"]["id"]);
-        if (string(done["request"]["state"]) != "done") throw("result of a finished request");
+        if (string(done["output"]["request"]["state"]) != "done") throw("result of a finished request");
         // Ids increment and the results ring keeps 8 (two rounds of 4: at most 4 may be pending).
         for (uint round = 0; round < 2; round++) {
             for (uint i = 0; i < 4; i++) f.Call("hide");
@@ -277,7 +317,16 @@ namespace Tests {
         }
         if (Draw3D::g_debugTex.results.Length != 8)
             throw("results ring of 8, got " + Draw3D::g_debugTex.results.Length);
-        if (double(Draw3D::g_debugTex.results[7]["id"]) != 9.0) throw("the newest result is kept");
+        // The ring keeps the 8 newest (ids 2..9; the tick retires newest-first). Order inside a tick
+        // is an implementation detail, so assert the SET: exactly 2..9, the oldest (1) dropped.
+        for (uint v = 2; v <= 9; v++) {
+            bool found = false;
+            for (uint i = 0; i < Draw3D::g_debugTex.results.Length; i++)
+                if (double(Draw3D::g_debugTex.results[i]["id"]) == double(v)) found = true;
+            if (!found) throw("the ring keeps ids 2..9; " + v + " is missing");
+        }
+        for (uint i = 0; i < Draw3D::g_debugTex.results.Length; i++)
+            if (double(Draw3D::g_debugTex.results[i]["id"]) == 1.0) throw("the oldest result is dropped");
     }
 
     [Test]
@@ -316,7 +365,8 @@ namespace Tests {
         if (bool(o["described"])) throw("no export: not described");
         if (string(o["rendererReason"]) != "no_debug_export") throw("the renderer reason says which");
         auto e = o["bitmaps"][0];
-        if (e["desc"].GetType() != Json::Type::Null) throw("desc is null without a binding");
+        if (!(e["desc"] is null) && e["desc"].GetType() != Json::Type::Null)
+            throw("desc is null without a binding (a null value or a null handle)");
         if (string(e["plausible"]) != "unknown (no binding)") throw("the unknown label");
         // Vector mode scans too (spec 09 § Gating) and also makes no DLL call.
         f.dll.available = true;
@@ -463,29 +513,43 @@ namespace Tests {
         points.Add(a);
         points.Add(b);
         auto r = f.Call("sample", "points", points);
-        if (string(r["request"]["state"]) != "queued") throw("sample queues");
+        if (!bool(r["success"])) throw("sample dispatch failed: " + Json::Write(r, true));
+        if (string(r["output"]["request"]["state"]) != "queued") throw("sample queues");
         // The tick takes it; the REQUEST goes to the DLL from Render only.
         Draw3D::g_debugTex.Tick(2000.0);
         if (f.dll.requestCalls != 0) throw("op 4 belongs to Render");
         Draw3D::g_debugTex.BeforeDraw();
         if (f.dll.requestCalls != 1) throw("op 4 submitted before the draw");
+        // The mapping is in the submitted request: (0.5, 0.25) of 1920x1058 -> (960, 264), and the
+        // v=1.0 edge clamps to the last row rather than one past it.
+        if (f.dll.submittedX.Length != 2 || f.dll.submittedX[0] != 960 || f.dll.submittedY[0] != 264
+            || f.dll.submittedX[1] != 0 || f.dll.submittedY[1] != 1057)
+            throw("screen points map through the held texture (submitted): " + f.dll.submittedX[0] + ","
+                + f.dll.submittedY[0] + " " + f.dll.submittedX[1] + "," + f.dll.submittedY[1]);
         // Not ready yet, then ready: the values, texels (screen mapped through the held size) and raw.
         f.dll.samplesReady = 0;
         Draw3D::g_debugTex.Tick(2010.0);
-        if (string(Draw3D::g_debugTex.pending[0]["state"]) != "running") throw("still running while not ready");
+        if (string(Draw3D::g_debugTex.pending[0]["state"]) != "running")
+            throw("still running while not ready: " + Json::Write(Draw3D::g_debugTex.pending[0], true));
         f.dll.samplesReady = 1;
         f.dll.samplesCount = 2;
         f.dll.samplesFrame = 33;
         Draw3D::g_debugTex.Tick(2020.0);
-        auto done = Draw3D::g_debugTex.results[0];
-        if (string(done["state"]) != "done") throw("done when ready");
+        auto done = Draw3D::g_debugTex.results[Draw3D::g_debugTex.results.Length - 1];
+        if (string(done["state"]) != "done") throw("done when ready: " + Json::Write(done, true));
         auto s = done["output"]["samples"];
         if (s.Length != 2) throw("two samples");
-        if (double(s[0]["texel"][0]) != 960.0 || double(s[0]["texel"][1]) != 264.0)
-            throw("screen points map through the held texture: " + double(s[0]["texel"][0]) + "," + double(s[0]["texel"][1]));
+        // The output's texel is the DLL's authoritative read (the fake echoes 10, 20 - what the
+        // harness above checked is that the tool SUBMITTED the right texel).
+        if (double(s[0]["texel"][0]) != 10.0 || double(s[0]["texel"][1]) != 20.0)
+            throw("the sample echoes the texel actually read: " + double(s[0]["texel"][0]) + "," + double(s[0]["texel"][1]));
         if (string(s[0]["raw"]) != "0x3c23d70a" || string(s[0]["rawHi"]) != "0x0000005a") throw("raw bytes and stencil");
         if (float(double(s[0]["value"])) != 0.045f) throw("the decoded value");
         if (!s[0].HasKey("linearM")) throw("linearM on a depth format");
+        // The fixture's planes are the T17 probe pair (0.05 / 50000): z = nf / (n + d(f-n)).
+        double wantM = 0.05 * 50000.0 / (0.045 * (50000.0 - 0.05) + 0.05);
+        if (Math::Abs(double(s[0]["linearM"]) - wantM) > 0.01)
+            throw("linearM matches the finite reversed-Z form, got " + double(s[0]["linearM"]) + " want " + wantM);
         if (double(done["output"]["frame"]) != 33.0) throw("the copy frame");
         // A newer sample supersedes a pending one.
         f.ShowDone();
@@ -496,13 +560,15 @@ namespace Tests {
         f.Call("sample", "points", points);
         Draw3D::g_debugTex.Tick(3010.0);
         if (string(Draw3D::g_debugTex.results[Draw3D::g_debugTex.results.Length - 1]["reason"]) != "superseded")
-            throw("the older sample is superseded");
+            throw("the older sample is superseded: "
+                  + Json::Write(Draw3D::g_debugTex.results[Draw3D::g_debugTex.results.Length - 1], true));
         // A stalled readback times out: the window starts at the first poll after Render submitted it.
         Draw3D::g_debugTex.BeforeDraw();  // the superseding sample's op 4
         Draw3D::g_debugTex.Tick(4000.0);  // anchors the window
         Draw3D::g_debugTex.Tick(4600.0);  // 600 ms later: still nothing
         auto last = Draw3D::g_debugTex.results[Draw3D::g_debugTex.results.Length - 1];
-        if (string(last["reason"]) != "timeout") throw("timeout after 500 ms, got " + string(last["reason"]));
+        if (string(last["reason"]) != "timeout")
+            throw("timeout after 500 ms: " + Json::Write(last, true));
     }
 
     [Test]

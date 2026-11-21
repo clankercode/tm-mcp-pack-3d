@@ -682,7 +682,7 @@ def ensure_gallery(b, g7m):
         # T18: the map is reproducible now - the committed fixture first (fixture_map.stage_gallery),
         # a bridge build second (fixture_map.build_gallery) - then open it again.
         import fixture_map
-        fixture_map.ensure_gallery_map(print)
+        fixture_map.ensure_gallery_map(b, print)
         r = b.call("OpenMapInEditor", {"path": GALLERY_MAP, "waitMs": 3000})
     if not r.get("success"):
         raise AssertionError(f"OpenMapInEditor {GALLERY_MAP} failed: {r!r}")

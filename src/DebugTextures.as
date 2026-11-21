@@ -101,6 +101,10 @@ namespace Draw3D {
     // The probe's plausibility rule (docs/evidence/gallery-hyperz/probe/HzProbe-main.as).
     bool DebugPlausible(uint64 p) { return p > 0x10000 && p < uint64(0x7fffffffffff) && (p & 7) == 0; }
 
+    // A real JSON null. Json::Value() constructs an empty value that is NOT Type::Null, so outputs
+    // that mean "absent" (desc without a binding, held after hide) use this instead.
+    Json::Value@ DebugJsonNull() { return Json::Parse("null"); }
+
     // A hex string like "1640" or "0x1640" to a byte offset; -1 when malformed.
     int DebugParseHex(const string &in s) {
         string h = s.StartsWith("0x") || s.StartsWith("0X") ? s.SubStr(2) : s;
@@ -312,14 +316,19 @@ namespace Draw3D {
         }
 
         // screen [u, v] maps through the scene band like the depth test (spec 02 § The depth test):
-        // the whole backbuffer spans the whole held texture; texel points are used as they are.
+        // the whole backbuffer spans the whole texture, clamped to its edges (uv 1.0 is the last
+        // texel, not one past it); texel points are used as they are.
         int TexelX(double u) {
             if (space == "texel") return int(u);
-            return heldDesc is null ? 0 : int(Math::Floor(u * double(heldDesc["width"])));
+            if (heldDesc is null) return 0;
+            double w = double(heldDesc["width"]);
+            return int(Math::Clamp(Math::Floor(u * w), 0.0, w - 1.0));
         }
         int TexelY(double v) {
             if (space == "texel") return int(v);
-            return heldDesc is null ? 0 : int(Math::Floor(v * double(heldDesc["height"])));
+            if (heldDesc is null) return 0;
+            double h = double(heldDesc["height"]);
+            return int(Math::Clamp(Math::Floor(v * h), 0.0, h - 1.0));
         }
 
         // ---- Auto-off (spec 09 § show): as hide, with the reason recorded ----
@@ -355,27 +364,42 @@ namespace Draw3D {
                 else if (g_native.statsJson.HasKey("deviceLost")
                          && uint(double(g_native.statsJson["deviceLost"])) != heldDeviceLost) AutoOff("device_lost");
             }
-            for (int i = 0; i < int(pending.Length); i++) {
+            // Downward: retiring a request removes it from pending mid-loop, and a rising index
+            // would skip the element shifted into the just-vacated slot.
+            for (int i = int(pending.Length) - 1; i >= 0; i--) {
                 Json::Value@ req = pending[uint(i)];
                 if (string(req["state"]) == "queued") req["state"] = "running";
                 string action = string(req["action"]);
                 if (action == "list") {
                     DoList(req, nowMs);
                 } else if (action == "hide") {
+                    if (showReq !is null) {  // a pending show never survives the hide (spec 09 § hide)
+                        FinishFailed(showReq, "superseded", "", nowMs);
+                        @showReq = null;
+                        showFailCode = "";
+                        showFailPath = "";
+                    }
                     if (holding) AutoOff("hide");
                     else HideHeld();  // idempotent: release the DLL side even if only it held something
                     lastOffReason = "hide";
                     lastOffAtMs = nowMs;
                     auto o = Json::Object();
-                    o["held"] = Json::Value();  // hide is idempotent; nothing is held after it
+                    o["held"] = DebugJsonNull();  // hide is idempotent; nothing is held after it
                     FinishDone(req, o, nowMs);
                 } else if (action == "show") {
                     if (showReq !is null && showReq !is req) {
                         // show again replaces it (spec 09 § show): one texture is held at a time.
-                        FinishFailed(showReq, "superseded", "", nowMs);
-                        @showReq = null;
-                        showFailCode = "";
-                        showFailPath = "";
+                        // The pending loop runs newest-first, so the already-started show is only
+                        // superseded when THIS request is the newer one (ids are monotonic).
+                        if (double(showReq["id"]) < double(req["id"])) {
+                            FinishFailed(showReq, "superseded", "", nowMs);
+                            @showReq = null;
+                            showFailCode = "";
+                            showFailPath = "";
+                        } else {
+                            FinishFailed(req, "superseded", "", nowMs);
+                            continue;
+                        }
                     }
                     if (showReq is null) StartShow(req, nowMs);
                     if (showReq is req) {
@@ -455,7 +479,7 @@ namespace Draw3D {
                 uint64 ri = env.SafeRead(bmp, kDebugHopRenderInfo);
                 uint64 tex = DebugPlausible(ri) ? env.SafeRead(ri, kDebugHopTexture) : 0;
                 if (!DebugPlausible(tex)) tex = 0;
-                e["texture"] = tex == 0 ? Json::Value() : Json::Value("0x" + Text::Format("%llx", tex));
+                e["texture"] = tex == 0 ? DebugJsonNull() : Json::Value("0x" + Text::Format("%llx", tex));
                 if (tex == 0) {
                     e["reason"] = DebugPlausible(ri) ? "no texture" : "no render info";
                 }
@@ -472,8 +496,8 @@ namespace Draw3D {
                         e["reason"] = "rejected: " + dll.LastError();
                     }
                 } else if (tex != 0) {
-                    e["desc"] = Json::Value();
-                    e["viewable"] = Json::Value();
+                    e["desc"] = DebugJsonNull();
+                    e["viewable"] = DebugJsonNull();
                     e["plausible"] = "unknown (no binding)";
                 }
                 bitmaps.Add(e);
@@ -544,6 +568,9 @@ namespace Draw3D {
                 FinishFailed(req, "bad_value", "offset", nowMs);
                 return;
             }
+            // A new show replaces the current hold (spec 09 § show: one texture at a time). Not an
+            // auto-off event: the old view yields; the new one is described when Render walks it.
+            if (holding) HideHeld();
             heldOffset = off;
             heldAlias = name;
             modeWanted = req.HasKey("mode") ? string(req["mode"]) : "";
@@ -610,9 +637,11 @@ namespace Draw3D {
             bool depth = heldDesc !is null && DebugIsDepthFormat(uint(double(heldDesc["format"])));
             bool single = heldDesc !is null && uint(double(heldDesc["samples"])) == 1;
             float n = planesNear, f = planesFar;
-            if (!(n > 0 && f > n)) {
-                n = g_snap.cam is null ? 0.f : g_snap.cam.nearZ;
-                f = g_snap.cam is null ? 0.f : g_snap.cam.farZ;
+            // The snapshot is a handle and its camera may be absent (Inspect.as guards the same way);
+            // without planes, linearM is simply omitted.
+            if (!(n > 0 && f > n) && g_snap !is null && g_snap.cam !is null && g_snap.cam.ok) {
+                n = g_snap.cam.nearZ;
+                f = g_snap.cam.farZ;
             }
             for (uint i = 0; i < count && i < 8; i++) {
                 uint64 p = block + 16 + 20 * i;
@@ -702,7 +731,7 @@ namespace Draw3D {
                 if (ttlAtMs > 0) h["ttlRemainingSec"] = Math::Max(0.0, (ttlAtMs - double(Time::Now)) / 1000.0);
                 o["held"] = h;
             } else {
-                o["held"] = Json::Value();
+                o["held"] = DebugJsonNull();
             }
             if (lastOffReason.Length > 0) {
                 auto off = Json::Object();
@@ -710,9 +739,9 @@ namespace Draw3D {
                 off["atMs"] = lastOffAtMs;
                 o["lastOff"] = off;
             } else {
-                o["lastOff"] = Json::Value();
+                o["lastOff"] = DebugJsonNull();
             }
-            o["lastList"] = lastList is null ? Json::Value() : lastList;
+            o["lastList"] = lastList is null ? DebugJsonNull() : lastList;
             return o;
         }
 

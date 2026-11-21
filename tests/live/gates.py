@@ -7,6 +7,7 @@ Results are labelled with the spec 08 claim level (Observed / Exercised / Static
 """
 import json
 import math
+import os
 import sys
 import threading
 import time
@@ -660,9 +661,11 @@ G8_BOX = {"id": "m", "kind": "box", "min": [744, 9, 808], "max": [824, 20, 822],
 
 
 GALLERY_MAP = "MCP/gn-gallery.Map.Gbx"
-# gn-gallery itself reverts to Menu ~0.5 s after PlayMap (embedded items; observed on the lease),
-# so the solo context plays a plain local map file instead.
-SOLO_MAP = "Campaign-Summer2026-02.Map.Gbx"
+# gn-gallery itself reverts to Menu ~0.5 s after PlayMap (embedded items; observed on the lease), so the
+# solo context needs another map. It MUST be an Openplanet School mode map. Never an official campaign,
+# Training or TOTD map or a local copy: a copy keeps the official UID, and automated runs have submitted
+# leaderboard times (Max's rule, 2026-11-21). Unset, the solo step is skipped as not tested.
+SOLO_MAP = os.environ.get("DRAW3D_SOLO_SCHOOL_MAP", "")
 
 
 def ensure_gallery(b, g7m):
@@ -840,53 +843,13 @@ def g8(b):
                  f"{n.get('sceneDepthState')}, depth {(lw.get('depth') or {}).get('w')}x{(lw.get('depth') or {}).get('h')}, "
                  f"car-anchored box drawn {full} px → {'OK' if rows['test-drive'] else 'FAIL'}")
 
-        # solo play: PlayMap a plain local map (see SOLO_MAP), then try the paused frame there.
-        r = b.call("BackToMainMenu", {})
-        if not r.get("success") and "DIALOG" in json.dumps(r):
-            b.call("SaveMapFlow", {"save": False})
-            b.call("BackToMainMenu", {})
-        t0 = time.monotonic()
-        while time.monotonic() - t0 < 60 and b.ok("GetMode", {}).get("mode", "") != "Menu":
-            time.sleep(2.0)
-        pm = b.call("PlayMap", {"path": SOLO_MAP, "waitMs": 30000})
-        if not pm.get("success"):
-            raise AssertionError(f"PlayMap {SOLO_MAP} failed: {pm!r}")
-        mode = ""
-        t0 = time.monotonic()
-        while time.monotonic() - t0 < 90:  # unwind → menu → load → Race; ignore everything else
-            mode = b.ok("GetMode", {}).get("mode", "")
-            if mode == "Race":
-                break
-            time.sleep(2.0)
-        if mode != "Race":
-            raise AssertionError(f"PlayMap never reached Race (last mode {mode!r})")
-        world_scene(b, "t17-g8", [
-            {"id": "m", "kind": "sphere", "color": "#FF00FF",
-             "anchor": {"car": "viewed", "offset": [0, 1.0, 6]},
-             "radiusM": 0.8, "outlinePx": 0}])
-        time.sleep(4.0)
-        lw3, n3, _ = world_status(b)
-        png = ev.capture(b, d / "solo.png", hide_overlay=True)[0]
-        res.captures.append(png)
-        rows["solo"] = lw3.get("available") is True and n3.get("sceneDepthState") == 1
-        res.note(f"solo ({mode}): world available {lw3.get('available')} (reason '{lw3.get('reason')}'), state "
-                 f"{n3.get('sceneDepthState')}, depth {(lw3.get('depth') or {}).get('w')}x{(lw3.get('depth') or {}).get('h')} "
-                 f"→ {'OK' if rows['solo'] else 'FAIL'}")
-
-        # pause: ControlPause's programmatic in-game menu is the only pause the API has; it did not
-        # freeze the clocks (paused False — the tool's own UNPROVEN-live item). Record the freeze as
-        # not achievable, and what IS observable: the layer staying live with the menu up.
-        p = b.call("ControlPause", {"action": "pause", "holdMs": 400})
-        paused = bool((p.get("output") or {}).get("paused"))
-        b.call("ControlPause", {"action": "resume"})
-        time.sleep(1.0)
-        lw2, n2, _ = world_status(b)
-        png = ev.capture(b, d / "pause.png", hide_overlay=True)[0]
-        res.captures.append(png)
-        res.note(f"pause: paused {paused} (ControlPause's programmatic menu does not freeze the clocks "
-                 f"in this build — the tool's UNPROVEN-live item, observed false); with the menu up the "
-                 f"layer stayed available {lw2.get('available')}, state {n2.get('sceneDepthState')}")
-        rows["pause"] = None  # frozen-frame context unreachable without OS input; not claimed
+        # solo play: PlayMap a School mode map (see SOLO_MAP), then try the paused frame there.
+        if SOLO_MAP and "campaign" not in SOLO_MAP.lower():
+            g8_solo_and_pause(b, res, rows, d)
+        else:
+            rows["solo"] = rows["pause"] = None
+            res.note("solo + pause: NOT TESTED - no Openplanet School mode map configured "
+                     "(DRAW3D_SOLO_SCHOOL_MAP); official campaign maps and their copies are never used")
 
         # back to the editor for the close-out still on the strict metric.
         b.call("ControlValidation", {"action": "requestLeavePlayground"})
@@ -905,6 +868,62 @@ def g8(b):
             close(b, "t17-g8")
         except Exception:  # noqa: BLE001
             pass
+    return g8_finish(res, rows)
+
+
+def g8_solo_and_pause(b, res, rows, d):
+    """Solo play on SOLO_MAP (an Openplanet School mode map only), then the pause frame there."""
+    if "campaign" in SOLO_MAP.lower():  # belt and braces: never an official map (Max's rule)
+        raise AssertionError(f"refusing SOLO_MAP {SOLO_MAP!r}: official campaign maps are never used")
+    r = b.call("BackToMainMenu", {})
+    if not r.get("success") and "DIALOG" in json.dumps(r):
+        b.call("SaveMapFlow", {"save": False})
+        b.call("BackToMainMenu", {})
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 60 and b.ok("GetMode", {}).get("mode", "") != "Menu":
+        time.sleep(2.0)
+    pm = b.call("PlayMap", {"path": SOLO_MAP, "waitMs": 30000})
+    if not pm.get("success"):
+        raise AssertionError(f"PlayMap {SOLO_MAP} failed: {pm!r}")
+    mode = ""
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 90:  # unwind → menu → load → Race; ignore everything else
+        mode = b.ok("GetMode", {}).get("mode", "")
+        if mode == "Race":
+            break
+        time.sleep(2.0)
+    if mode != "Race":
+        raise AssertionError(f"PlayMap never reached Race (last mode {mode!r})")
+    world_scene(b, "t17-g8", [
+        {"id": "m", "kind": "sphere", "color": "#FF00FF",
+         "anchor": {"car": "viewed", "offset": [0, 1.0, 6]},
+         "radiusM": 0.8, "outlinePx": 0}])
+    time.sleep(4.0)
+    lw3, n3, _ = world_status(b)
+    png = ev.capture(b, d / "solo.png", hide_overlay=True)[0]
+    res.captures.append(png)
+    rows["solo"] = lw3.get("available") is True and n3.get("sceneDepthState") == 1
+    res.note(f"solo ({mode}): world available {lw3.get('available')} (reason '{lw3.get('reason')}'), state "
+             f"{n3.get('sceneDepthState')}, depth {(lw3.get('depth') or {}).get('w')}x{(lw3.get('depth') or {}).get('h')} "
+             f"→ {'OK' if rows['solo'] else 'FAIL'}")
+
+    # pause: ControlPause's programmatic in-game menu is the only pause the API has; it did not
+    # freeze the clocks (paused False — the tool's own UNPROVEN-live item). Record the freeze as
+    # not achievable, and what IS observable: the layer staying live with the menu up.
+    p = b.call("ControlPause", {"action": "pause", "holdMs": 400})
+    paused = bool((p.get("output") or {}).get("paused"))
+    b.call("ControlPause", {"action": "resume"})
+    time.sleep(1.0)
+    lw2, n2, _ = world_status(b)
+    png = ev.capture(b, d / "pause.png", hide_overlay=True)[0]
+    res.captures.append(png)
+    res.note(f"pause: paused {paused} (ControlPause's programmatic menu does not freeze the clocks "
+             f"in this build — the tool's UNPROVEN-live item, observed false); with the menu up the "
+             f"layer stayed available {lw2.get('available')}, state {n2.get('sceneDepthState')}")
+    rows["pause"] = None  # frozen-frame context unreachable without OS input; not claimed
+
+
+def g8_finish(res, rows):
     rows["replay"] = None
     res.note("replay: NOT TESTED — the lease exposes no replay loader (tm-control-mcp has no replay tool)")
     rows["render-scale-50"] = rows["render-scale-200"] = rows["aa-on"] = None
@@ -913,8 +932,9 @@ def g8(b):
              "video settings live in the profile Gbx). The strict metric is measured at 100 %.")
     # contexts recorded as None (pause/replay/render-scale) are explicitly not-tested with a reason,
     # which the brief allows; PASS requires every context that COULD be tested to pass.
+    # solo is None (not tested, with a reason) when no School mode map is configured.
     ok = bool(rows.get("editor")) and bool(rows.get("editor-strict")) and rows.get("test-drive") and \
-        rows.get("solo")
+        rows.get("solo") is not False
     res.verdict = "PASS" if ok else ("PARTIAL" if any(rows.values()) else "FAIL")
     res.claim = "Observed"
     res.stats = {"contexts": {k: (False if v is None else bool(v)) for k, v in rows.items()},

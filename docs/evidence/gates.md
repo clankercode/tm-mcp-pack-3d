@@ -1310,6 +1310,13 @@ map to hook.
 
 *Is the scene depth read at Present this frame's finished main-view depth, in every context?*
 
+> **Correction (2026-11-21, final review):** this run's solo-play context loaded `Campaign-Summer2026-02.Map.Gbx`. That is an
+> official campaign map, which breaks Max's rule: never automate on campaign, Training or TOTD maps or on copies of them,
+> because a copy keeps the official UID and can submit leaderboard times. The solo row below is withdrawn, and
+> `tests/live/gates.py` no longer has a campaign default. Solo play and pause now run only on an Openplanet School mode map
+> named by `DRAW3D_SOLO_SCHOOL_MAP`, and are recorded NOT TESTED when none is configured. The editor, editor-strict
+> and test-drive contexts carry the verdict.
+
 - editor: world available True (reason 'None'), state 1, depth 1920x1058 fmt 19, cut-edge medians over 3 stills L +0.11 / R -0.11 px (budget ≤ 1.0 px; the detector's own residual is ~±0.5 px, the probe's calibrated colour-vs-depth comparison measured 0.0-0.6 px) → OK
 - test-drive: world available True (reason 'None'), state 1, depth 1920x1058, car-anchored box drawn 7309 px → OK
 - solo (Race): world available True (reason 'None'), state 1, depth 1920x1058 → OK

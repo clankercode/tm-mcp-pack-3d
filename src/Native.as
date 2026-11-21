@@ -154,6 +154,96 @@ namespace Draw3D {
         return true;
     }
 
+    // R98 (G6): the loader's file access, behind a seam. A zip install has no bin/ on disk, so the
+    // content-addressed DLL is extracted once into the plugin's own storage folder and loaded from
+    // there; the DEV suite drives the extraction through a fake. No Dev:: memory on this path (the
+    // deferred-free hazard): IO and MemoryBuffer only.
+    interface NativeDllIo {
+        bool ZipInstall();
+        // Reads a plugin-relative text file (the zip's or the folder's contents); false when unreadable.
+        bool ReadPluginText(const string &in path, string &out text);
+        // A plugin-relative binary file, or null when unreadable.
+        MemoryBuffer@ ReadPluginBytes(const string &in path);
+        // The absolute path for a storage-relative path (the plugin's own storage folder).
+        string StoragePath(const string &in rel);
+        bool StorageExists(const string &in abs);
+        uint64 StorageFileSize(const string &in abs); // 0 when unreadable
+        bool StorageWriteAll(const string &in abs, MemoryBuffer@ bytes);
+        bool StorageMove(const string &in from, const string &in to);
+    }
+
+    class LiveNativeDllIo : NativeDllIo {
+        bool ZipInstall() {
+            auto self = Meta::ExecutingPlugin();
+            return self !is null && self.Type == Meta::PluginType::Zip;
+        }
+
+        bool ReadPluginText(const string &in path, string &out text) {
+            text = "";
+            try {
+                IO::FileSource fs(path);
+                text = fs.ReadToEnd();
+                return true;
+            } catch {
+                return false; // unreadable (missing or locked)
+            }
+        }
+
+        MemoryBuffer@ ReadPluginBytes(const string &in path) {
+            try {
+                IO::FileSource fs(path);
+                return fs.Read(fs.Size());
+            } catch {
+                return null; // unreadable (missing or locked)
+            }
+        }
+
+        string StoragePath(const string &in rel) { return IO::FromStorageFolder(rel); }
+
+        bool StorageExists(const string &in abs) { return IO::FileExists(abs); }
+
+        uint64 StorageFileSize(const string &in abs) {
+            try {
+                IO::File f(abs, IO::FileMode::Read);
+                uint64 size = f.Size();
+                f.Close();
+                return size;
+            } catch {
+                return 0; // unreadable
+            }
+        }
+
+        bool StorageWriteAll(const string &in abs, MemoryBuffer@ bytes) {
+            if (bytes is null) return false;
+            try {
+                int slash = abs.LastIndexOf("/");
+                if (slash > 0) {
+                    string parent = abs.SubStr(0, uint(slash));
+                    if (!IO::FolderExists(parent)) IO::CreateFolder(parent, true);
+                }
+                bytes.Seek(0); // write from the start, whatever position the read left
+                IO::File f(abs, IO::FileMode::Write);
+                f.Write(bytes);
+                f.Close();
+                return true;
+            } catch {
+                return false; // unwritable
+            }
+        }
+
+        bool StorageMove(const string &in from, const string &in to) {
+            try {
+                IO::Move(from, to);
+                return true;
+            } catch {
+                return false; // unmovable (locked by a mapped image, say)
+            }
+        }
+    }
+
+    // The loader's file seam; swapped only by the DEV suite (null means the live one, created lazily).
+    NativeDllIo@ g_dllIo;
+
     string PluginFolder() {
         auto self = Meta::ExecutingPlugin();
         if (self is null) return "";
@@ -162,13 +252,72 @@ namespace Draw3D {
         return path;
     }
 
-    // The artifact path, or "" with a reason.
+    // The artifact path, or "" with a reason (for callers that don't need the failure detail).
     string DllPath(string &out reason) {
+        string detail;
+        return DllPath(reason, detail);
+    }
+
+    // The artifact path, or "" with a reason and a specific detail (spec 07 § Loading the DLL step 4;
+    // R98/G6 for the zip branch). Folder installs read bin/ in place, unchanged. A zip install has no
+    // bin/ on disk, so the DLL named by the zip's bin/current.txt is extracted once into the plugin's
+    // own storage folder (write .tmp, size check, move) and the storage path is returned. An existing
+    // target is never overwritten: the name carries the content hash's first 8 hex, so "exists" means
+    // "the same bytes" (a pinned earlier generation may have it mapped). Every failure is dll_missing
+    // with a detail; the loader never throws.
+    string DllPath(string &out reason, string &out detail) {
         reason = "dll_missing";
+        detail = "";
+        NativeDllIo@ io = g_dllIo;
+        if (io is null) {
+            @io = LiveNativeDllIo();
+            @g_dllIo = io;
+        }
+        if (io.ZipInstall()) {
+            try {
+                string name;
+                if (!io.ReadPluginText("bin/current.txt", name)) {
+                    detail = "bin/current.txt unreadable in the zip";
+                    return "";
+                }
+                name = name.Trim();
+                if (!ValidDllName(name)) {
+                    detail = "bad dll name '" + name + "' in bin/current.txt";
+                    return "";
+                }
+                string target = io.StoragePath("bin/" + name);
+                if (!io.StorageExists(target)) {
+                    MemoryBuffer@ bytes = io.ReadPluginBytes("bin/" + name);
+                    if (bytes is null) {
+                        detail = "bin/" + name + " unreadable in the zip";
+                        return "";
+                    }
+                    string tmp = target + ".tmp";
+                    if (!io.StorageWriteAll(tmp, bytes)) {
+                        detail = "cannot write " + tmp;
+                        return "";
+                    }
+                    if (io.StorageFileSize(tmp) != bytes.GetSize()) {
+                        detail = "size mismatch extracting " + name;
+                        return "";
+                    }
+                    if (!io.StorageMove(tmp, target)) {
+                        detail = "cannot move " + tmp;
+                        return "";
+                    }
+                }
+                reason = "";
+                return target;
+            } catch {
+                detail = "zip extract failed: " + getExceptionInfo();
+                return "";
+            }
+        }
+        // Folder install (unchanged): read bin/current.txt in the plugin folder.
         string folder = PluginFolder();
-        if (folder.Length == 0) return "";
+        if (folder.Length == 0) { detail = "no plugin folder"; return ""; }
         string listing = folder + "bin/current.txt";
-        if (!IO::FileExists(listing)) return "";
+        if (!IO::FileExists(listing)) { detail = "no " + listing; return ""; }
         string name;
         try {
             IO::File f(listing, IO::FileMode::Read);
@@ -177,7 +326,8 @@ namespace Draw3D {
         } catch {
             return ""; // unreadable listing: dll_missing
         }
-        if (!ValidDllName(name) || !IO::FileExists(folder + "bin/" + name)) return "";
+        if (!ValidDllName(name)) { detail = "bad dll name '" + name + "'"; return ""; }
+        if (!IO::FileExists(folder + "bin/" + name)) { detail = "no bin/" + name; return ""; }
         reason = "";
         return folder + "bin/" + name;
     }
@@ -308,9 +458,12 @@ namespace Draw3D {
             if (libTried) return libReason.Length == 0;
             libTried = true;
             string why;
-            string path = DllPath(why);
+            string detail;
+            string path = DllPath(why, detail);
             if (path.Length == 0) {
                 libReason = why;
+                // R98 (G6): a specific log line for a specific load failure (which read or write failed).
+                warn("Draw3D: native renderer unavailable: " + why + (detail.Length > 0 ? " (" + detail + ")" : ""));
                 return false;
             }
             @lib = Draw3DLib();

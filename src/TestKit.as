@@ -216,6 +216,12 @@ namespace Tests {
         Reg("UnknownBuild_NoRead", UnknownBuild_NoRead);
         Reg("Native_GatesInOrder", Native_GatesInOrder);
         Reg("Native_FormatTableAndDllName", Native_FormatTableAndDllName);
+        Reg("Native_ZipDllExtractsToStorage", Native_ZipDllExtractsToStorage);
+        Reg("Native_ZipDllExistingTargetNotRewritten", Native_ZipDllExistingTargetNotRewritten);
+        Reg("Native_ZipDllBadNameGivesDllMissing", Native_ZipDllBadNameGivesDllMissing);
+        Reg("Native_ZipDllSizeMismatchGivesDllMissing", Native_ZipDllSizeMismatchGivesDllMissing);
+        Reg("Native_ZipDllUnreadableListingGivesDllMissing", Native_ZipDllUnreadableListingGivesDllMissing);
+        Reg("Native_DllPathFolderUnchanged", Native_DllPathFolderUnchanged);
         Reg("Native_BadFormatSwitchesToVector", Native_BadFormatSwitchesToVector);
         Reg("Native_RebindRequestRuns", Native_RebindRequestRuns);
         Reg("Native_RunningRequestAlwaysFinishes", Native_RunningRequestAlwaysFinishes);

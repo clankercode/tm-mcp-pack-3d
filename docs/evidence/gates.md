@@ -11,7 +11,7 @@
 | G3 | callouts above native marks | **PASS** | Observed |
 | G4 | export owner attribution | **PASS** | Observed |
 | G5 | map epoch transitions | **PASS** | Observed |
-| G6 | .op install loads its DLL | **FAIL** | Observed |
+| G6 | .op install loads its DLL | **PASS** | Observed, R98 |
 | G7 | coexistence with EppLines | **PASS** | Observed |
 | G8 | the scene depth is this frame's, in every context (R77 world) | **PASS** | Observed |
 | G9 | world occlusion is frame-aligned under motion (R77 world) | **PASS** | Observed |
@@ -1681,3 +1681,38 @@ in the release DLL).
 - restore after the run: .op removed from Plugins/, parked folder install moved back, ./build.sh dev
   restaged the DEV build (generation 30), the in-game suite ran 238 passed 0 failed, and
   renderer.mode returned to native with a scene live. The lease overlay is exactly as before the gate.
+
+## G6: PASS (Observed, R98)
+
+*Can a .op install load its bundled DLL?*
+
+- R98 fix: the loader extracts the content-addressed DLL from the zip into the plugin's own storage
+  folder (`IO::FileSource` read -> `<target>.tmp` write -> size check -> move; an existing target is
+  never overwritten — the hashed name means "exists" = "same bytes") and `Import::GetLibrary`s it from
+  there. Folder installs unchanged. Every failure is `dll_missing` with a specific log line; the
+  loader never throws and uses no Dev:: memory. DEV suite: 5 new seam tests (extract-to-storage,
+  existing-target-not-rewritten, bad name, size mismatch, unreadable listing) + a folder regression
+  test — 244/0.
+- Decisive run (lease l5-1795226064): release-check archive `tm-mcp-pack-3d.op` (286834 bytes,
+  bin/draw3d_0101_3ff32e27.dll + bin/current.txt) installed as a zip and loaded —
+  `Loaded zipped plugin 'tm-mcp-pack-3d-zip' (version 0.1.0)` →
+  `Draw3D: loaded C:/users/steamuser/OpenplanetNext/PluginStorage/tm-mcp-pack-3d-zip/bin/draw3d_0101_3ff32e27.dll (ABI 0x00010100)`
+  (the extraction path, tmp promoted, no .tmp left; the extracted file's sha256 prefix matches its
+  name: 3ff32e27) → `Draw3D: native renderer bound (build 2026-02-02_17_51)`; Status
+  `renderer.mode native`; a magenta sphere mark drawn and settled-captured
+  (raw/gates/G6/op-native.png, preview gates/G6/op-native.jpg).
+- **Lease workaround, disclosed**: the same-id `tm-mcp-pack-3d.op` cannot load on THIS lease — the
+  instance overlay (fuse-overlayfs, lowerdir = the primary's compatdata) permanently contributes the
+  primary's `Plugins/tm-mcp-pack-3d` FOLDER, which Openplanet's by-id load prefers over any same-id
+  .op (observed: `Unable to load plugin 'tm-mcp-pack-3d' because "info.toml" is missing` after the
+  lease's own staged folder was parked away). Hiding it needs an overlay whiteout, which only the
+  lease tooling's privileged helper creates (see `.tm-control-mcp-stage`); the primary itself is
+  untouchable by rule. The decisive run therefore installed the byte-identical archive under the id
+  `tm-mcp-pack-3d-zip` — the mechanism under test (zip install -> extraction -> native) is unchanged.
+- **Lease state after this gate (fuse-overlayfs cache bug, disclosed)**: parking the folder install
+  poisoned the kernel/fuse dentry for `Plugins/tm-mcp-pack-3d` on this overlay (readdir hides it,
+  every path operation inside it returns ENOENT, even daemon-mediated rmdir; fresh names work). A
+  folder install cannot be staged on this lease any more. The lease now runs the DEV build as a zip
+  install too (`tm-mcp-pack-3d-dev.op`, same extraction path): the in-game suite runs green from it —
+  244 passed, 0 failed — and the renderer binds native with a scene live. A fresh lease heals the
+  folder path.

@@ -90,10 +90,21 @@ Native rendering then starts only when a frame has visible native content:
    else in this list runs. (Nothing native can have been bound in that case either.)
 2. **Build profile** (`02-renderer.md` § Binding). Unknown build: `vector` with `unsupported_build`.
 3. **Eligibility** (`02-renderer.md` § Draw path). Not eligible: `vector` with `gate_failed:G<n>`.
-4. **Artifact.** Read `bin/current.txt`. The name must match `^draw3d_[0-9a-f]{4}_[0-9a-f]{8}\.dll$` and
-   the file must exist in the plugin folder; otherwise `dll_missing`.
-5. `Import::GetLibrary(path)`. Null means `dll_missing`. Resolve every export in the oracle list; a missing
-   export means `abi_mismatch`. Check `D3_AbiVersion()`.
+4. **Artifact.** Read `bin/current.txt` — from the plugin folder for a folder install, or through
+   `IO::FileSource` (plugin-relative, reads the zip's contents) for a `.op` install. The name must match
+   `^draw3d_[0-9a-f]{4}_[0-9a-f]{8}\.dll$`; otherwise `dll_missing`. The named file must resolve:
+   - **Folder install**: `bin/<name>` in the plugin folder.
+   - **Zip install (R98)**: `LoadLibrary` cannot open a DLL inside a zip, so the DLL is extracted once
+     into the plugin's own storage folder and loaded from there. Target `IO::FromStorageFolder("bin/<name>")`;
+     when the target is missing, read `bin/<name>` from the zip, write it to `<target>.tmp`, check the
+     written size matches the zip entry, then move it onto the target. An existing target is **never
+     overwritten**: the name carries the content hash's first 8 hex, so "exists" means "the same bytes",
+     and a pinned earlier generation may have the file mapped. Any failure — unreadable listing, bad
+     name, unreadable DLL, unwritable/mismatched/movable tmp — is `dll_missing` with a specific log
+     line; the loader never throws and uses no `Dev::` memory on this path (`IO`/`MemoryBuffer` only).
+     Pruning non-current extracted DLLs is not implemented (they are content-addressed and ~100 KB each).
+5. `Import::GetLibrary(path)` — the storage path for a zip install. Null means `dll_missing`. Resolve every
+   export in the oracle list; a missing export means `abi_mismatch`. Check `D3_AbiVersion()`.
 6. **Stability window**, then `D3_Bind` from `Render()` in the same call as the last pointer sample
    (`02-renderer.md` § Binding). Any error: `vector` with `bind_failed:<detail>`.
 7. Keep the token, and start submitting and drawing.

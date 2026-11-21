@@ -16,7 +16,7 @@
   "reason": "disabled_by_setting"
  },
  "worldMaskPx": 0,
- "overlayMaskPx": 78764,
+ "overlayMaskPx": 78757,
  "layersWorld": {
   "depth": {
    "format": 0,
@@ -52,7 +52,7 @@
    ],
    "fovDeg": 60
   },
-  "scene": "t9-e8c78c-a25",
+  "scene": "t9-accbbc-a25",
   "layer": "world",
   "layerAvailable": false,
   "objects": [
@@ -75,7 +75,7 @@
    },
    "targetDistance": 94.2509
   },
-  "frame": 16772,
+  "frame": 2163,
   "center": [
    784,
    14.5,
@@ -84,5 +84,5 @@
   "layerReason": "not_native"
  },
  "row": "A25",
- "at": "2026-11-21 17:13:22"
+ "at": "2026-11-21 18:14:10"
 }

@@ -1,0 +1,47 @@
+# T15 verify round 2 (2026-11-21): after f6d2948 (two compile fixes) — lease l6-1795244019, port 30600
+# Head f6d2948, DEV DLL draw3d_0101_2615feff.dll, pack generation 17.
+
+## Fresh loads (2): compile errors after 18:05
+0
+
+## DEV suite (both fresh windows identical)
+[   ScriptRuntime] [  LOG] [18:05:20.409] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 248 passed, 1 failed
+[   ScriptRuntime] [  LOG] [18:08:02.240] [tm-mcp-pack-3d]  SELFCHECK SUITE: tm-mcp-pack-3d, 248 passed, 1 failed
+[   ScriptRuntime] [ WARN] [18:05:20.351] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Native_WorldGateBlocksSceneDepth: a blocked frame reads no depth chain (2 reads: the two passing rounds), got 3
+[   ScriptRuntime] [ WARN] [18:08:02.181] [tm-mcp-pack-3d]  SELFCHECK FAIL: tm-mcp-pack-3d / Native_WorldGateBlocksSceneDepth: a blocked frame reads no depth chain (2 reads: the two passing rounds), got 3
+
+## pytest rows (combined run)
+1 failed, 2 passed, 202 deselected in 176.53s
+  FAILED test_a30_debugtextures - evidence.StaleGrab: grab stayed byte-identical to an earlier grab:
+    docs/evidence/raw/A30/colour-inset.png == docs/evidence/raw/A30/colour-inset-a0.png
+  (A18, A25 passed; the first combined attempt errored in the gallery fixture: fresh prefix had no
+   Documents/Trackmania/Maps dir, so the committed fixture could not be staged by the fast path and
+   the cold-editor build path exceeded the bridge's 40s subprocess cap on WaitUntil editorReady;)
+
+## pytest A30 rerun alone (protocol: rerun once)
+1 passed, 204 deselected in 135.40s
+
+## Status smoke (world scene up on MCP/gn-gallery, editor camera 784,24,784)
+
+native mode (world scene created, one green box):
+  renderer: {"world": {"depth": {"format": 19, "samples": 1, "h": 1058, "w": 1920}, "available": true, "overUi": true}, "mode": "native"}
+  layers.world.available = true, depth 1920x1058; native.worldSkipped = 0, sceneDepthState = 1 (bound)
+  (CreateScene's first response carried a transient warning "world layer unavailable (out_of_band:1920x1058)"
+   — the first publish tick raced the depth bind; Status one call later is available:true, sceneDepthChanges: 2)
+
+vector mode (Renderer setting = 2, as A25):
+  layers.world: {"depth": {"format": 0, "samples": 0, "h": 0, "w": 0}, "available": false, "reason": "not_native", "overUi": true}
+  renderer.mode = vector, renderer.reason = disabled_by_setting
+  → M1 behaviour: a vector renderer whose own reason (disabled_by_setting) is not a passthrough family
+    collapses to not_native.
+
+restored (Renderer setting = 0):
+  layers.world.available = true again, depth 1920x1058 format 19; smoke scene closed via CloseScene (no warnings).
+
+## Tooling flakes observed (not pack defects)
+
+1. build.sh managed reload: the ControlPlugin load call times out while the (successful) compile+suite
+   blocks the script engine; the plugin does load and the suite runs — build.sh just reports
+   "Managed reload failed ... timed out". tools/run-plugin-tests.sh aborts on build.sh's exit before its
+   log-wait loop; the suite result is still authoritative in Openplanet.log (used here).
+2. evidence.StaleGrab on A30 colour-inset in the combined run; passed alone on the rerun.

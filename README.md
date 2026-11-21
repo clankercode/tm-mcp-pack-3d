@@ -1,6 +1,10 @@
 # TM MCP Pack 3D (Draw3D)
 
-An Openplanet plugin for Trackmania 2020, intended to give agents temporary 3D marks through `tm-control-mcp`. The current `0.1.0` scaffold starts in vector mode but does not draw or register tools yet.
+An Openplanet plugin for Trackmania 2020 that gives agents and other plugins temporary 3D marks (boxes, spheres, rings, routes, callouts), through `tm-control-mcp` tools and plugin exports. Version `0.2.0` is ApiVersion 2. Every scene has a required `layer`:
+- `world` marks are hidden behind game geometry, using the game's own depth buffer.
+- `overlay` marks draw through everything.
+
+Marks draw natively through a bundled D3D11 DLL, or with a vector fallback. Consumers of ApiVersion 1 should read `docs/spec/consumer-migration-r77.md`.
 
 ## Local development
 

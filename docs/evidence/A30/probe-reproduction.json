@@ -1,0 +1,88 @@
+{
+ "p1_list_entry": {
+  "viewable": true,
+  "alias": "HyperZ",
+  "desc": {
+   "bindFlags": "0x48",
+   "format": 19,
+   "width": 1920,
+   "srvResult": 0,
+   "samples": 1,
+   "array": 1,
+   "formatName": "R32G8X24_TYPELESS",
+   "misc": "0x0",
+   "srvFormat": 21,
+   "mips": 1,
+   "height": 1058,
+   "usage": 0
+  },
+  "offset": "0x1640",
+  "plausible": "scene depth",
+  "texture": "0x305df52a0"
+ },
+ "p1_matches_t17": {
+  "formatName": {
+   "t17": "R32G8X24_TYPELESS",
+   "now": "R32G8X24_TYPELESS"
+  },
+  "width": {
+   "t17": 1920,
+   "now": 1920
+  },
+  "height": {
+   "t17": 1058,
+   "now": 1058
+  },
+  "mips": {
+   "t17": 1,
+   "now": 1
+  },
+  "array": {
+   "t17": 1,
+   "now": 1
+  },
+  "samples": {
+   "t17": 1,
+   "now": 1
+  },
+  "bindFlags": {
+   "t17": "0x48",
+   "now": "0x48"
+  },
+  "srvResult": {
+   "t17": 0,
+   "now": 0
+  }
+ },
+ "p2_samples": [
+  {
+   "value": 0.000714369,
+   "texel": [
+    960,
+    634
+   ],
+   "rawHi": "0x00000000",
+   "raw": "0x3a3b4484",
+   "linearM": 69.894,
+   "point": [
+    0.5,
+    0.6
+   ]
+  },
+  {
+   "value": 0.000297198,
+   "texel": [
+    576,
+    476
+   ],
+   "rawHi": "0x00000000",
+   "raw": "0x399bd148",
+   "linearM": 167.674,
+   "point": [
+    0.3,
+    0.45
+   ]
+  }
+ ],
+ "p2_note": "pillar 69.9 m (framing camera distance 70 m to the target it centres on), side ground 167.7 m; z = nf/(n + d(f-n)) with planes 0.05/50000"
+}

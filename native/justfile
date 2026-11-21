@@ -88,6 +88,8 @@ native-oracle-dev: native-build-dev
 native-render-dev: native-build-dev
     rm -rf build-dev/render-out && mkdir -p build-dev/render-out
     bash tools/wine-test.sh build-dev/draw3d_render.exe dist/dev-current.dll 'build-dev\render-out'
-    mkdir -p test/render/out && cp build-dev/render-out/*.png test/render/out/
+    # The debug scenarios mostly render float targets, which write_png skips: copy when there are any.
+    mkdir -p test/render/out && compgen -G "build-dev/render-out/*.png" >/dev/null \
+        && cp build-dev/render-out/*.png test/render/out/ || true
 
 native-all-dev: native-build-dev native-unit-dev native-lifecheck-dev native-loadcheck-dev native-oracle-dev native-render-dev

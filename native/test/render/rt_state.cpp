@@ -7,6 +7,8 @@
 #include "render_harness.h"
 #ifdef DRAW3D_DEBUG_TEXTURES
 #include "debug_textures.h"
+using draw3d::D3DebugPreview;
+using draw3d::D3DebugSamples;
 #endif
 
 namespace draw3d {
@@ -639,6 +641,10 @@ void state_restore_with_scene_depth() {
     CHECKF(draw(out) == D3_OK, "draw after re-set");
     take(after);
     SAME_REFS("after a pass following a re-set");
+    // Leave the context clean, as state_restore_sentinels does: the sentinel bindings (predicate
+    // included) are released with s at the end of this test, and a later suite's own draws (the MS
+    // content draws) do not rebind every slot, so a dangling binding drops them.
+    ctx->ClearState();
 #undef SAME_REFS
 #undef BASE
 }
@@ -715,6 +721,7 @@ void state_restore_with_debug_preview_and_sample() {
     CHECKF(draw(out) == D3_OK, "draw after hide: %s", D3_LastError());
     take(after);
     SAME_REFS("after hide");
+    ctx->ClearState();  // the sentinel bindings are released with s below; leave nothing dangling
     unsigned drawn = 0;
     if (out.read())
         for (unsigned y = 0; y < kSize; ++y)

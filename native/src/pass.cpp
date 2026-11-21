@@ -385,7 +385,9 @@ int32_t draw_frame(const PassInput &in, const PendingFrame *claimed, const D3Pac
 #ifdef DRAW3D_DEBUG_TEXTURES
     // The sample copy/map (spec 09 § sample) runs before the pass's own targets, so its MS readback draw
     // never disturbs them; it leaves t0 unbound again.
-    debug_readback(device, ctx);
+    const int dbgVar = debug_variant();
+    DebugPassObjects dbgPass{p.compositeVs, p.sampleLoad[dbgVar > 0 ? dbgVar : 1], p.noCull, p.opaque, p.off};
+    debug_readback(device, ctx, dbgPass);
 #endif
     Overlay &o = s.overlay;
     ctx->OMSetRenderTargets(1, &o.rtv, o.dsv);
@@ -400,7 +402,6 @@ int32_t draw_frame(const PassInput &in, const PendingFrame *claimed, const D3Pac
     // the pass's own targets, like the scene depth.
     debug_bind(ctx, width, height, h.nearZ, h.farZ, h.worldSlackM, h.worldSlackPerM);
     const bool dbgOcc = debug_occlude_on();
-    const int dbgVar = debug_variant();
 #else
     constexpr bool dbgOcc = false;
 #endif

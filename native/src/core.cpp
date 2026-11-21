@@ -316,6 +316,6 @@ extern "C" __declspec(dllexport) int32_t __cdecl D3_DebugTexture(uint32_t op, ui
     ApiGuard api;
     if (!api) return D3_ERR_STATE;
     if (!g.device) return fail(D3_ERR_STATE, "debug: not bound");
-    return debug_call(g.device, op, arg, io, bytes);
+    return debug_call(g.device, g.ctx, op, arg, io, bytes);
 }
 #endif

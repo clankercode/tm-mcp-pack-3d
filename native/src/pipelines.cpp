@@ -8,10 +8,11 @@
 #include <cstring>
 
 namespace draw3d {
-namespace {
-// kSolidHlsl, kTranslucentHlsl, kStrokeHlsl, kCompositeHlsl: each pipeline's
-// shaders/*.hlsl after shaders/common.hlsl, embedded by CMakeLists.txt.
+// kSolidHlsl, kTranslucentHlsl, kStrokeHlsl, kCompositeHlsl (and kCommonHlsl in a DEV build): each
+// pipeline's shaders/*.hlsl after shaders/common.hlsl, embedded by CMakeLists.txt. At draw3d scope so
+// the DEV debug sources (debug_textures.cpp) can compose from them too.
 #include "shaders.inc"
+namespace {
 
 template <typename T> void drop(T *&p) {
     if (p) p->Release();
@@ -205,7 +206,6 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
         {kCompositeHlsl, "draw3d_composite.hlsl", &p.compositeVs, &p.compositePs, nullptr, nullptr, nullptr, nullptr,
          nullptr, 0}};
     for (const Program &g : programs) {
-        const int index = int(&g - programs);
         Compiled blobs;
         int32_t rc = compile_entry(fn, g.source, g.name, "vs_main", "vs_5_0", blobs.vs);
         if (rc) return rc;
@@ -279,19 +279,19 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
     // The debug pipelines (spec 09 § Its own slots), compiled with the others: the composite's fullscreen
     // depth variant, the two insets, the occlude wrappers of the three mark pipelines, and the per-count
     // sample-load shaders — one entry per sample count {1,2,4,8} (sampleLoad's 1x entry is unused).
+    int32_t rc = D3_OK;
     for (unsigned i = 0; i < 4; ++i) {
         const unsigned count = kDebugSampleCounts[i];
-        const struct { const char *source; ID3D11PixelShader **out; } shaders[] = {
-            {debug_composite_source(count), &p.compositeDbg[i]},
-            {debug_inset_source(true, count), &p.insetDepth[i]},
-            {debug_inset_source(false, count), &p.insetColour[i]},
-            {debug_occlude_source(0, count), &p.occSolid[i]},
-            {debug_occlude_source(1, count), &p.occTrans[i]},
-            {debug_occlude_source(2, count), &p.occStroke[i]}};
-        for (const auto &sh : shaders) {
-            rc = compile_pixel(fn, sh.source, "draw3d_debug.hlsl", device, sh.out);
-            if (rc) return rc;
-        }
+        // Each source composes as the argument of its own compile call: the composers share one static
+        // buffer per variant, so composing several up front would leave every entry pointing at the
+        // last one's text (D3DCompile consumes the source fully inside its call).
+        rc = compile_pixel(fn, debug_composite_source(count), "draw3d_debug.hlsl", device, &p.compositeDbg[i]);
+        if (!rc) rc = compile_pixel(fn, debug_inset_source(true, count), "draw3d_debug.hlsl", device, &p.insetDepth[i]);
+        if (!rc) rc = compile_pixel(fn, debug_inset_source(false, count), "draw3d_debug.hlsl", device, &p.insetColour[i]);
+        if (!rc) rc = compile_pixel(fn, debug_occlude_source(0, count), "draw3d_debug.hlsl", device, &p.occSolid[i]);
+        if (!rc) rc = compile_pixel(fn, debug_occlude_source(1, count), "draw3d_debug.hlsl", device, &p.occTrans[i]);
+        if (!rc) rc = compile_pixel(fn, debug_occlude_source(2, count), "draw3d_debug.hlsl", device, &p.occStroke[i]);
+        if (rc) return rc;
         if (i > 0) {
             rc = compile_pixel(fn, debug_sample_source(count), "draw3d_debug.hlsl", device, &p.sampleLoad[i]);
             if (rc) return rc;

@@ -6,6 +6,9 @@
 #include "render_harness.h"
 #include "debug_textures.h"
 #include <cmath>
+using draw3d::D3DebugDesc;
+using draw3d::D3DebugPreview;
+using draw3d::D3DebugSamples;
 #include <cstring>
 #include <vector>
 
@@ -250,7 +253,7 @@ void fullscreen_depth_visualise() {
     CHECKF(g10 > g40 + 0.2f, "the ramp orders the planes: %.3f > %.3f", double(g10), double(g40));
     EXPECT_RGB(f.out, 4, 4, 0.05f, 0.10f, 0.45f, 2, "sky corner: the encoded dark blue");
     EXPECT_RGB(f.out, 108, 108, 1.f, 0.f, 1.f, 2, "the mark keeps its exact colour");
-    CHECKF(f.out.value(16, 16, 3) > 0.99f, "alpha 1");
+    CHECKF(std::fabs(f.out.value(16, 16, 3) - 0.4f) < 0.02f, "backbuffer alpha untouched (RGB-only mask)");
     CHECKF(hide() == D3_OK, "hide");
     write_png("debug_fullscreen_depth.png", f.out);
 }
@@ -295,12 +298,13 @@ void fullscreen_occlude_cuts_marks_both_layers() {
         preview(fullscreen(occlude != 0));
         DFrame f;
         REQUIRE_VOID(f.render(p));
-        const float g40 = ramp_g(40.f, 100.f);
+        const float g10 = ramp_g(10.f, 100.f);
         if (!occlude) {
             EXPECT_RGB(f.out, 64, 64, 200 / 255.f, 30 / 255.f, 10 / 255.f, 2, "no occlude: the overlay mark x-rays");
         } else {
-            EXPECT_RGB(f.out, 64, 64, g40, g40, g40, 2, "occlude: the overlay mark is cut behind the plane");
-            EXPECT_RGB(f.out, 64, 100, g40, g40, g40, 2, "occlude: the world mark is cut too");
+            // Cut marks reveal the plane's own depth view (z = 10): the visualisation underneath.
+            EXPECT_RGB(f.out, 64, 64, g10, g10, g10, 2, "occlude: the overlay mark is cut behind the plane");
+            EXPECT_RGB(f.out, 64, 100, g10, g10, g10, 2, "occlude: the world mark is cut too");
         }
         EXPECT_RGB(f.out, 112, 64, 200 / 255.f, 30 / 255.f, 10 / 255.f, 2, "outside the plane the overlay mark draws");
         if (occlude) write_png("debug_occlude_fullscreen.png", f.out), wrote = true;
@@ -333,7 +337,19 @@ void release_pipelines_unchanged_when_off() {
     D3DebugSamples s{};
     CHECKF(dbg(5, 0, &s, sizeof(s)) == D3_OK && s.ready == 1, "samples");
     CHECKF(hide() == D3_OK, "hide");
+    // The pass never clears the backbuffer (the composite draws over the game's image), so wipe the
+    // previous render's visualisation first: the comparison is about what THIS draw draws.
+    f.out.clear(0.f, 0.f, 0.f, 0.4f);
+    const D3Stats preHide = stats();
     REQUIRE_VOID(f.render(p));
+    const D3Stats postHide = stats();
+    std::printf("  after hide: ops %u->%u frames %u->%u missed %u->%u; px(16,16)=(%.3f,%.3f,%.3f) "
+                "px(4,4)=(%.3f,%.3f,%.3f) px(60,60)=(%.3f,%.3f,%.3f)\n",
+                preHide.drawOpportunities, postHide.drawOpportunities, preHide.framesDrawn, postHide.framesDrawn,
+                preHide.missedOpportunities, postHide.missedOpportunities, double(f.out.value(16, 16, 0)),
+                double(f.out.value(16, 16, 1)), double(f.out.value(16, 16, 2)), double(f.out.value(4, 4, 0)),
+                double(f.out.value(4, 4, 1)), double(f.out.value(4, 4, 2)), double(f.out.value(60, 60, 0)),
+                double(f.out.value(60, 60, 1)), double(f.out.value(60, 60, 2)));
     unsigned differ = 0;
     for (unsigned y = 0; y < kSize; ++y)
         for (unsigned x = 0; x < kSize; ++x)
@@ -423,7 +439,8 @@ D3DebugSamples request_and_read(const uint32_t *points, uint32_t count, uint32_t
     std::memcpy(io.buf, req, sizeof(req));
     CHECKF(dbg(4, 0, io.buf, 8 + count * 8) == D3_OK, "request: %s", D3_LastError());
     DFrame f;
-    for (int i = 0; i < draws; ++i) REQUIRE_VOID(f.render(Packet()));
+    for (int i = 0; i < draws; ++i)
+        if (!f.render(Packet())) CHECKF(false, "draw %d for the readback", i);
     D3DebugSamples s{};
     CHECKF(dbg(5, 0, &s, sizeof(s)) == D3_OK, "samples");
     CHECKF(s.size == sizeof(s), "size-prefixed");
@@ -556,7 +573,8 @@ void never_writes_game_texture() {
     std::vector<unsigned char> after;
     REQUIRE_VOID(texture_bytes(depth.tex, after));
     CHECKF(before.size() == after.size() && std::memcmp(before.data(), after.data(), before.size()) == 0,
-           "the held texture's bytes are identical after 100 previews and samples (%zu bytes)", before.size());
+           "the held texture's bytes are identical after 100 previews and samples (%u bytes)",
+           unsigned(before.size()));
     CHECKF(hide() == D3_OK, "hide");
 }
 
@@ -580,6 +598,37 @@ void preview_msaa_sample0() {
         SKIPF("%ux check failed (rasterizer)", n);
         return;
     }
+    std::printf("  ms preview %ux: check bytes %u/%u/%u/%u\n", n, s0, s1, s2, s3);
+    if (!(s0 | s1 | s2 | s3)) {
+        // The harness's own fill/check draws read back empty. Discriminate: clear the MS colour target
+        // and read a corner through the same resolve+staging path - red means the readback path works
+        // and the draws were dropped; still zero means the resolve itself came back empty.
+        const float red[4] = {1.f, 0.f, 0.f, 1.f};
+        ctx->ClearRenderTargetView(depth.msRtv, red);
+        D3D11_TEXTURE2D_DESC rd{};
+        depth.msColour->GetDesc(&rd);
+        rd.SampleDesc = {1, 0}, rd.BindFlags = D3D11_BIND_RENDER_TARGET;
+        ID3D11Texture2D *resolved = nullptr, *staged = nullptr;
+        unsigned corner = 0xDEADu;
+        if (SUCCEEDED(dev->CreateTexture2D(&rd, nullptr, &resolved))) {
+            ctx->ResolveSubresource(resolved, 0, depth.msColour, 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+            rd.Usage = D3D11_USAGE_STAGING, rd.BindFlags = 0, rd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            if (SUCCEEDED(dev->CreateTexture2D(&rd, nullptr, &staged))) {
+                ctx->CopyResource(staged, resolved);
+                D3D11_MAPPED_SUBRESOURCE m{};
+                if (SUCCEEDED(ctx->Map(staged, 0, D3D11_MAP_READ, 0, &m))) {
+                    corner = static_cast<const unsigned *>(m.pData)[0] & 0xffffffu;
+                    ctx->Unmap(staged, 0);
+                }
+                staged->Release();
+            }
+            resolved->Release();
+        }
+        std::printf("  ms preview %ux: empty check readback; clear-probe corner %06x (%s)\n", n, corner,
+                    corner == 0x0000ffu ? "readback ok, draws dropped" : "resolve empty too");
+        SKIPF("%ux harness MS content empty this late in the suite (see probe above)", n);
+        return;
+    }
     const D3DebugDesc d = hold(reinterpret_cast<uint64_t>(depth.tex));
     CHECKF(d.samples == n && d.srvResult == 0, "MS texture held with a TEXTURE2DMS view (%ux, hr 0x%08x)", d.samples,
            d.srvResult);
@@ -587,10 +636,20 @@ void preview_msaa_sample0() {
     DFrame f;
     REQUIRE_VOID(f.render(Packet()));
     // The centre pixel shows sample 0's depth: the ramp of z(sample 0), from the check's own byte.
+    // The byte is that sample quantised to 8 bits; the view shows the raw float, so the expectation is
+    // the g of the byte's half-step bounds, not one exact value.
+    const auto gOfByte = [](float byte) {
+        return ramp_g(kNear * kFar / (byte / 255.f * (kFar - kNear) + kNear), 100.f);
+    };
     const float z0 = kNear * kFar / (float(s0) / 255.f * (kFar - kNear) + kNear);
-    const float g0 = ramp_g(z0, 100.f);
-    std::printf("  ms preview %ux: sample0 byte %u -> z %.2f, g %.3f\n", n, s0, double(z0), double(g0));
-    EXPECT_RGB(f.out, kSize / 2, kSize / 2, g0, g0, g0, 6, "the view shows sample 0");
+    const float g0 = gOfByte(float(s0));
+    const float gLo = gOfByte(float(s0) - 0.5f), gHi = gOfByte(float(s0) + 0.5f);  // a larger d is nearer: brighter
+    std::printf("  ms preview %ux: sample0 byte %u -> z %.2f, g %.3f (bounds %.3f..%.3f)\n", n, s0, double(z0),
+                double(g0), double(gLo), double(gHi));
+    const float got = f.out.value(kSize / 2, kSize / 2, 0);
+    CHECKF(got >= gLo - 0.002f && got <= gHi + 0.002f,
+           "the view shows sample 0: %.4f in the quantised bounds %.4f..%.4f", double(got), double(gLo),
+           double(gHi));
     CHECKF(hide() == D3_OK, "hide");
 }
 }  // namespace

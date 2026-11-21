@@ -7,6 +7,8 @@ using namespace test;
 namespace {
 Api a, b;
 const Fixture *fixture;
+const char *dllPath = "";  // argv[1], for the reload check
+char dllBase[MAX_PATH];
 
 void idle(const Api &api) {
     const auto i = api.binding();
@@ -51,8 +53,8 @@ void releaseall_from_unbound_image_releases_bound() {
     CHECK(b.ReleaseAll() == D3_OK);
     CHECK(b.binding().state == D3_FRESH);
     CHECK(f.balanced());
-    CHECK(GetModuleHandleA("current.dll") == m);
-    a.module = LoadLibraryA("dist/current.dll");
+    CHECK(GetModuleHandleA(dllBase) == m);  // pinned by the registry, not by the loader
+    a.module = LoadLibraryA(dllPath);
     CHECK(a.module == m);
     idle(a);
 }
@@ -779,8 +781,16 @@ void debug_hold_released_on_hide_detach_releaseall_device_loss_rebind() {
         SKIP("D3_DebugTexture (release DLL)");
         return;
     }
-    const auto refsBack = [](Fake &f) {
-        return f.sceneDepthA.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1 && f.balanced();
+    // While the binding is live, colour/depth/rtv/dsv hold references by design; the hold must leave
+    // only the frame constants' buffer reference (the binding's own, never the hold's two).
+    const auto holdReleased = [](Fake &f) {
+        return f.sceneDepthA.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1 &&
+            f.pipeline[kFakeBuffer].count.refs == 2;
+    };
+    // After full teardown: every counted object back to its baseline.
+    const auto holdGone = [](Fake &f) {
+        return f.sceneDepthA.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1 &&
+            f.pipeline[kFakeBuffer].count.refs == 1 && f.balanced();
     };
     {   // hide (op 2 with arg 0), and a new op 2 replacing the hold.
         auto f = fixture->make();
@@ -793,9 +803,8 @@ void debug_hold_released_on_hide_detach_releaseall_device_loss_rebind() {
         CHECK(DBG(2, &f.sceneDepthB.iface, &io[1]) == D3_OK);  // a new hold releases the old one
         CHECK(f.sceneDepthA.count.refs == 1 && f.sceneDepthB.count.refs == 2);
         CHECK(DBG(2, nullptr, &io) == D3_OK);  // hide
-        CHECK(refsBack(f));
-        CHECK(a.Detach(token) == D3_OK);
-        CHECK(refsBack(f));
+        CHECK(holdReleased(f));
+        CHECK(a.Detach(token) == D3_OK && holdGone(f));
         idle(a);
     }
     {   // D3_ReleaseAll through another image's bind.
@@ -806,8 +815,8 @@ void debug_hold_released_on_hide_detach_releaseall_device_loss_rebind() {
         CHECK(DBG(2, &f.sceneDepthA.iface, &io) == D3_OK);
         CHECK(f.sceneDepthA.count.refs == 2);
         CHECK(bind(b, f, second) == D3_OK);  // releases every image's binding-held object
-        CHECK(f.sceneDepthA.count.refs == 1 && f.balanced());
-        CHECK(b.Detach(second) == D3_OK);
+        CHECK(f.sceneDepthA.count.refs == 1 && f.pipeline[kFakeSRV].count.refs == 1);
+        CHECK(b.Detach(second) == D3_OK && holdGone(f));
         idle(a);
     }
     {   // Device loss.
@@ -818,7 +827,7 @@ void debug_hold_released_on_hide_detach_releaseall_device_loss_rebind() {
         CHECK(DBG(2, &f.sceneDepthA.iface, &io) == D3_OK);
         f.removed = DXGI_ERROR_DEVICE_REMOVED;
         CHECK(a.DrawNow(token) == D3_ERR_DEVICE_LOST);
-        CHECK(refsBack(f));
+        CHECK(holdGone(f));
         idle(a);
     }
     {   // A rebind of the same image.
@@ -828,8 +837,8 @@ void debug_hold_released_on_hide_detach_releaseall_device_loss_rebind() {
         DbgDesc io;
         CHECK(DBG(2, &f.sceneDepthA.iface, &io) == D3_OK);
         CHECK(bind(a, f, again) == D3_OK);
-        CHECK(refsBack(f));
-        CHECK(a.Detach(again) == D3_OK);
+        CHECK(holdReleased(f));
+        CHECK(a.Detach(again) == D3_OK && holdGone(f));
         idle(a);
     }
 }
@@ -908,6 +917,13 @@ void debug_validation_before_com() {
 
 int main(int argc, char **argv) {
     REQUIRE(argc == 4);
+    dllPath = argv[1];
+    {
+        const char *slash = std::strrchr(argv[1], '\\');
+        const char *slash2 = std::strrchr(argv[1], '/');
+        if (!slash || (slash2 && slash2 > slash)) slash = slash2;
+        std::snprintf(dllBase, sizeof(dllBase), "%s", (slash ? slash + 1 : argv[1]));
+    }
     REQUIRE(a.open(argv[1]));
     // T18: optional in a release DLL; the DEV DLL exports it (loadcheck owns the oracle split).
     debugTexture = reinterpret_cast<DebugTextureFn>(GetProcAddress(a.module, "D3_DebugTexture"));

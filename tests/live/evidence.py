@@ -16,7 +16,9 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 EVIDENCE = ROOT / "docs" / "evidence"
 RAW = EVIDENCE / "raw"  # full-resolution PNG grabs (gitignored); committed evidence is the JPEG preview
-CAPTURE = ROOT.parent / "tm-control-mcp" / "tools" / "tm_capture.py"
+import conftest  # same directory; pytest imports it first. tm-control-mcp sits beside the MAIN
+# checkout, and a worktree's parent is .claude/worktrees/ - conftest resolves it through git.
+CAPTURE = conftest.MY_PLUGINS / "tm-control-mcp" / "tools" / "tm_capture.py"
 
 
 def lease_instance():
@@ -99,14 +101,18 @@ class StaleGrab(RuntimeError):
     pass
 
 
-def capture(bridge, out, frames=1, interval_ms=500, hide_overlay=True, retries=4):
+def capture(bridge, out, frames=1, interval_ms=500, hide_overlay=True, retries=4, stale_ok=False):
     """Window-grab the lease into `out` (a .png path, or a prefix for frames > 1). Returns the written paths.
 
     A live game view never repeats byte for byte (a static editor view changes ~1.4 M px between grabs 0.5 s
     apart, l5 2026-11-20), so a grab identical to ANY earlier grab in this run is the Wine/X window buffer not
-    yet updated: it is retried, and StaleGrab is raised if it stays identical."""
+    yet updated: it is retried, and StaleGrab is raised if it stays identical. stale_ok=True skips the check
+    for views that legitimately repeat: the DEV depth view is deterministic (no game dither/noise), so a
+    static scene under it can grab byte-identical twice."""
     for attempt in range(retries + 1):
         paths = _capture_once(bridge, out, frames, interval_ms, hide_overlay)
+        if stale_ok:
+            return paths
         sums = [pixel_md5(p) for p in paths]
         dupes = [(p, SEEN[h]) for p, h in zip(paths, sums) if h in SEEN] + \
                 [(p, q) for i, (p, h) in enumerate(zip(paths, sums)) for q, g in zip(paths[:i], sums[:i]) if g == h]

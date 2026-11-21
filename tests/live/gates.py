@@ -200,14 +200,14 @@ def project(b, pts):
     return b.ok("Draw3D.Project", {"points": pts})["points"]
 
 
-def settled(b, out, expect_mark=None, settle_s=4.0):
+def settled(b, out, expect_mark=None, settle_s=4.0, stale_ok=False):
     """A window grab after the capture path has caught up. Wine/X window grabs lag scene changes by up to ~3 s
     (seen live: the native counters switch at once, yet a grab 1.5 s later shows the previous state), so wait, grab
     twice, and require the two to agree; with expect_mark, also require the magenta mark's presence to match."""
     time.sleep(settle_s)
     for attempt in range(4):
-        p1 = ev.capture(b, out.with_name(out.stem + f"-a{attempt}" + out.suffix))[0]
-        p2 = ev.capture(b, out)[0]
+        p1 = ev.capture(b, out.with_name(out.stem + f"-a{attempt}" + out.suffix), stale_ok=stale_ok)[0]
+        p2 = ev.capture(b, out, stale_ok=stale_ok)[0]
         m1, m2 = int(magenta(rgb(p1)).sum()), int(magenta(rgb(p2)).sum())
         agree = abs(m1 - m2) <= max(50, 0.02 * max(m1, m2))
         if agree and (expect_mark is None or (m2 > 200) == expect_mark):

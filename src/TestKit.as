@@ -261,6 +261,7 @@ namespace Tests {
         Reg("DebugTex_DevMemBlockOnce", DebugTex_DevMemBlockOnce);
         Reg("DebugTex_StatusAndWarnings", DebugTex_StatusAndWarnings);
         Reg("DebugTex_StopFailsPending", DebugTex_StopFailsPending);
+        Reg("DebugTex_LiveSeamsRestored", DebugTex_LiveSeamsRestored);
     }
 
     Json::Value@ RunAll() {

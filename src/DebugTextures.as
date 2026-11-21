@@ -276,6 +276,11 @@ namespace Draw3D {
                 showFailPath = "mode";
                 return false;
             }
+            if (occlude && want != "depth-fullscreen") {  // e.g. occlude on a colour texture's default
+                showFailCode = "bad_state";
+                showFailPath = "occlude";
+                return false;
+            }
             holding = true;
             heldTexture = tex;
             @heldDesc = desc;
@@ -637,6 +642,10 @@ namespace Draw3D {
             bool depth = heldDesc !is null && DebugIsDepthFormat(uint(double(heldDesc["format"])));
             bool single = heldDesc !is null && uint(double(heldDesc["samples"])) == 1;
             float n = planesNear, f = planesFar;
+            if (req.HasKey("planes")) {  // the sample's own planes override the show's (spec 09 § sample)
+                n = float(double(req["planes"][0]));
+                f = float(double(req["planes"][1]));
+            }
             // The snapshot is a handle and its camera may be absent (Inspect.as guards the same way);
             // without planes, linearM is simply omitted.
             if (!(n > 0 && f > n) && g_snap !is null && g_snap.cam !is null && g_snap.cam.ok) {
@@ -885,10 +894,9 @@ namespace Draw3D {
             if (input.HasKey("occlude") && bool(input["occlude"]) && m != "depth-fullscreen")
                 return Err("bad_state", "occlude applies to depth-fullscreen only.", "occlude",
                     "Drop occlude or use mode depth-fullscreen.");
-        } else if (input.HasKey("occlude") && bool(input["occlude"])) {
-            return Err("bad_state", "occlude applies to depth-fullscreen only.", "occlude",
-                "Set mode depth-fullscreen too.");
         }
+        // occlude without a mode is fine: a depth texture defaults to depth-fullscreen (HoldNow
+        // rejects the combination a colour format resolves to).
         if (input.HasKey("contourM")) {
             double c = double(input["contourM"]);
             if (c != 0 && (!(c >= 0.5) || c > 1000))
@@ -943,6 +951,14 @@ namespace Draw3D {
         }
         if (input.HasKey("space") && string(input["space"]) != "screen" && string(input["space"]) != "texel")
             return Err("bad_value", "space is screen or texel.", "space", "Default screen.");
+        if (input.HasKey("planes")) {  // same shape as show's (SamplesOutput reads it unguarded)
+            auto p = input["planes"];
+            if (p.GetType() != Json::Type::Array || p.Length != 2)
+                return Err("bad_value", "planes is [near, far].", "planes", "Default: the world layer's mapping.");
+            double n = double(p[0]), f = double(p[1]);
+            if (!(n > 0) || !(f > n))
+                return Err("bad_value", "planes is [near, far] with 0 < near < far.", "planes", "");
+        }
         if (input.HasKey("sampleIndex")) {
             double si = double(input["sampleIndex"]);
             if (si != Math::Floor(si) || si < 0)

@@ -156,6 +156,11 @@ namespace Tests {
         for (uint i = 0; i < keys.Length; i++) {
             if (!s.HasKey(keys[i])) throw("Status lacks " + keys[i] + ": " + Json::Write(s));
         }
+#if DEV
+        // T18 (spec 09 § Status): the DEV build carries the debug view's block; a release build omits it.
+        if (!s.HasKey("debugTextures") || !s["debugTextures"].HasKey("available"))
+            throw("DEV Status lacks debugTextures.available: " + Json::Write(s));
+#endif
         string mode = string(s["renderer"]["mode"]);
         if (mode != "vector" && mode != "native") throw("Status renderer.mode: " + mode);
         if (bool(s["capture"]["nativeScreenshot"]) || string(s["capture"]["recommended"]) != "window grab")

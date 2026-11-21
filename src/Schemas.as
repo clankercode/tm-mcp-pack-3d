@@ -109,6 +109,9 @@ namespace Draw3D {
         if (tool == "SamplePath") return kDescSamplePath;
         if (tool == "Project") return kDescProject;
         if (tool == "Demo") return kDescDemo;
+#if DEV
+        if (tool == "DebugTextures") return kDescDebugTextures;  // T18 (spec 09): the surface lives in DebugTextures.as
+#endif
         return "";
     }
 
@@ -119,7 +122,11 @@ namespace Draw3D {
             : tool == "GetScene" ? kInputGetScene : tool == "ListScenes" ? kInputListScenes
             : tool == "CloseScene" ? kInputCloseScene : tool == "Inspect" ? kInputInspect
             : tool == "SamplePath" ? kInputSamplePath : tool == "Project" ? kInputProject
-            : tool == "Demo" ? kInputDemo : "";
+            : tool == "Demo" ? kInputDemo
+#if DEV
+            : tool == "DebugTextures" ? kInputDebugTextures
+#endif
+            : "";
         if (text.Length == 0) return null;
         auto schema = Json::Parse(text);
         if (tool == "CreateScene" || tool == "ApplyScene") schema["$defs"] = Json::Parse(kObjectDefs);
@@ -137,6 +144,15 @@ namespace Draw3D {
             meta["output_schema"] = outputs[kToolNames[i]];
             tools[kToolNames[i]] = meta;
         }
+#if DEV
+        // T18 (spec 09 § Gating): the DEV tool rides along only in DEV builds.
+        for (uint i = 0; i < kDevToolNames.Length; i++) {
+            auto meta = Json::Object();
+            meta["annotations"] = Json::Parse(kAnnotationsDebugTextures);
+            meta["output_schema"] = Json::Parse(kOutputDebugTextures);
+            tools[kDevToolNames[i]] = meta;
+        }
+#endif
         return tools;
     }
 }

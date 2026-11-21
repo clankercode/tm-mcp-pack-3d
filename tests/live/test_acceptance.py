@@ -1275,3 +1275,163 @@ def test_a29_motion_clip_fast_pan_route(gallery, run_token):
         assert ok, {"measured": measured, "worst": worst}
     finally:
         b.call("Draw3D.CloseScene", {"scene": scene})
+
+
+# ---- A30 (T18, spec 08; ruling 2026-11-21: list must contain the profile's HyperZ alias offset) ---------------
+
+HYPERZ_OFFSET = "0x1640"  # this build's profile alias (BuildProfiles.as sceneDepth[0]); the profile owns it
+
+
+def _dbg(b, payload):
+    """One Draw3D.DebugTextures call; asserts the tool exists (a DEV staging carries the DEV DLL)."""
+    r = b.call("Draw3D.DebugTextures", payload)
+    assert r.get("success"), r
+    return r["output"]
+
+
+def _dbg_result(b, request_id, want="done", timeout_s=20.0):
+    """Poll {action: result} until the request leaves the queue (the publish tick drives it)."""
+    t0 = time.monotonic()
+    state = None
+    while time.monotonic() - t0 < timeout_s:
+        out = _dbg(b, {"action": "result", "request": request_id})
+        state = out["request"]["state"]
+        if state == want or state == "failed":
+            return out
+        time.sleep(0.5)
+    raise AssertionError(f"request {request_id} stayed {state} for {timeout_s:.0f}s")
+
+
+def _srgb(x):
+    """The DEV view's sky colour, encoded for the UNORM backbuffer like the composite."""
+    def one(v):
+        return 12.92 * v if v <= 0.0031308 else 1.055 * (v ** (1 / 2.4)) - 0.055
+    return tuple(int(round(255 * one(v))) for v in x)
+
+
+def test_a30_debugtextures(gallery, run_token):
+    b = gallery
+    scene = f"{run_token}-a30"
+    st0 = ev.status(b)
+    if "debugTextures" not in st0:
+        pytest.skip("no debugTextures in Status: this staging is not a DEV build")
+    try:
+        ensure_native(b)
+        create(b, scene, CANONICAL, fade=0)
+        G.wait_native(b, 40)
+        normal = grab(b, "A30", "normal", expect_mark=None)  # the game frame with the marks
+
+        # -- list: the profile's HyperZ alias offset with a depth format at scene size -------------------
+        listing = _dbg_result(b, _dbg(b, {"action": "list"})["request"]["id"])
+        assert listing["request"]["state"] == "done", listing
+        lout = listing["output"]
+        by_offset = {e["offset"]: e for e in lout["bitmaps"]}
+        assert HYPERZ_OFFSET in by_offset, {"offsets": sorted(by_offset), "ruling": "profile HyperZ 0x1640"}
+        hyperz = by_offset[HYPERZ_OFFSET]
+        assert hyperz.get("alias") == "HyperZ", hyperz
+        desc = hyperz["desc"]
+        assert desc["formatName"].startswith(("R32G8X24", "R24G8", "R32_TYPELESS", "R16_TYPELESS")), desc
+        vp = st0.get("native") or {}
+        assert abs(desc["width"] - vp.get("overlayW", 0)) <= 8 and abs(desc["height"] - vp.get("overlayH", 0)) <= 8, desc
+        assert hyperz["viewable"] is True and hyperz["plausible"] == "scene depth", hyperz
+
+        # -- show name HyperZ: the default mode is depth-fullscreen and it replaces the image ------------
+        shown = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ"})["request"]["id"])
+        assert shown["request"]["state"] == "done", shown
+        sout = shown["output"]
+        assert sout["mode"] == "depth-fullscreen" and sout["alias"] == "HyperZ", sout
+        held = ev.status(b)["debugTextures"]["held"]
+        assert held and held["mode"] == "depth-fullscreen" and held["alias"] == "HyperZ", held
+        full = grab(b, "A30", "fullscreen")
+
+        fim, nim = _im(full), _im(normal)
+        h, w = fim.shape[:2]
+        # Sky: the encoded dark blue (0.05, 0.10, 0.45) within +-2 LSB.
+        sky = _srgb((0.05, 0.10, 0.45))
+        midsky = np.median(fim[: h // 6].reshape(-1, 3), axis=0)
+        assert all(abs(int(midsky[i]) - sky[i]) <= 2 for i in range(3)), {"sky": midsky.tolist(), "want": sky}
+        # The game's own colours are gone: outside the marks, pixels differ from the normal frame.
+        changed = np.abs(fim.astype(int) - nim.astype(int)).sum(axis=2) > 6
+        markish = G.gh.pillar_mask(nim) | G.magenta(nim)
+        diff = changed & ~markish
+        assert diff.mean() >= 0.95, {"differFrac": float(diff.mean())}
+        # Grey falls with distance: the pillar (near) is brighter than the far ground strip.
+        grey = fim[..., 0].astype(int)
+        sil = G.gh.pillar_mask(nim)
+        ground = changed[3 * h // 4:, :] & ~G.magenta(nim)[3 * h // 4:, :]
+        nearPx = int(np.median(grey[sil])) if sil.any() else 0
+        farPx = int(np.median(fim[3 * h // 4:, :, 0][ground])) if ground.any() else 0
+        assert sil.sum() > 200 and nearPx > farPx + 10, {"near": nearPx, "far": farPx, "silPx": int(sil.sum())}
+        # -- occlude: a world box half behind the pillar is cut ------------------------------------------
+        b.ok("Draw3D.CloseScene", {"scene": scene})
+        _box_world_scene(b, scene, [G.G8_BOX])
+        G.wait_native(b, 40)
+        occ = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ", "occlude": True})["request"]["id"])
+        assert occ["request"]["state"] == "done" and occ["output"]["occlude"] is True, occ
+        time.sleep(1.0)
+        ograb = grab(b, "A30", "occlude")
+        mo = _mask(ograb)
+        sil = G.gh.pillar_mask(_im(ograb))
+        proj, inside = int(mo.sum()), int((mo & sil).sum())
+        assert proj > 2000 and inside <= 0.005 * proj, {"proj": proj, "inside": inside}
+
+        # -- a scene-colour bitmap in color-inset --------------------------------------------------------
+        colour = next((e for e in lout["bitmaps"] if e.get("plausible") == "scene colour"), None)
+        corr = None
+        if colour is None:
+            record("A30", result="PASS", colourInset="not tested",
+                   note="no scene-colour bitmap in list on this lease")
+        else:
+            cin = _dbg_result(b, _dbg(b, {"action": "show", "offset": colour["offset"], "mode": "color-inset"})["request"]["id"])
+            assert cin["request"]["state"] == "done", cin
+            cgrab = grab(b, "A30", "colour-inset")
+            cim, rim = _im(cgrab), _im(normal)
+            rect = cin["output"]["rect"]
+            y0, y1 = int(rect[1] * cim.shape[0]), int(rect[3] * cim.shape[0])
+            x0, x1 = int(rect[0] * cim.shape[1]), int(rect[2] * cim.shape[1])
+            inset, ref = cim[y0:y1, x0:x1].astype(float), rim[y0:y1, x0:x1].astype(float)
+            a = inset - inset.mean()
+            bb = ref - ref.mean()
+            corr = float((a * bb).sum() / np.sqrt((a * a).sum() * (bb * bb).sum()))
+            band = np.abs(cim[:y0, :].astype(int) - rim[:y0, :].astype(int)).sum(axis=2)
+            assert corr >= 0.8 and int(band.max(initial=0)) <= 6, {"corr": corr, "bandMax": int(band.max(initial=0))}
+            _dbg_result(b, _dbg(b, {"action": "hide"})["request"]["id"])
+
+        # -- sample: sky, a near point, a far point ------------------------------------------------------
+        b.ok("Draw3D.CloseScene", {"scene": scene})
+        shown = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ"})["request"]["id"])
+        assert shown["request"]["state"] == "done", shown
+        projPts = b.ok("Draw3D.Project", {"points": [[784, 16, 784], [784, 10, 1100]]})["points"]
+        nearUv = list(projPts[0].get("screen", [0.5, 0.5]))
+        farUv = list(projPts[1].get("screen", [0.5, 0.5]))
+        smp = _dbg_result(b, _dbg(b, {"action": "sample", "points": [[0.5, 0.03], nearUv, farUv]})["request"]["id"])
+        assert smp["request"]["state"] == "done", smp
+        ss = smp["output"]["samples"]
+        assert abs(ss[0]["value"]) < 1e-6, ss[0]  # sky: d = 0
+        nearLin = ss[1].get("linearM")
+        assert nearLin is not None and nearLin > 0, ss[1]
+        assert ss[2].get("linearM", 0) > nearLin + 10, ss[2]  # the far point reads farther
+
+        # -- auto-off: hide, then ttl -------------------------------------------------------------------
+        _dbg_result(b, _dbg(b, {"action": "hide"})["request"]["id"])
+        time.sleep(1.0)
+        after = grab(b, "A30", "after-hide")
+        a0 = _im(after).astype(int)
+        n0 = _im(normal).astype(int)
+        same = float((np.abs(a0 - n0).sum(axis=2) <= 6).mean())
+        heldSt = ev.status(b)["debugTextures"]["held"]
+        assert heldSt["held"] is None and heldSt["lastOff"]["reason"] == "hide", heldSt
+        ttl = _dbg_result(b, _dbg(b, {"action": "show", "name": "HyperZ", "ttlSec": 5})["request"]["id"])
+        assert ttl["request"]["state"] == "done" and ev.status(b)["debugTextures"]["held"] is not None
+        time.sleep(7.0)
+        heldSt = ev.status(b)["debugTextures"]
+        assert heldSt["held"] is None and heldSt["lastOff"]["reason"] == "ttl", heldSt
+        record("A30", result="PASS", skyPx=midsky.tolist(), differFrac=float(diff.mean()),
+               nearGrey=nearPx, farGrey=farPx, occludeProj=proj, occludeInside=inside,
+               colourCorr=corr, samples=ss, frameSameFrac=same,
+               note="release-surface and refcount halves are covered by tests/test_static_pack.py and "
+                    "native lifecheck (both builds); the A30 ruling: list carries the profile HyperZ "
+                    "alias offset 0x1640 with a depth format at scene size")
+    finally:
+        b.call("Draw3D.DebugTextures", {"action": "hide"})
+        b.call("Draw3D.CloseScene", {"scene": scene})

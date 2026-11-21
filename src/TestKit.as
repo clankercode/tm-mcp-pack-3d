@@ -248,6 +248,19 @@ namespace Tests {
         Reg("SceneDepth_EmptyProfileNoRead", SceneDepth_EmptyProfileNoRead);
         Reg("Status_LayersShape", Status_LayersShape);
         Reg("WriteOutputs_RenderWorld", WriteOutputs_RenderWorld);
+        // T18 (spec 09): the DEV texture-debug tool.
+        Reg("DebugTex_ValidateActions", DebugTex_ValidateActions);
+        Reg("DebugTex_QueueAndResult", DebugTex_QueueAndResult);
+        Reg("DebugTex_ListScan", DebugTex_ListScan);
+        Reg("DebugTex_ListNoDll", DebugTex_ListNoDll);
+        Reg("DebugTex_ShowHoldsInRenderOnly", DebugTex_ShowHoldsInRenderOnly);
+        Reg("DebugTex_ShowAutoModeAndBadState", DebugTex_ShowAutoModeAndBadState);
+        Reg("DebugTex_StaleAutoOff", DebugTex_StaleAutoOff);
+        Reg("DebugTex_AutoOffEvents", DebugTex_AutoOffEvents);
+        Reg("DebugTex_SampleLifecycle", DebugTex_SampleLifecycle);
+        Reg("DebugTex_DevMemBlockOnce", DebugTex_DevMemBlockOnce);
+        Reg("DebugTex_StatusAndWarnings", DebugTex_StatusAndWarnings);
+        Reg("DebugTex_StopFailsPending", DebugTex_StopFailsPending);
     }
 
     Json::Value@ RunAll() {

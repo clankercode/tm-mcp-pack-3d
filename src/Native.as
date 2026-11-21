@@ -189,6 +189,9 @@ namespace Draw3D {
             images, lastError;
         Import::Function@ copyBytes;    // additive (T14b, R76); a DLL without it keeps the uncached encoder
         Import::Function@ setSceneDepth; // 1.1 (R77/T17); a DLL without it cannot draw world marks
+#if DEV
+        Import::Function@ debugTexture; // T18 (spec 09): DEV DLLs only; a release DLL simply lacks it
+#endif
         string path;
         uint abi;
 
@@ -210,6 +213,9 @@ namespace Draw3D {
             @lastError = lib.GetFunction("D3_LastError");
             @copyBytes = lib.GetFunction("D3_CopyBytes");
             @setSceneDepth = lib.GetFunction("D3_SetSceneDepth");
+#if DEV
+            @debugTexture = lib.GetFunction("D3_DebugTexture");
+#endif
             if (abiVersion is null || releaseAll is null || bind is null || bindingInfo is null || detach is null
                 || submitFrame is null || drawNow is null || setOptions is null || stats is null || images is null
                 || lastError is null) return "abi_mismatch";
@@ -520,6 +526,12 @@ namespace Draw3D {
             // the world reasons are unaffected (they refresh before the next non-empty draw). The
             // D3_DrawNow call itself still runs: the frame hook draws into the game's Present.
             if (!lastSubmitEmpty) UpdateSceneDepth(); // re-resolve the chain and hand it to the DLL, no yield
+#if DEV
+            // T18 (spec 09): hold (on a pointer change), preview and the sample request, after
+            // D3_SetSceneDepth and immediately before D3_DrawNow - every hop read and consumed in
+            // this callback, nothing sampled in the publish tick.
+            DebugTexturesBeforeDraw();
+#endif
             int rc = lib.drawNow.CallInt32(token);
             if (rc == kD3Ok) return;
             if (rc == kD3ErrDeviceLost) {
@@ -662,6 +674,9 @@ namespace Draw3D {
         void PublishTick(FrameSnapshot@ snap) {
             g_native.Tick(Renderer, Meta::IsDeveloperMode(), IsDevBuild(), TrustUnverifiedBuildOffsets, snap,
                 g_renderer, double(Time::Now));
+#if DEV
+            DebugTexturesTick(double(Time::Now));  // T18 (spec 09): list/hide/show resolution and polls
+#endif
         }
 
         // Render(), before callouts: bind when the window completed, then draw in native mode.
@@ -672,6 +687,9 @@ namespace Draw3D {
 
         // OnDisabled / OnDestroyed: D3_Detach and free this plugin's blocks, from the owning context.
         void Detach() {
+#if DEV
+            DebugTexturesStop();  // T18 (spec 09): hide before D3_Detach, then free the block (LIFO)
+#endif
             g_native.Release(g_renderer, double(Time::Now));
             g_native.reason = "not_started";
         }

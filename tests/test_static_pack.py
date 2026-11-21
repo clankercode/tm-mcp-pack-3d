@@ -99,8 +99,9 @@ class PackSurface(unittest.TestCase):
             self.assertEqual(schema["type"], "object", tool)
             self.assertIs(schema["additionalProperties"], False, tool)
             for key, prop in schema["properties"].items():
-                # Below the top level: container types only, no items/oneOf/enum/ranges.
-                self.assertEqual(set(prop), {"type"}, f"{tool}.{key}")
+                # Below the top level: container types only, no items/oneOf/enum/ranges. Top-level
+                # properties may carry an enum of names (Demo.layer since T17); the pack still validates.
+                self.assertTrue(set(prop) <= {"type", "enum"}, f"{tool}.{key}: {sorted(prop)}")
             self.assertIn("schema", schema["properties"], tool)
             self.assertNotIn("oneOf", schema, tool)
             for key in schema.get("required", []):
@@ -214,6 +215,39 @@ class Corpus(unittest.TestCase):
             for setup in c.get("setup", []) + fills:
                 setup = json.loads(json.dumps(setup).replace("{scene}", "t9-x").replace("{i}", "0"))
                 self.assertFalse(list(jsonschema.Draft202012Validator(input_schema("CreateScene")).iter_errors(setup)), name)
+
+    def test_dev_tool_never_reaches_a_release_build(self):
+        """T18 (spec 09 § Gating): DebugTextures is DEV-only in the release surface and the source.
+
+        The release tool registry must not list it, DebugTextures.as must be wholly #if DEV-wrapped, and
+        every mention in the other sources must sit inside a #if DEV region (Openplanet's preprocessor
+        strips them in a release build).
+        """
+        self.assertNotIn("DebugTextures", tool_names())
+        dev = (ROOT / "src" / "DebugTextures.as").read_text().splitlines()
+        self.assertEqual(dev[0].strip(), "#if DEV", "DebugTextures.as must start with #if DEV")
+        self.assertEqual(dev[-1].strip(), "#endif", "DebugTextures.as must end with #endif")
+
+        def strip_dev_blocks(text):
+            out, depth = [], 0
+            for line in text.splitlines():
+                stripped = line.strip()
+                if stripped.startswith("#if DEV"):
+                    depth += 1
+                elif stripped == "#endif" and depth > 0:
+                    depth -= 1
+                elif depth == 0:
+                    out.append(line)
+            return "\n".join(out)
+
+        for path in sorted((ROOT / "src").glob("*.as")):
+            if path.name == "DebugTextures.as" or path.stem.endswith("_Test"):
+                continue  # test sources only ever compile in DEV builds
+            remaining = strip_dev_blocks(path.read_text())
+            self.assertNotIn(
+                "DebugTextures", remaining,
+                f"{path.name}: a release-build reference to the DEV tool outside #if DEV",
+            )
 
 
 if __name__ == "__main__":

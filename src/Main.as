@@ -57,6 +57,9 @@ void Render() {
     Draw3D::Native::RenderTick(); // D3_Bind when the window completed, D3_DrawNow in native mode
     if (Draw3D::RenderMode() == "vector") Draw3D::RenderVector(Draw3D::g_snap);
     Draw3D::RenderCallouts(Draw3D::g_snap);
+#if DEV
+    Draw3D::DebugTexturesDrawLabel();  // T18 (spec 09): the DEV view's border and label
+#endif
     @Draw3D::g_lastDrawnSnap = Draw3D::g_snap;
     Draw3D::g_frameTimes.Render(Time::MicroStamp - t0);
 }

@@ -14,6 +14,12 @@ namespace Draw3D {
             auto b = TmMcp::ToolPackBuilder(kPackId);
             for (uint i = 0; i < kToolNames.Length; i++)
                 b.AddTool(kToolNames[i], ToolDescription(kToolNames[i]), Json::Write(ToolInputSchema(kToolNames[i])));
+#if DEV
+            // T18 (spec 09 § Gating): DebugTextures is registered only in DEV builds.
+            for (uint i = 0; i < kDevToolNames.Length; i++)
+                b.AddTool(kDevToolNames[i], ToolDescription(kDevToolNames[i]),
+                    Json::Write(ToolInputSchema(kDevToolNames[i])));
+#endif
             b.SetDispatch(PackDispatch);
             // Per-tool annotations and output schemas ride with every registration, replacements included.
             options["tools"] = ToolMetadata();

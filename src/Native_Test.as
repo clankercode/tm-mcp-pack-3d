@@ -406,8 +406,10 @@ namespace Tests {
             Draw3D::WorldLayer = Draw3D::WorldChoice::Off;
             n.UpdateSceneDepth();
             if (n.sent.Length != 4 || n.sent[3] != 0) throw("layer off: expected 0, sent " + n.sent.Length);
-            if (env.depthSamples != 2)
-                throw("a blocked frame reads no depth chain (2 reads: the two passing rounds), got " + env.depthSamples);
+            // Reads happen only on the three gate-passing, layer-on calls (1st, 2nd, 4th); the gate-failed
+            // and layer-off calls read no depth chain.
+            if (env.depthSamples != 3)
+                throw("a blocked frame reads no depth chain (3 reads: the three passing calls), got " + env.depthSamples);
         } catch {
             err = getExceptionInfo();
         }

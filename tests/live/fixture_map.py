@@ -6,9 +6,16 @@ The original gn-gallery.Map.Gbx lived only in a dead lease's userdir, so the map
 PlaceBlock + SaveMapAs), and the saved .Map.Gbx is committed at tests/fixtures/gn-gallery.Map.Gbx so
 `stage_gallery` can copy it into a fresh lease's userdir without rebuilding.
 
-The blocks (the T17 geometry, grid coordinates): a StructureBase pillar at (24, 9..12, 24) — one
-column, four blocks tall — a 3x2 DecoWallBase wall at x 23..25 / z 26, and 16 RoadTechStraight at
-x 24 / z 28..43.
+The blocks (the T17 geometry; grid y 8 is the ground layer of a blank stadium map, so everything
+builds at y >= 9): a StructureBase pillar at (24, 9..12, 24) — world y 8..40 — a 3x2 DecoWallBase
+wall at x 23..25 / y 9..10 / z 26 — world y 8..24, matching the T17 evidence's "top y 24" — and 16
+RoadTechStraight at (24, 9, 28..43).
+
+Bridge schemas are verified against tm-control-mcp's McpTools.as (ListTools carries no schema):
+PlaceBlock {blockName, x, y, z (grid int3), dir (default North), allowDestruction},
+FindBlockModels {query, limit, includeTerrain, terrainOnly}, GetBlocks {x, y, z, radius, world,
+query, isFree, limit}, SaveMapAs {name, folder, fileName, overwrite}, EditNewMap {environment,
+decoration, ...}.
 """
 import json
 import os
@@ -21,70 +28,63 @@ FIXTURE = ROOT / "tests" / "fixtures" / "gn-gallery.Map.Gbx"
 
 GALLERY_MAP = "MCP/gn-gallery.Map.Gbx"
 
-PILLAR = {"name": "Stadium", "variant": "StructureBase"}   # grid (24, 9..12, 24)
-WALL = {"name": "Stadium", "variant": "DecoWallBase"}      # grid x 23..25, z 26, two rows tall
-ROAD = {"name": "Stadium", "variant": "RoadTechStraight"}  # grid (24, y, 28..43)
+PILLAR = "StructureBase"    # grid (24, 9..12, 24)
+WALL = "DecoWallBase"       # grid x 23..25, z 26, two rows tall
+ROAD = "RoadTechStraight"   # grid (24, 8, 28..43)
 
 
-def _place(b, block, x, y, z):
-    return b.call("PlaceBlock", {"block": block["name"], "variant": block["variant"], "grid": [x, y, z]})
+def resolve_block(b, model_name, log=print):
+    """The editor's model name for a T17 short name (exact match first; the fuzzy search lists
+    DecoWallBaseIce/Grass/Dirt ahead of plain DecoWallBase, and the T17 wall is the wood one)."""
+    r = b.ok("FindBlockModels", {"query": model_name, "limit": 8})
+    models = [m for m in (r.get("models") or []) if isinstance(m, dict) and m.get("name")]
+    for m in models:
+        if m["name"].lower() == model_name.lower():
+            return m["name"]
+    return models[0]["name"] if models else model_name
 
 
 def build_gallery(b, log=print):
-    """Build the fixture on a blank stadium editor map and save it as MCP/gn-gallery.
-
-    The PlaceBlock argument names are checked against the bridge's tool list before use: this file
-    must never guess a schema the live bridge rejects (the lease is a shared resource; a malformed
-    call wastes a full editor round trip).
-    """
-    listing = b.ok("ListTools", {})
-    schema = None
-    for tool in listing.get("tools", []):
-        if tool.get("name") == "PlaceBlock":
-            schema = tool.get("inputSchema") or tool.get("input_schema")
-    if schema is None:
-        raise AssertionError("the bridge lists no PlaceBlock; cannot build the fixture map")
-    have = set((schema.get("properties") or {}).keys())
-    need = {"block", "grid"}
-    if not need <= have:
-        raise AssertionError(f"PlaceBlock schema has {sorted(have)}; need {sorted(need)} (adapt fixture_map.py)")
-    # The variant argument name: 'variant' when the schema has it, else the block name carries it.
-    variant_key = "variant" if "variant" in have else None
-
-    def place(block, x, y, z):
-        payload = {"block": block["name"], "grid": [x, y, z]}
-        if variant_key:
-            payload[variant_key] = block["variant"]
-        return b.call("PlaceBlock", payload)
-
-    b.ok("EditNewMap", {})
+    """Build the fixture on a blank stadium editor map and save it as MCP/gn-gallery."""
+    r = b.call("EditNewMap", {"environment": "Stadium"})  # default decoration (48x48Day failed to preload here)
+    if not r.get("success") and "DIALOG" in json.dumps(r):
+        b.call("SaveMapFlow", {"save": False})  # a dirty editor map asks before being left
+        r = b.ok("EditNewMap", {"environment": "Stadium"})
     t0 = time.monotonic()
     while time.monotonic() - t0 < 60 and b.ok("GetMode", {})["mode"] != "MapEditor":
         time.sleep(2.0)
-    b.call("WaitUntil", {"condition": "editorReady", "timeoutMs": 60000})
+    b.ok("WaitUntil", {"condition": "editorReady", "timeoutMs": 60000})
 
-    placed = failed = 0
-    for y in range(9, 13):          # the pillar: one column, four blocks tall
-        r = place(PILLAR, 24, y, 24)
-        placed += int(bool(r.get("success")))
-        failed += int(not r.get("success"))
-    for y in range(2):              # the wall: 3 wide, 2 tall, at z 26
+    names = {n: resolve_block(b, n, log) for n in (PILLAR, WALL, ROAD)}
+    for short, full in names.items():
+        log(f"fixture_map: {short} -> {full}")
+
+    placements = []          # what was asked for, with what the editor answered
+    def place(model, x, y, z):
+        r = b.call("PlaceBlock", {"blockName": names[model], "x": x, "y": y, "z": z})
+        ok = bool(r.get("success")) and bool(r.get("output", {}).get("placed"))
+        placements.append({"model": model, "grid": [x, y, z], "placed": ok})
+        return ok
+
+    for y in range(9, 13):          # the pillar: one column, four blocks tall (world y 8..40)
+        place(PILLAR, 24, y, 24)
+    for y in range(2):              # the wall: 3 wide, 2 tall, at z 26 (world y 8..24, top y 24)
         for x in range(23, 26):
-            r = place(WALL, x, 8 + y, 26)
-            placed += int(bool(r.get("success")))
-            failed += int(not r.get("success"))
-    for z in range(28, 44):         # the road: 16 straight pieces at x 24
-        r = place(ROAD, 24, 8, z)
-        placed += int(bool(r.get("success")))
-        failed += int(not r.get("success"))
-    log(f"fixture_map: placed {placed} blocks ({failed} rejected)")
+            place(WALL, x, 9 + y, 26)
+    for z in range(28, 44):         # the road: 16 straight pieces at x 24 (one above the ground)
+        place(ROAD, 24, 9, z)
+    placed = sum(1 for p in placements if p["placed"])
+    log(f"fixture_map: placed {placed}/{len(placements)} blocks "
+        f"({[p['grid'] for p in placements if not p['placed']] or 'none rejected'})")
+    if placed < len(placements):
+        raise AssertionError(f"PlaceBlock rejected some blocks: {placements}")
     if placed == 0:
         raise AssertionError("PlaceBlock rejected every block; check the bridge's block naming")
 
     r = b.call("SaveMapAs", {"name": "gn-gallery", "folder": "MCP"})
     if not r.get("success"):
         raise AssertionError(f"SaveMapAs failed: {r!r}")
-    return r
+    return placements
 
 
 def user_maps_dir():

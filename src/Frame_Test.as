@@ -732,7 +732,7 @@ namespace Tests {
             auto Auto = Draw3D::RendererChoice::Auto;
             if (!Draw3D::IdleTick(1500, Auto)) throw("setup: idle with nothing pending");
             auto input = Json::Object();
-            g_debugTex.Queue("list", input, 1000);
+            Draw3D::g_debugTex.Queue("list", input, 1000);
             if (Draw3D::IdleTick(1500, Auto)) throw("a pending DebugTextures request runs full ticks");
             Draw3D::g_debugTex.pending.RemoveAt(0);
             if (!Draw3D::IdleTick(1500, Auto)) throw("idle again once the queue empties");

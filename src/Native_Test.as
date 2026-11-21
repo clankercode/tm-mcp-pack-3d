@@ -406,8 +406,8 @@ namespace Tests {
             Draw3D::WorldLayer = Draw3D::WorldChoice::Off;
             n.UpdateSceneDepth();
             if (n.sent.Length != 4 || n.sent[3] != 0) throw("layer off: expected 0, sent " + n.sent.Length);
-            if (n.env.depthSamples != 2)
-                throw("a blocked frame reads no depth chain (2 reads: the two passing rounds), got " + n.env.depthSamples);
+            if (env.depthSamples != 2)
+                throw("a blocked frame reads no depth chain (2 reads: the two passing rounds), got " + env.depthSamples);
         } catch {
             err = getExceptionInfo();
         }

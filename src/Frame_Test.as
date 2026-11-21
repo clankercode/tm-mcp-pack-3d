@@ -705,6 +705,55 @@ namespace Tests {
         if (err.Length > 0) throw(err);
     }
 
+    // M3 (final review): DebugTextures advances only on the publish tick (list/hide/show resolution,
+    // sample polling, the auto-offs), so a pending request or a hold keeps the full ticks coming — with
+    // no scene open (spec 09 supports inspecting there) the tool answers per tick, not per second.
+    [Test]
+    void Publish_IdleTickKeepsDebugTexTicks(Tests::Context@ ctx) {
+        auto savedSnap = Draw3D::g_snap;
+        double savedFull = Draw3D::g_lastFullTickMs;
+        auto savedSetting = Draw3D::g_lastTickSetting;
+        bool savedEmpty = Draw3D::g_native.lastSubmitEmpty, savedBound = Draw3D::g_native.bound;
+        bool savedRunning = Draw3D::g_native.requestRunning;
+        auto savedRequest = Draw3D::g_renderer.request;
+        bool savedHolding = Draw3D::g_debugTex.holding;
+        string err;
+        try {
+            if (!Draw3D::g_store.scenes.IsEmpty() || !Draw3D::g_ghosts.IsEmpty()) throw("the suite expects an empty store");
+            auto empty = Draw3D::BuildSnapshotWith(null, 1000);
+            @Draw3D::g_snap = empty;
+            Draw3D::g_lastFullTickMs = 1000;
+            Draw3D::g_lastTickSetting = Draw3D::RendererChoice::Auto;
+            Draw3D::g_native.lastSubmitEmpty = true;
+            Draw3D::g_native.bound = true;
+            Draw3D::g_native.requestRunning = false;
+            @Draw3D::g_renderer.request = null;
+            Draw3D::g_debugTex.holding = false;
+            auto Auto = Draw3D::RendererChoice::Auto;
+            if (!Draw3D::IdleTick(1500, Auto)) throw("setup: idle with nothing pending");
+            auto input = Json::Object();
+            g_debugTex.Queue("list", input, 1000);
+            if (Draw3D::IdleTick(1500, Auto)) throw("a pending DebugTextures request runs full ticks");
+            Draw3D::g_debugTex.pending.RemoveAt(0);
+            if (!Draw3D::IdleTick(1500, Auto)) throw("idle again once the queue empties");
+            Draw3D::g_debugTex.holding = true;
+            if (Draw3D::IdleTick(1500, Auto)) throw("a held debug texture runs full ticks (auto-offs and TTL)");
+            Draw3D::g_debugTex.holding = false;
+        } catch {
+            err = getExceptionInfo();
+        }
+        Draw3D::g_debugTex.pending.Resize(0);  // a synthetic queued request never ran; drop it
+        Draw3D::g_debugTex.holding = savedHolding;
+        @Draw3D::g_snap = savedSnap;
+        Draw3D::g_lastFullTickMs = savedFull;
+        Draw3D::g_lastTickSetting = savedSetting;
+        Draw3D::g_native.lastSubmitEmpty = savedEmpty;
+        Draw3D::g_native.bound = savedBound;
+        Draw3D::g_native.requestRunning = savedRunning;
+        @Draw3D::g_renderer.request = savedRequest;
+        if (err.Length > 0) throw(err);
+    }
+
     // ---- T17 (R77): world scenes are skipped, never x-ray ---------------------------------------------
 
     // In vector mode (and on any build without the world layer) a world scene is skipped: no marks in
@@ -718,6 +767,7 @@ namespace Tests {
         const string name = "selfcheck-frame-worldgate";
         string err = "";
         Draw3D::worldGateOverride = "G8";
+        Draw3D::RefreshWorldReason();  // the skip paths read the per-tick cache (M4), so tick it here
         try {
             auto cam = FrameCam();
             FrameCreate(name, "{'id':'wbox','kind':'box','center':" + FramePt(cam, 20) + ",'size':[2,2,2]}",
@@ -742,6 +792,7 @@ namespace Tests {
             err = getExceptionInfo();
         }
         Draw3D::worldGateOverride = "";
+        Draw3D::RefreshWorldReason();
         FrameDone(name);
         FrameDone(name + "-o");
         if (err.Length > 0) throw(err);

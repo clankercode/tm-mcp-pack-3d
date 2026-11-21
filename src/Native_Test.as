@@ -361,6 +361,78 @@ namespace Tests {
         if (n.DepthDetail().Length != 0) throw("A successful read clears the depth detail, got " + n.DepthDetail());
     }
 
+    // I1 (final review): a world gate failure must stop the native side too. The renderer subclass
+    // records every D3_SetSceneDepth pointer instead of calling the export, so the test sees exactly
+    // what the DLL would be handed.
+    class RecordingSetDepth : Draw3D::NativeRenderer {
+        array<uint64> sent;
+        int SetSceneDepthCall(uint64 ptr) override {
+            sent.InsertLast(ptr);
+            return Draw3D::kD3Ok;
+        }
+    }
+
+    [Test]
+    void Native_WorldGateBlocksSceneDepth(Tests::Context@ ctx) {
+        string err = "";
+        Draw3D::worldGateOverride = "G8";
+        Draw3D::WorldChoice savedLayer = Draw3D::WorldLayer;
+        try {
+            auto n = RecordingSetDepth();
+            auto env = FakeNativeEnv();
+            @n.env = env;
+            bool unverified;
+            @n.profile = Draw3D::FindProfile("2026-02-02_17_51", false, unverified);
+            if (n.profile is null || n.profile.sceneDepth.Length == 0) throw("setup: the profile has depth hops");
+            // The gate passes (a DEV build): the chain's pointer is handed through, once (unchanged
+            // pointers make no further calls).
+            Draw3D::worldGateOverride = "";
+            n.UpdateSceneDepth();
+            if (n.sent.Length != 1 || n.sent[0] != env.depth)
+                throw("gate passing: expected the chain pointer " + env.depth + ", sent " + n.sent.Length);
+            n.UpdateSceneDepth();
+            if (n.sent.Length != 1) throw("an unchanged pointer must not call the DLL again");
+            // A failed world gate hands 0 (as the DLL's worldSkipped path expects), and recovery hands
+            // the chain pointer back.
+            Draw3D::worldGateOverride = "G8";
+            n.UpdateSceneDepth();
+            if (n.sent.Length != 2 || n.sent[1] != 0)
+                throw("gate failed: expected 0 (the DLL discards world records), sent " + n.sent.Length);
+            Draw3D::worldGateOverride = "";
+            n.UpdateSceneDepth();
+            if (n.sent.Length != 3 || n.sent[2] != env.depth) throw("gate recovered: expected the chain pointer again");
+            // The setting part: World layer Off hands 0 the same way (spec 02 § When the scene depth is
+            // unavailable: the scene is never half drawn).
+            Draw3D::WorldLayer = Draw3D::WorldChoice::Off;
+            n.UpdateSceneDepth();
+            if (n.sent.Length != 4 || n.sent[3] != 0) throw("layer off: expected 0, sent " + n.sent.Length);
+            if (n.env.depthSamples != 2)
+                throw("a blocked frame reads no depth chain (2 reads: the two passing rounds), got " + n.env.depthSamples);
+        } catch {
+            err = getExceptionInfo();
+        }
+        Draw3D::WorldLayer = savedLayer;
+        Draw3D::worldGateOverride = "";
+        if (err.Length > 0) throw(err);
+    }
+
+    // I1: the table's input is the build flag, the one native's Gate() uses. A DEV build bypasses the
+    // table so the gates can be run; a release build enforces it. The wiring itself (WorldGateText calls
+    // FirstFailedWorldGate(IsDevBuild()), never Meta::IsDeveloperMode()) is pinned host-side in
+    // tests/test_static_pack.py, where the release profile is inspectable.
+    [Test]
+    void WorldGate_FlagIsTheBuildFlag(Tests::Context@ ctx) {
+        const array<string> noG8 = {"G0", "G1", "G2", "G3", "G4", "G9", "G10"};
+        if (Draw3D::FirstFailedWorldGate(false, noG8) != "G8") throw("A release build enforces the world table");
+        if (Draw3D::FirstFailedWorldGate(true, noG8) != "") throw("The build flag bypasses the table");
+        if (Draw3D::IsDevBuild() && Draw3D::WorldGateText() != "")
+            throw("In the DEV suite the real table is bypassed: " + Draw3D::WorldGateText());
+        string saved = Draw3D::worldGateOverride;
+        Draw3D::worldGateOverride = "G9";
+        if (Draw3D::WorldGateText() != "G9") throw("The seam overrides the table: " + Draw3D::WorldGateText());
+        Draw3D::worldGateOverride = saved;
+    }
+
     // R98 (G6): the zip-extraction loader seam. The fake records the storage-side effects so the tests
     // can prove the path chosen, the never-overwrite rule, and the failure details, without a zip install.
     class FakeZipDllIo : Draw3D::NativeDllIo {

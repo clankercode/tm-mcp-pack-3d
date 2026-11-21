@@ -90,6 +90,7 @@ namespace Draw3D {
     // Feeds g_renderer from the live setting and camera, once per publish tick.
     void TickRenderer() {
         g_renderer.Tick(Renderer, CurrentCamera() !is null, NativeReason(), double(Time::Now));
+        RefreshWorldReason();
     }
 
     string RenderMode() { return g_renderer.mode; }
@@ -151,16 +152,38 @@ namespace Draw3D {
 
     string worldGateOverride = "";  // DEV test seam: a fake FirstFailedWorldGate result ("" = the real table)
 
+    // The world gate table's input (I1): the build flag, the same one native's Gate() feeds
+    // FirstFailedGate — not Meta::IsDeveloperMode(), which is true in every state where the world layer
+    // could draw (native needs developer mode), so the compiled table could never take effect.
+    string WorldGateText() {
+        return worldGateOverride.Length > 0 ? worldGateOverride : FirstFailedWorldGate(IsDevBuild());
+    }
+
     string WorldReasonText() {
-        string gate = worldGateOverride.Length > 0 ? worldGateOverride
-                                                   : FirstFailedWorldGate(Meta::IsDeveloperMode());
-        // Not drawing natively (vector renderer or before the bind): the world layer is not_native
-        // outright — the depth-chain reasons only apply while the native path is the one drawing.
-        string nativeReason = g_renderer.mode == "native" ? NativeReason() : "not_native";
+        string gate = WorldGateText();
+        // Not drawing natively (vector renderer or before the bind): the world layer is not_native —
+        // except when the renderer's own reason is one of the families that pass through (M1:
+        // unsupported_build:<exe>, the native table's gate_failed:G<n>, device_lost), so a release
+        // build sees the real reason instead of a collapsed not_native. The depth-chain reasons only
+        // apply while the native path is the one drawing.
+        string nativeReason = NativeReason();
+        if (g_renderer.mode != "native" && !(nativeReason.StartsWith("unsupported_build")
+            || nativeReason.StartsWith("gate_failed:") || nativeReason == "device_lost")) {
+            nativeReason = "not_native";
+        }
         return WorldLayerReason(nativeReason, int(g_native.SceneDepthState()), g_native.DepthDetail(), gate);
     }
 
-    bool WorldDraws() { return WorldReasonText().Length == 0; }
+    // M4: the world reason is computed once per publish tick and cached; the per-object hot paths
+    // (vector admission, up to 512 objects, and callout admission, both modes) read the cache instead
+    // of rebuilding the gate walk and its strings per object. "not_native" before the first tick,
+    // which is what a fresh compute says then (mode starts vector). Status, the write outputs, Inspect
+    // and UpdateSceneDepth keep the fresh WorldReasonText (each reads it once per call).
+    string g_worldReasonCache = "not_native";
+
+    void RefreshWorldReason() { g_worldReasonCache = WorldReasonText(); }
+
+    bool WorldDraws() { return g_worldReasonCache.Length == 0; }
 
     // A world scene is skipped (never x-ray) whenever the world layer cannot draw; overlay never is.
     bool SceneSkipped(Scene@ s) {

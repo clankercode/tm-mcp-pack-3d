@@ -197,6 +197,7 @@ namespace Tests {
         Reg("Renderer_ReasonsFollowSetting", Renderer_ReasonsFollowSetting);
         Reg("Renderer_RebindQueuesAndCoalesces", Renderer_RebindQueuesAndCoalesces);
         Reg("Renderer_StatusJsonIsDetached", Renderer_StatusJsonIsDetached);
+        Reg("World_ReasonPassthroughThroughWorldReasonText", World_ReasonPassthroughThroughWorldReasonText);
         Reg("Schemas_DescriptionsAndFacts", Schemas_DescriptionsAndFacts);
         Reg("Api_InternalAndSizeCheck", Api_InternalAndSizeCheck);
         Reg("Api_StatusShape", Api_StatusShape);
@@ -231,6 +232,7 @@ namespace Tests {
         Reg("OwnerLoss_DropsOnlyThatOwner", OwnerLoss_DropsOnlyThatOwner);
         Reg("Status_FrameTimesAndBudget", Status_FrameTimesAndBudget);
         Reg("Publish_IdleTickRules", Publish_IdleTickRules);
+        Reg("Publish_IdleTickKeepsDebugTexTicks", Publish_IdleTickKeepsDebugTexTicks);
         Reg("Cache_MatchesFreshEncode", Cache_MatchesFreshEncode);
         Reg("Cache_BudgetMatchesBuild", Cache_BudgetMatchesBuild);
         Reg("Cache_GoldenBytes", Cache_GoldenBytes);
@@ -247,12 +249,14 @@ namespace Tests {
         Reg("Sort_InterleavesLayers", Sort_InterleavesLayers);
         Reg("Cache_LayerChangeRebuilds", Cache_LayerChangeRebuilds);
         Reg("World_GateFailsSkips", World_GateFailsSkips);
+        Reg("WorldGate_FlagIsTheBuildFlag", WorldGate_FlagIsTheBuildFlag);
         Reg("World_SkippedInVector", World_SkippedInVector);
         Reg("World_SkippedCalloutsToo", World_SkippedCalloutsToo);
         Reg("World_UnknownBuildUnsupported", World_UnknownBuildUnsupported);
         Reg("ApiVersion_2", ApiVersion_2);
         Reg("WorldGateTable_Separate", WorldGateTable_Separate);
         Reg("SceneDepth_EmptyProfileNoRead", SceneDepth_EmptyProfileNoRead);
+        Reg("Native_WorldGateBlocksSceneDepth", Native_WorldGateBlocksSceneDepth);
         Reg("Status_LayersShape", Status_LayersShape);
         Reg("WriteOutputs_RenderWorld", WriteOutputs_RenderWorld);
         // T18 (spec 09): the DEV texture-debug tool.

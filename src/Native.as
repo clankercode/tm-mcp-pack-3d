@@ -127,6 +127,15 @@ namespace Draw3D {
     const uint kD3DiagPresent = 3;     // D3_SetOptions key: the G0 nesting diagnostic (spec 03 § D3Stats)
     const uint kImageBytes = 32;
 
+    // The D3Stats field names in wire order (M4: a namespace-level const; ReadStats used to rebuild
+    // this array on every non-idle publish tick while bound).
+    const array<string> kStatNames = {"size", "abiVersion", "state", "msaa", "overlayW", "overlayH", "backbufferFormat",
+        "drawOpportunities", "framesDrawn", "missedOpportunities", "packetsAccepted", "packetsRejected",
+        "lastPacketBytes", "solidVerts", "translucentVerts", "strokeSegs", "gpuMsLast", "cpuUsLast",
+        "resizes", "deviceLost", "binds", "wrongThreadCalls", "pinned", "presentNested", "drawThreadId",
+        "sceneDepthState", "sceneDepthW", "sceneDepthH", "sceneDepthFormat", "sceneDepthSamples",
+        "worldRecordsDrawn", "worldSkipped", "sceneDepthChanges"};
+
     // The backbuffer view formats the composite supports (spec 02 § Colour and the composite), DXGI_FORMAT values.
     const array<uint> kCompositeFormats = {
         28,  // R8G8B8A8_UNORM
@@ -727,43 +736,58 @@ namespace Draw3D {
 
         // From DrawNow: re-resolve the depth and hand it to the DLL (or 0 to clear). The DLL keeps the
         // view on an equal pointer, so only a change calls COM. Render() never yields between this and
-        // D3_DrawNow, so the view is this frame's (Gate G8/P3).
+        // D3_DrawNow, so the view is this frame's (Gate G8/P3). I1: a failed world gate also hands 0,
+        // exactly as the setting check always has — the DLL then discards world records and counts
+        // worldSkipped, so a gate failure can never leave a scene half drawn (spec 02 § When the scene
+        // depth is unavailable): Status reports the skip and the native side enforces it with it.
         void UpdateSceneDepth() {
-            if (lib is null || lib.setSceneDepth is null) return;
             uint64 ptr = 0;
-            if (WorldLayer != WorldChoice::Off) {
+            if (WorldLayer != WorldChoice::Off && !WorldDepthBlockedByGate()) {
                 ptr = ReadSceneDepth();
             }
-            if (ptr != lastDepthPtr) {
-                int rc = lib.setSceneDepth.CallInt32(ptr, token);
-                // R90/M3: the pointer is remembered either way, so a persistently-rejected texture is
-                // retried only when the pointer changes (no per-frame COM call and no warn spam). The
-                // DLL cleared its cache on the failure, so the scene stays skipped (never x-ray).
-                lastDepthPtr = ptr;
-                if (rc != kD3Ok) {
-                    depthDetail = lib.LastError();
-                    warn("Draw3D: D3_SetSceneDepth returned " + rc + " (" + depthDetail + ")");
-                    return;
-                }
+            if (ptr != lastDepthPtr) SubmitSceneDepth(ptr);
+        }
+
+        // The gate part of the world reason (I1); the setting part is the WorldLayer check above. The
+        // depth-side reasons (not_found / bad_texture / out_of_band) are deliberately NOT this: the DLL
+        // reports and enforces those itself once handed a real pointer.
+        bool WorldDepthBlockedByGate() {
+            string reason = WorldReasonText();
+            return reason.StartsWith("gate_failed:");
+        }
+
+        // The D3_SetSceneDepth call and its bookkeeping, split out so the DEV suite can observe the
+        // pointer handed to the DLL through a recording subclass of NativeRenderer (I1's test).
+        // R90/M3: the pointer is remembered either way, so a persistently-rejected texture is retried
+        // only when the pointer changes (no per-frame COM call and no warn spam). The DLL cleared its
+        // cache on the failure, so the scene stays skipped (never x-ray).
+        void SubmitSceneDepth(uint64 ptr) {
+            int rc = SetSceneDepthCall(ptr);
+            lastDepthPtr = ptr;
+            if (rc == kD3Ok) {
                 depthDetail = "";
+                return;
             }
+            if (lib !is null) depthDetail = lib.LastError();
+            warn("Draw3D: D3_SetSceneDepth returned " + rc + " (" + depthDetail + ")");
+        }
+
+        // The export call, behind a seam: not loaded means nothing to clear (kD3ErrState; unreachable
+        // while bound, which is the only caller state).
+        int SetSceneDepthCall(uint64 ptr) {
+            if (lib is null || lib.setSceneDepth is null) return kD3ErrState;
+            return lib.setSceneDepth.CallInt32(ptr, token);
         }
 
         void ReadStats() {
             if (lib is null || !Scratch()) return;
             int n = lib.stats.CallInt32(scratch, kStatsBytes);
             if (n < int(kStatsBytesV10)) return;
-            const array<string> names = {"size", "abiVersion", "state", "msaa", "overlayW", "overlayH", "backbufferFormat",
-                "drawOpportunities", "framesDrawn", "missedOpportunities", "packetsAccepted", "packetsRejected",
-                "lastPacketBytes", "solidVerts", "translucentVerts", "strokeSegs", "gpuMsLast", "cpuUsLast",
-                "resizes", "deviceLost", "binds", "wrongThreadCalls", "pinned", "presentNested", "drawThreadId",
-                "sceneDepthState", "sceneDepthW", "sceneDepthH", "sceneDepthFormat", "sceneDepthSamples",
-                "worldRecordsDrawn", "worldSkipped", "sceneDepthChanges"};
-            uint fields = Math::Min(names.Length, uint(n) / 4);
+            uint fields = Math::Min(kStatNames.Length, uint(n) / 4);
             auto o = Json::Object();
             for (uint i = 0; i < fields; i++) {
-                if (i == 16 || i == 17) o[names[i]] = Dev::ReadFloat(scratch + 4 * i);
-                else o[names[i]] = double(Dev::ReadUInt32(scratch + 4 * i));
+                if (i == 16 || i == 17) o[kStatNames[i]] = Dev::ReadFloat(scratch + 4 * i);
+                else o[kStatNames[i]] = double(Dev::ReadUInt32(scratch + 4 * i));
             }
             @statsJson = o;
         }

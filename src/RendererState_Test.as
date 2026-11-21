@@ -69,5 +69,42 @@ namespace Tests {
         if (string(Draw3D::RenderState()["mode"]) != Draw3D::g_renderer.mode) throw("RenderState must report g_renderer");
         if (Draw3D::RenderMode() != Draw3D::g_renderer.mode) throw("RenderMode must report g_renderer");
     }
+
+    // M1 (final review): through WorldReasonText itself, not the hand-fed WorldLayerReason. A vector
+    // renderer whose own reason is one of the passthrough families (unsupported_build:<exe>, the native
+    // table's gate_failed:G<n>, device_lost) reports it; every other vector reason collapses to
+    // not_native, exactly as before.
+    [Test]
+    void World_ReasonPassthroughThroughWorldReasonText(Tests::Context@ ctx) {
+        string savedMode = Draw3D::g_renderer.mode;
+        string savedReason = Draw3D::g_native.reason;
+        Draw3D::WorldChoice savedLayer = Draw3D::WorldLayer;
+        string err = "";
+        try {
+            Draw3D::WorldLayer = Draw3D::WorldChoice::Auto;
+            Draw3D::g_renderer.mode = "vector";
+            Draw3D::g_native.reason = "unsupported_build:2099-01-01_00_00";
+            string got = Draw3D::WorldReasonText();
+            if (got != "unsupported_build:2099-01-01_00_00") throw("unsupported_build must pass through, got " + got);
+            Draw3D::g_native.reason = "gate_failed:G0";
+            got = Draw3D::WorldReasonText();
+            if (got != "gate_failed:G0") throw("the native gate reason must pass through, got " + got);
+            Draw3D::g_native.reason = "device_lost";
+            got = Draw3D::WorldReasonText();
+            if (got != "device_lost") throw("device_lost must pass through, got " + got);
+            Draw3D::g_native.reason = "binding";
+            got = Draw3D::WorldReasonText();
+            if (got != "not_native") throw("a vector reason collapses to not_native, got " + got);
+            Draw3D::g_native.reason = "";
+            got = Draw3D::WorldReasonText();
+            if (got != "not_native") throw("vector with no reason of its own is not_native, got " + got);
+        } catch {
+            err = getExceptionInfo();
+        }
+        Draw3D::g_renderer.mode = savedMode;
+        Draw3D::g_native.reason = savedReason;
+        Draw3D::WorldLayer = savedLayer;
+        if (err.Length > 0) throw(err);
+    }
 }
 #endif

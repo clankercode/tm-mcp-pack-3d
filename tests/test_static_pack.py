@@ -140,6 +140,30 @@ class PackSurface(unittest.TestCase):
         example = re.sub(r"/\*.*?\*/", "", example)
         jsonschema.validate(json.loads(example), json.loads(literal("kOutputSchemas"))["Status"])
 
+    def test_world_gate_table_is_wired_to_the_build_flag(self):
+        """T15 final review I1: the world gate table must be able to take effect in a release build.
+
+        WorldReasonText feeds the table IsDevBuild() — the same flag native's Gate() uses — never
+        Meta::IsDeveloperMode(), which is true in every state where the world layer could draw (native
+        needs developer mode), so the table was bypassed exactly when it mattered. The DEV suite cannot
+        see this (its build flag is true there too), so the wiring is pinned here, where both profiles
+        are inspectable.
+        """
+        renderer_state = (ROOT / "src" / "RendererState.as").read_text()
+        self.assertIn(
+            "FirstFailedWorldGate(IsDevBuild())", renderer_state,
+            "WorldReasonText must feed the world gate table the build flag",
+        )
+        self.assertNotIn(
+            "FirstFailedWorldGate(Meta::IsDeveloperMode())", renderer_state,
+            "Meta::IsDeveloperMode() bypasses the world gate table in every state where the world layer could draw",
+        )
+        native = (ROOT / "src" / "Native.as").read_text()
+        self.assertIn(
+            "Meta::IsDeveloperMode(), IsDevBuild()", native,
+            "the publish tick feeds Tick (and so Gate) the build flag as its dev argument",
+        )
+
 
 class Corpus(unittest.TestCase):
     def test_size_and_shape(self):

@@ -1,0 +1,98 @@
+{
+  "id": "world-vs-overlay",
+  "kind": "still",
+  "title": "Same box, two layers: world (cut) vs overlay (x-ray)",
+  "shows": "Two identical magenta boxes wholly behind the wall. One is in a world-layer scene, the other in an overlay-layer scene.",
+  "expected": "The overlay box draws over the wall in full; the world box shows only the sliver of its top face that rises above the wall's top edge.",
+  "observed": "Left on screen (overlay, world x 792-822; the camera faces -z so x is mirrored): drawn whole, straight through the wall. Right on screen (world): hidden by the wall apart from the strip of its top face that rises above the wall's top edge.",
+  "surprise": false,
+  "measurements": {
+    "magentaPx": 21527,
+    "magentaBox": [
+      729,
+      382,
+      1190,
+      480
+    ],
+    "screenXNorm": {
+      "world": [
+        0.610862,
+        0.523339
+      ],
+      "overlay": [
+        0.476661,
+        0.389138
+      ]
+    }
+  },
+  "rendererBefore": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 12663,
+    "drawOpportunities": 26989,
+    "packetsAccepted": 10331,
+    "solidVerts": 72,
+    "translucentVerts": 0,
+    "strokeSegs": 24,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 86205
+  },
+  "rendererAfter": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 13037,
+    "drawOpportunities": 27363,
+    "packetsAccepted": 10705,
+    "solidVerts": 72,
+    "translucentVerts": 0,
+    "strokeSegs": 24,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 86579
+  },
+  "time": "2026-11-21 18:34:01 +1100",
+  "display": ":106",
+  "windowId": 62914563,
+  "gamePid": 2504807,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "grabSize": [
+    1916,
+    1050
+  ],
+  "crop": null,
+  "rawPng": "docs/evidence/raw/gallery-world/world-vs-overlay.png",
+  "pixelMd5": "ba147918fe4cab33597ff0c2c17636c9",
+  "overlayHidden": true
+}

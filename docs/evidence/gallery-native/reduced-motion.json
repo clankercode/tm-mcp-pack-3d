@@ -2,9 +2,9 @@
  "id": "reduced-motion",
  "kind": "clip",
  "title": "Motion: reduced (left on screen) vs normal (right on screen)",
- "shows": "Two identical scenes, each a ring pulsing (2 s, scale 1-2) and a dash scrolling at 4 m/s. Scene motion=normal at world x 752 (screen right, px ~1142) and motion=reduced at world x 786 (screen left, px ~755): with editor hAngle 0 the world x axis runs right-to-left on screen.",
- "expected": "Left pulses and scrolls; right holds still (spec: reduced motion disables pulses and dash scrolling).",
- "observed": "Right ring (normal) pulses in size and alpha; left ring (reduced) holds still at its base size. The dashes: the normal half scrolls, the reduced half is static (frames 1 s apart).",
+ "shows": "Two identical scenes, a pulsing ring and a scrolling dash each; motion=normal at world x 752 (screen right: hAngle 0 mirrors x), motion=reduced at x 786 (screen left).",
+ "expected": "Normal (right) pulses and scrolls; reduced (left) holds still (spec: reduced motion disables pulses and dash scrolling).",
+ "observed": "",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -15,20 +15,40 @@
   "containerFps": 60.0,
   "frames": 360,
   "durationS": 6.0,
-  "bytes": 1273922
+  "bytes": 1001616
  },
- "distinctFrames": 229,
+ "distinctFrames": 227,
  "decodedFrames": 360,
- "distinctFps": 38.2,
+ "uniqueFrames": 96,
+ "uniqueRatio": 0.267,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 46,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 46.1,
+  "uncapped": false
+ },
+ "distinctFps": 37.8,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x62cf818d0100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x587a5034c100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 73265,
-  "drawOpportunities": 106656,
-  "packetsAccepted": 74445,
+  "framesDrawn": 22668,
+  "drawOpportunities": 44722,
+  "packetsAccepted": 20109,
   "solidVerts": 0,
   "translucentVerts": 0,
   "strokeSegs": 100,
@@ -36,15 +56,25 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 493253
+  "gameFrame": 103551
  },
  "rendererAfter": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 73565,
-  "drawOpportunities": 106956,
-  "packetsAccepted": 74745,
+  "framesDrawn": 23120,
+  "drawOpportunities": 45174,
+  "packetsAccepted": 20561,
   "solidVerts": 0,
   "translucentVerts": 0,
   "strokeSegs": 100,
@@ -52,12 +82,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 493553
+  "gameFrame": 104003
  },
- "time": "2026-11-20 22:52:18 +1100",
- "display": ":105",
+ "time": "2026-11-21 18:41:09 +1100",
+ "display": ":106",
  "windowId": 62914563,
- "gamePid": 240959,
+ "gamePid": 2504807,
  "viewport": {
   "y": 0,
   "x": 0,

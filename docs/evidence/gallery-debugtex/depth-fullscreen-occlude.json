@@ -1,0 +1,120 @@
+{
+  "id": "depth-fullscreen-occlude",
+  "kind": "still",
+  "title": "Depth view with occlude: true",
+  "shows": "The magenta box straddles the pillar (half in front, half behind) on the overlay layer; occlude: true gives every mark the world-layer depth test against the held texture. DEV-only tool (Draw3D.DebugTextures): registered only in DEV builds; release builds have no such tool.",
+  "expected": "The pillar's grey column cuts the box where the box is behind it.",
+  "observed": "The pillar's grey column cuts through the magenta box where the box is behind it; the rest of the box draws over the ground and wall greys.",
+  "surprise": false,
+  "measurements": {
+    "magentaPx": 65249,
+    "magentaBox": [
+      771,
+      426,
+      1405,
+      640
+    ],
+    "show": {
+      "alias": "HyperZ",
+      "occlude": true,
+      "mode": "depth-fullscreen",
+      "maxRangeM": 500,
+      "desc": {
+        "bindFlags": "0x48",
+        "format": 19,
+        "width": 1920,
+        "srvResult": 0,
+        "samples": 1,
+        "array": 1,
+        "formatName": "R32G8X24_TYPELESS",
+        "misc": "0x0",
+        "srvFormat": 21,
+        "mips": 1,
+        "height": 1058,
+        "usage": 0
+      },
+      "ttlSec": 119.979,
+      "offset": "0x1640",
+      "texture": "0x13a7c7b0"
+    },
+    "held": {
+      "ttlRemainingSec": 112.212,
+      "alias": "HyperZ",
+      "occlude": true,
+      "mode": "depth-fullscreen",
+      "stale": false,
+      "offset": "0x1640",
+      "texture": "0x13a7c7b0"
+    }
+  },
+  "rendererBefore": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 17550,
+    "drawOpportunities": 36109,
+    "packetsAccepted": 15262,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 95101
+  },
+  "rendererAfter": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 17694,
+    "drawOpportunities": 36253,
+    "packetsAccepted": 15406,
+    "solidVerts": 36,
+    "translucentVerts": 0,
+    "strokeSegs": 12,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 95245
+  },
+  "time": "2026-11-21 18:37:29 +1100",
+  "display": ":106",
+  "windowId": 62914563,
+  "gamePid": 2504807,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "grabSize": [
+    1916,
+    1050
+  ],
+  "crop": null,
+  "rawPng": "docs/evidence/raw/gallery-debugtex/depth-fullscreen-occlude.png",
+  "pixelMd5": "0e04dbe9780f55990c215f5e6b5da88e",
+  "overlayHidden": true
+}

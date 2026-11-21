@@ -1,0 +1,113 @@
+{
+ "id": "world-moving-sphere",
+ "kind": "clip",
+ "title": "Moving object: a world sphere passes behind the wall",
+ "shows": "A magenta world-layer sphere follows a straight path (2.5 s loop) from in front of the wall to behind it; the camera is still. Not a car: the editor's test car can't be driven by the tooling.",
+ "expected": "Hidden while behind the wall, with no mark pixels showing through it in any frame; it reappears at the loop restart.",
+ "observed": "Hidden behind the wall in 165 of 244 distinct frames, 2 reappearances; frames with mark pixels inside the wall's silhouette: 0 (max 0 px).",
+ "surprise": false,
+ "measurements": {
+  "distinctFramesAnalysed": 244,
+  "hiddenFrames": 165,
+  "reappearances": 2,
+  "maxMarkPxInsideWall": 0,
+  "framesWithMarkInsideWall": 0,
+  "method": "Per distinct frame of the lossless capture: magenta (mark) pixels, and mark pixels inside the wall's wood"
+ },
+ "video": {
+  "codec": "h264",
+  "pixFmt": "yuv420p",
+  "width": 1920,
+  "height": 1058,
+  "containerFps": 60.0,
+  "frames": 480,
+  "durationS": 8.0,
+  "bytes": 1363451
+ },
+ "distinctFrames": 258,
+ "decodedFrames": 455,
+ "uniqueFrames": 121,
+ "uniqueRatio": 0.252,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 40.4,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 38.8,
+  "uncapped": false
+ },
+ "distinctFps": 32.2,
+ "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+ "ffmpegStderr": "[x11grab @ 0x559e79add1c0] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
+ "rendererBefore": {
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native"
+  },
+  "framesDrawn": 15899,
+  "drawOpportunities": 31687,
+  "packetsAccepted": 13592,
+  "solidVerts": 672,
+  "translucentVerts": 0,
+  "strokeSegs": 4,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 90789
+ },
+ "rendererAfter": {
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native"
+  },
+  "framesDrawn": 16381,
+  "drawOpportunities": 32169,
+  "packetsAccepted": 14074,
+  "solidVerts": 672,
+  "translucentVerts": 0,
+  "strokeSegs": 4,
+  "camera": {
+   "available": true,
+   "context": "editor"
+  },
+  "gameFrame": 91271
+ },
+ "time": "2026-11-21 18:36:03 +1100",
+ "display": ":106",
+ "windowId": 62914563,
+ "gamePid": 2504807,
+ "viewport": {
+  "y": 0,
+  "x": 0,
+  "h": 1058,
+  "w": 1920
+ },
+ "driveLog": [],
+ "overlayHidden": true,
+ "posterAtS": 5.517,
+ "extraStills": [
+  "world-moving-sphere-hidden.jpg"
+ ],
+ "extraStillCaptions": {
+  "world-moving-sphere-hidden.jpg": "Frame at 6.433 s: the sphere is behind the wall and fully hidden."
+ }
+}

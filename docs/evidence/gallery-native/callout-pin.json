@@ -4,7 +4,7 @@
  "title": "Callouts: pinned label and an offscreen chip",
  "shows": "A label pinned to screen (0.65, 0.25) with a leader to a moving sphere, and an offscreen-anchored callout shown as an edge chip with an arrow.",
  "expected": "Leader tracks the sphere; the chip sits at the screen edge pointing toward the offscreen anchor. Callouts are NanoVG (Openplanet), not the native renderer.",
- "observed": "The pinned label's leader tracks the moving sphere; the offscreen-anchored callout shows as an edge chip ('Offscreen checkpoint') at the left edge. Callouts are NanoVG (Openplanet), the sphere and path native.",
+ "observed": "",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -15,20 +15,40 @@
   "containerFps": 60.0,
   "frames": 360,
   "durationS": 6.0,
-  "bytes": 1292872
+  "bytes": 1162763
  },
- "distinctFrames": 232,
+ "distinctFrames": 193,
  "decodedFrames": 360,
- "distinctFps": 38.7,
+ "uniqueFrames": 188,
+ "uniqueRatio": 0.522,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 39.8,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 38.9,
+  "uncapped": false
+ },
+ "distinctFps": 32.2,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x61561bcf1100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x578152730100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 73727,
-  "drawOpportunities": 107136,
-  "packetsAccepted": 74908,
+  "framesDrawn": 23356,
+  "drawOpportunities": 45428,
+  "packetsAccepted": 20798,
   "solidVerts": 672,
   "translucentVerts": 0,
   "strokeSegs": 50,
@@ -36,15 +56,25 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 493733
+  "gameFrame": 104257
  },
  "rendererAfter": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 74035,
-  "drawOpportunities": 107444,
-  "packetsAccepted": 75216,
+  "framesDrawn": 23654,
+  "drawOpportunities": 45726,
+  "packetsAccepted": 21096,
   "solidVerts": 672,
   "translucentVerts": 0,
   "strokeSegs": 50,
@@ -52,12 +82,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 494041
+  "gameFrame": 104555
  },
- "time": "2026-11-20 22:52:30 +1100",
- "display": ":105",
+ "time": "2026-11-21 18:41:22 +1100",
+ "display": ":106",
  "windowId": 62914563,
- "gamePid": 240959,
+ "gamePid": 2504807,
  "viewport": {
   "y": 0,
   "x": 0,

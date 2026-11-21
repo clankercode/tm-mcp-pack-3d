@@ -4,7 +4,7 @@
  "title": "Dash speeds 0 / 1 / 4 / 12 m/s (native)",
  "shows": "Four dashed paths, near to far: static, 1, 4 and 12 m/s.",
  "expected": "Speed proportional to speedMps; 0 is still.",
- "observed": "Four dashed paths: the static one holds; the others scroll at visibly increasing speed.",
+ "observed": "",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -15,20 +15,40 @@
   "containerFps": 60.0,
   "frames": 300,
   "durationS": 5.0,
-  "bytes": 1098336
+  "bytes": 807748
  },
- "distinctFrames": 180,
- "decodedFrames": 296,
- "distinctFps": 36.0,
+ "distinctFrames": 208,
+ "decodedFrames": 280,
+ "uniqueFrames": 117,
+ "uniqueRatio": 0.39,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 45.8,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 47.6,
+  "uncapped": false
+ },
+ "distinctFps": 41.6,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x637d2e4e4100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x5a2da4413100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 71673,
-  "drawOpportunities": 104842,
-  "packetsAccepted": 72682,
+  "framesDrawn": 20588,
+  "drawOpportunities": 42356,
+  "packetsAccepted": 17798,
   "solidVerts": 0,
   "translucentVerts": 0,
   "strokeSegs": 8,
@@ -36,15 +56,25 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 491439
+  "gameFrame": 101185
  },
  "rendererAfter": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 71933,
-  "drawOpportunities": 105102,
-  "packetsAccepted": 72942,
+  "framesDrawn": 20896,
+  "drawOpportunities": 42664,
+  "packetsAccepted": 18106,
   "solidVerts": 0,
   "translucentVerts": 0,
   "strokeSegs": 8,
@@ -52,12 +82,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 491699
+  "gameFrame": 101493
  },
- "time": "2026-11-20 22:51:28 +1100",
- "display": ":105",
+ "time": "2026-11-21 18:40:10 +1100",
+ "display": ":106",
  "windowId": 62914563,
- "gamePid": 240959,
+ "gamePid": 2504807,
  "viewport": {
   "y": 0,
   "x": 0,

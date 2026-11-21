@@ -271,5 +271,10 @@
     "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000 (camera NearZ/FarZ)",
     "occlusionTest": "discard if w_scene*(1+0.002)+0.1 m < w_mark; Load at floor(SV_Position.xy) (same size, scale 1)",
     "mode": 1
-  }
+  },
+  "uniqueFrames": 162,
+  "uniqueRatio": 0.45,
+  "uniqueLow": true,
+  "preRelease": true,
+  "uniqueNote": "uniqueFrames computed after capture (T16) with tools/clip.py unique_frames on the published MP4; the frame cap was not recorded for this pre-0.2.0 clip (MaxFPS did not exist; the lease default was 40)."
 }

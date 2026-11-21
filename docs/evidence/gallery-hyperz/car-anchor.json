@@ -81,5 +81,10 @@
     "mode": 1,
     "linearise": "w = n*f/(d*(f-n)+n), n=0.05 f=50000",
     "occlusionTest": "discard if w_scene*(1+0.002)+0.1 m < w_mark"
-  }
+  },
+  "uniqueFrames": 267,
+  "uniqueRatio": 0.636,
+  "uniqueLow": true,
+  "preRelease": true,
+  "uniqueNote": "uniqueFrames computed after capture (T16) with tools/clip.py unique_frames on the published MP4; the frame cap was not recorded for this pre-0.2.0 clip (MaxFPS did not exist; the lease default was 40)."
 }

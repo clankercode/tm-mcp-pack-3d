@@ -4,36 +4,9 @@
  "title": "Scene fade in and out (150 ms)",
  "shows": "The canonical scene is created at 0.8 s and closed at 3.2 s with the default fade.",
  "expected": "A short fade-in and fade-out rather than a pop.",
- "observed": "Frames at 1.0 / 2.5 / 4.0 s: nothing, the full canonical scene, nothing (create called at 0.8 s, close at 3.2 s). The fade-in is visible frame by frame: the box's cyan coverage in a fixed region rises 0 -> 0.016 -> 0.033 -> 0.058 -> 0.134 -> 0.253 -> 0.286 between 1.117 s and 1.30 s (about 180 ms of partial-alpha frames, starting ~0.3 s after the create call, which is the bridge round trip).",
+ "observed": "",
  "surprise": false,
- "measurements": {
-  "fadeInCoverage": [
-   [
-    1.117,
-    0.0158
-   ],
-   [
-    1.15,
-    0.0331
-   ],
-   [
-    1.2,
-    0.0584
-   ],
-   [
-    1.217,
-    0.1342
-   ],
-   [
-    1.25,
-    0.2531
-   ],
-   [
-    1.3,
-    0.2864
-   ]
-  ]
- },
+ "measurements": {},
  "video": {
   "codec": "h264",
   "pixFmt": "yuv420p",
@@ -42,20 +15,40 @@
   "containerFps": 60.0,
   "frames": 300,
   "durationS": 5.0,
-  "bytes": 935414
+  "bytes": 769856
  },
- "distinctFrames": 197,
+ "distinctFrames": 135,
  "decodedFrames": 300,
- "distinctFps": 39.4,
+ "uniqueFrames": 27,
+ "uniqueRatio": 0.09,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 50.2,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 50.9,
+  "uncapped": false
+ },
+ "distinctFps": 27.0,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x611b0cbcb100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x5edf5fae6100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 74100,
-  "drawOpportunities": 107590,
-  "packetsAccepted": 75282,
+  "framesDrawn": 23755,
+  "drawOpportunities": 45974,
+  "packetsAccepted": 21198,
   "solidVerts": 0,
   "translucentVerts": 0,
   "strokeSegs": 0,
@@ -63,15 +56,25 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 494203
+  "gameFrame": 104803
  },
  "rendererAfter": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 74202,
-  "drawOpportunities": 107861,
-  "packetsAccepted": 75386,
+  "framesDrawn": 23851,
+  "drawOpportunities": 46268,
+  "packetsAccepted": 21296,
   "solidVerts": 0,
   "translucentVerts": 0,
   "strokeSegs": 0,
@@ -79,12 +82,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 494475
+  "gameFrame": 105097
  },
- "time": "2026-11-20 22:52:42 +1100",
- "display": ":105",
+ "time": "2026-11-21 18:41:35 +1100",
+ "display": ":106",
  "windowId": 62914563,
- "gamePid": 240959,
+ "gamePid": 2504807,
  "viewport": {
   "y": 0,
   "x": 0,
@@ -93,12 +96,12 @@
  },
  "driveLog": [
   [
-   1.134,
+   1.084,
    "create",
    true
   ],
   [
-   3.527,
+   3.405,
    "close",
    true
   ]

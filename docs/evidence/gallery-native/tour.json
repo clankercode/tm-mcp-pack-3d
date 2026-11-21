@@ -4,7 +4,7 @@
  "title": "Tour: play, pause, seek to 60 %, play (native)",
  "shows": "The canonical tour demo; the ball follows the route; at 2 s pause, 3 s seek to t=0.6, 4 s play.",
  "expected": "The ball stops, jumps to 60 % of the route, then resumes.",
- "observed": "The ball moves along the route, stops at 2 s (pause), jumps to 60 % at 3 s (seek) and moves again from 4 s (play); the callout follows the ball.",
+ "observed": "",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -15,20 +15,40 @@
   "containerFps": 60.0,
   "frames": 420,
   "durationS": 7.0,
-  "bytes": 1485445
+  "bytes": 1407815
  },
- "distinctFrames": 189,
- "decodedFrames": 349,
- "distinctFps": 27.0,
+ "distinctFrames": 226,
+ "decodedFrames": 371,
+ "uniqueFrames": 179,
+ "uniqueRatio": 0.426,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 40.7,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 40.7,
+  "uncapped": false
+ },
+ "distinctFps": 32.3,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x55a3c2e99100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x576931bac100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 72090,
-  "drawOpportunities": 105274,
-  "packetsAccepted": 73101,
+  "framesDrawn": 21127,
+  "drawOpportunities": 42906,
+  "packetsAccepted": 18339,
   "solidVerts": 672,
   "translucentVerts": 36,
   "strokeSegs": 124,
@@ -36,15 +56,25 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 491871
+  "gameFrame": 101735
  },
  "rendererAfter": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 72366,
-  "drawOpportunities": 105550,
-  "packetsAccepted": 73377,
+  "framesDrawn": 21481,
+  "drawOpportunities": 43260,
+  "packetsAccepted": 18693,
   "solidVerts": 672,
   "translucentVerts": 36,
   "strokeSegs": 124,
@@ -52,12 +82,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 492147
+  "gameFrame": 102089
  },
- "time": "2026-11-20 22:51:43 +1100",
- "display": ":105",
+ "time": "2026-11-21 18:40:25 +1100",
+ "display": ":106",
  "windowId": 62914563,
- "gamePid": 240959,
+ "gamePid": 2504807,
  "viewport": {
   "y": 0,
   "x": 0,
@@ -66,17 +96,17 @@
  },
  "driveLog": [
   [
-   2.395,
+   2.201,
    "Draw3D.SetPlayback",
    true
   ],
   [
-   3.447,
+   3.224,
    "Draw3D.SetPlayback",
    true
   ],
   [
-   4.379,
+   4.202,
    "Draw3D.SetPlayback",
    true
   ]

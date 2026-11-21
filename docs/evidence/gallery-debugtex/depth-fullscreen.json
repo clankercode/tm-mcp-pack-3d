@@ -1,0 +1,122 @@
+{
+  "id": "depth-fullscreen",
+  "kind": "still",
+  "title": "Depth view, full screen (default range)",
+  "shows": "show HyperZ with no maxRangeM: the game's scene depth replaces the image. DEV-only tool (Draw3D.DebugTextures): registered only in DEV builds; release builds have no such tool.",
+  "expected": "Sky dark blue; ground and blocks grey, brighter when nearer; thin dark contour bands every 8 m of view depth; the canonical marks drawn on top in their normal colours.",
+  "observed": "Sky is the encoded dark blue (median RGB [63.0, 89.0, 179.0]); ground grey falls with distance (159 at the bottom edge, 144 mid-frame, 80 near the horizon); horizontal contour bands every 8 m of view depth; the stadium beyond the default 500 m range is black. The canonical box, route and callout draw on top in their normal colours. The left tool column and the Cursor panel on the right are Editor++ (Openplanet) panels, which draw over everything.",
+  "surprise": false,
+  "measurements": {
+    "show": {
+      "alias": "HyperZ",
+      "occlude": false,
+      "mode": "depth-fullscreen",
+      "maxRangeM": 500,
+      "desc": {
+        "bindFlags": "0x48",
+        "format": 19,
+        "width": 1920,
+        "srvResult": 0,
+        "samples": 1,
+        "array": 1,
+        "formatName": "R32G8X24_TYPELESS",
+        "misc": "0x0",
+        "srvFormat": 21,
+        "mips": 1,
+        "height": 1058,
+        "usage": 0
+      },
+      "ttlSec": 119.975,
+      "offset": "0x1640",
+      "texture": "0x13a7c7b0"
+    },
+    "held": {
+      "ttlRemainingSec": 111.897,
+      "alias": "HyperZ",
+      "occlude": false,
+      "mode": "depth-fullscreen",
+      "stale": false,
+      "offset": "0x1640",
+      "texture": "0x13a7c7b0"
+    },
+    "skyRgbMedian": [
+      63.0,
+      89.0,
+      179.0
+    ],
+    "groundGreyNearBottom": 159,
+    "groundGreyMid": 144,
+    "groundGreyFar": 80,
+    "contourEdgesInColumnX300": 27
+  },
+  "rendererBefore": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 17068,
+    "drawOpportunities": 35147,
+    "packetsAccepted": 14779,
+    "solidVerts": 672,
+    "translucentVerts": 36,
+    "strokeSegs": 178,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 94197
+  },
+  "rendererAfter": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 17196,
+    "drawOpportunities": 35275,
+    "packetsAccepted": 14907,
+    "solidVerts": 672,
+    "translucentVerts": 36,
+    "strokeSegs": 178,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 94325
+  },
+  "time": "2026-11-21 18:37:04 +1100",
+  "display": ":106",
+  "windowId": 62914563,
+  "gamePid": 2504807,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "grabSize": [
+    1916,
+    1050
+  ],
+  "crop": null,
+  "rawPng": "docs/evidence/raw/gallery-debugtex/depth-fullscreen.png",
+  "pixelMd5": "2994f3e8df6479a9a6910021bc5e185e",
+  "overlayHidden": true
+}

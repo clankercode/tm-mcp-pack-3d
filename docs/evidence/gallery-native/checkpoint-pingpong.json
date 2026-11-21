@@ -4,7 +4,7 @@
  "title": "Follow, ping-pong loop",
  "shows": "A sphere follows a curved path back and forth (3 s each way).",
  "expected": "Smooth motion, reversing at each end.",
- "observed": "The sphere follows the curved path out and back, reversing at each end.",
+ "observed": "",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -15,20 +15,40 @@
   "containerFps": 60.0,
   "frames": 420,
   "durationS": 7.0,
-  "bytes": 1420004
+  "bytes": 1409588
  },
- "distinctFrames": 269,
+ "distinctFrames": 231,
  "decodedFrames": 420,
- "distinctFps": 38.4,
+ "uniqueFrames": 229,
+ "uniqueRatio": 0.545,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 40.9,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 39.5,
+  "uncapped": false
+ },
+ "distinctFps": 33.0,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x5a0aa2b17100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:41943040 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x56d9d3b49100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 72769,
-  "drawOpportunities": 106144,
-  "packetsAccepted": 73948,
+  "framesDrawn": 22000,
+  "drawOpportunities": 44034,
+  "packetsAccepted": 19440,
   "solidVerts": 672,
   "translucentVerts": 0,
   "strokeSegs": 136,
@@ -36,15 +56,25 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 492741
+  "gameFrame": 102863
  },
  "rendererAfter": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 73111,
-  "drawOpportunities": 106486,
-  "packetsAccepted": 74290,
+  "framesDrawn": 22412,
+  "drawOpportunities": 44446,
+  "packetsAccepted": 19852,
   "solidVerts": 672,
   "translucentVerts": 0,
   "strokeSegs": 136,
@@ -52,12 +82,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 493083
+  "gameFrame": 103275
  },
- "time": "2026-11-20 22:52:06 +1100",
- "display": ":105",
+ "time": "2026-11-21 18:40:53 +1100",
+ "display": ":106",
  "windowId": 62914563,
- "gamePid": 240959,
+ "gamePid": 2504807,
  "viewport": {
   "y": 0,
   "x": 0,

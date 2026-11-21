@@ -4,7 +4,7 @@
  "title": "Region demo: pulsing ring (native)",
  "shows": "The region demo's objects placed in the world: translucent zone box, a pulsing focus ring at its door, and a callout.",
  "expected": "The ring's radius and alpha pulse; the box is static.",
- "observed": "The zone box, its outline and the callout are static; the door ring at the box front pulses in radius and alpha (small on screen; it sits just above the inventory).",
+ "observed": "",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -15,20 +15,40 @@
   "containerFps": 60.0,
   "frames": 360,
   "durationS": 6.0,
-  "bytes": 878752
+  "bytes": 1072040
  },
- "distinctFrames": 213,
- "decodedFrames": 357,
- "distinctFps": 35.5,
+ "distinctFrames": 225,
+ "decodedFrames": 360,
+ "uniqueFrames": 83,
+ "uniqueRatio": 0.231,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 46.1,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 45.1,
+  "uncapped": false
+ },
+ "distinctFps": 37.5,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x5d6f83985100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x63a8eb7e2100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 74779,
-  "drawOpportunities": 111636,
-  "packetsAccepted": 75964,
+  "framesDrawn": 19594,
+  "drawOpportunities": 41326,
+  "packetsAccepted": 16802,
   "solidVerts": 0,
   "translucentVerts": 36,
   "strokeSegs": 60,
@@ -36,15 +56,25 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 498233
+  "gameFrame": 100155
  },
  "rendererAfter": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 75103,
-  "drawOpportunities": 111960,
-  "packetsAccepted": 76288,
+  "framesDrawn": 19936,
+  "drawOpportunities": 41668,
+  "packetsAccepted": 17144,
   "solidVerts": 0,
   "translucentVerts": 36,
   "strokeSegs": 60,
@@ -52,12 +82,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 498557
+  "gameFrame": 100497
  },
- "time": "2026-11-20 22:54:24 +1100",
- "display": ":105",
+ "time": "2026-11-21 18:39:43 +1100",
+ "display": ":106",
  "windowId": 62914563,
- "gamePid": 240959,
+ "gamePid": 2504807,
  "viewport": {
   "y": 0,
   "x": 0,

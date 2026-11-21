@@ -1,0 +1,340 @@
+{
+  "id": "depth-orbit",
+  "kind": "clip",
+  "title": "Depth view while the camera orbits",
+  "shows": "Full-screen depth view (occlude on) while the editor camera swings +/-50 deg around the pillar (6 s period). DEV-only tool (Draw3D.DebugTextures): registered only in DEV builds; release builds have no such tool.",
+  "expected": "The grey shading and contours follow the geometry each frame; marks stay on their world positions and the pillar keeps cutting the box.",
+  "observed": "The depth shading, contours and stadium silhouette move with the camera every frame; the magenta box stays cut by the pillar throughout the swing.",
+  "surprise": false,
+  "measurements": {},
+  "video": {
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 1920,
+    "height": 1058,
+    "containerFps": 60.0,
+    "frames": 360,
+    "durationS": 6.0,
+    "bytes": 2472856
+  },
+  "distinctFrames": 188,
+  "decodedFrames": 348,
+  "uniqueFrames": 178,
+  "uniqueRatio": 0.494,
+  "uniqueLow": true,
+  "maxFps": 120,
+  "averageFps": 44.5,
+  "frameCapBefore": {
+    "maxFps": 120,
+    "averageFps": 38.1,
+    "uncapped": false
+  },
+  "distinctFps": 31.3,
+  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+  "ffmpegStderr": "[x11grab @ 0x56d22408d100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
+  "rendererBefore": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 17962,
+    "drawOpportunities": 36731,
+    "packetsAccepted": 15675,
+    "solidVerts": 708,
+    "translucentVerts": 36,
+    "strokeSegs": 190,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 95667
+  },
+  "rendererAfter": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 18248,
+    "drawOpportunities": 37017,
+    "packetsAccepted": 15961,
+    "solidVerts": 708,
+    "translucentVerts": 36,
+    "strokeSegs": 190,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 95953
+  },
+  "time": "2026-11-21 18:37:53 +1100",
+  "display": ":106",
+  "windowId": 62914563,
+  "gamePid": 2504807,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "driveLog": [
+    [
+      0.001,
+      25.06
+    ],
+    [
+      0.113,
+      30.89
+    ],
+    [
+      0.222,
+      36.54
+    ],
+    [
+      0.335,
+      42.2
+    ],
+    [
+      0.457,
+      48.05
+    ],
+    [
+      0.578,
+      53.43
+    ],
+    [
+      0.688,
+      57.99
+    ],
+    [
+      0.801,
+      62.21
+    ],
+    [
+      0.914,
+      65.89
+    ],
+    [
+      1.031,
+      69.09
+    ],
+    [
+      1.17,
+      72.05
+    ],
+    [
+      1.286,
+      73.75
+    ],
+    [
+      1.404,
+      74.75
+    ],
+    [
+      1.521,
+      74.99
+    ],
+    [
+      1.653,
+      74.36
+    ],
+    [
+      1.766,
+      73.07
+    ],
+    [
+      1.884,
+      71.01
+    ],
+    [
+      1.998,
+      68.35
+    ],
+    [
+      2.11,
+      65.15
+    ],
+    [
+      2.218,
+      61.51
+    ],
+    [
+      2.338,
+      56.95
+    ],
+    [
+      2.452,
+      52.14
+    ],
+    [
+      2.56,
+      47.25
+    ],
+    [
+      2.672,
+      41.84
+    ],
+    [
+      2.787,
+      36.06
+    ],
+    [
+      2.899,
+      30.26
+    ],
+    [
+      3.0,
+      25.01
+    ],
+    [
+      3.094,
+      20.08
+    ],
+    [
+      3.189,
+      15.19
+    ],
+    [
+      3.28,
+      10.57
+    ],
+    [
+      3.375,
+      5.88
+    ],
+    [
+      3.483,
+      0.8
+    ],
+    [
+      3.593,
+      -4.08
+    ],
+    [
+      3.705,
+      -8.65
+    ],
+    [
+      3.81,
+      -12.5
+    ],
+    [
+      3.925,
+      -16.2
+    ],
+    [
+      4.036,
+      -19.2
+    ],
+    [
+      4.143,
+      -21.55
+    ],
+    [
+      4.252,
+      -23.33
+    ],
+    [
+      4.371,
+      -24.54
+    ],
+    [
+      4.479,
+      -24.99
+    ],
+    [
+      4.593,
+      -24.76
+    ],
+    [
+      4.697,
+      -23.94
+    ],
+    [
+      4.809,
+      -22.4
+    ],
+    [
+      4.926,
+      -20.11
+    ],
+    [
+      5.043,
+      -17.14
+    ],
+    [
+      5.157,
+      -13.64
+    ],
+    [
+      5.268,
+      -9.68
+    ],
+    [
+      5.376,
+      -5.39
+    ],
+    [
+      5.486,
+      -0.64
+    ],
+    [
+      5.599,
+      4.62
+    ],
+    [
+      5.706,
+      9.82
+    ],
+    [
+      5.809,
+      15.06
+    ],
+    [
+      5.918,
+      20.7
+    ],
+    [
+      6.03,
+      26.55
+    ],
+    [
+      6.134,
+      32.01
+    ],
+    [
+      6.239,
+      37.36
+    ],
+    [
+      6.341,
+      42.5
+    ],
+    [
+      6.461,
+      48.2
+    ],
+    [
+      6.567,
+      52.96
+    ]
+  ],
+  "overlayHidden": true
+}

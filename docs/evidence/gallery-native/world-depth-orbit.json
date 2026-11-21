@@ -1,178 +1,183 @@
 {
- "id": "world-depth-orbit",
- "kind": "clip",
- "title": "Orbit: the wall passes in front of the mark",
- "shows": "The camera swings +/-60 deg around a point beside the wall, so the wall sweeps across the box behind it.",
- "expected": "v1: the box stays fully drawn while the wall passes in front.",
- "observed": "The box is drawn over the wall throughout the swing.",
- "surprise": false,
- "measurements": {},
- "video": {
-  "codec": "h264",
-  "pixFmt": "yuv420p",
-  "width": 1920,
-  "height": 1058,
-  "containerFps": 60.0,
-  "frames": 360,
-  "durationS": 6.0,
-  "bytes": 2968871
- },
- "distinctFrames": 360,
- "decodedFrames": 360,
- "distinctFps": 60.0,
- "fpsNote": "Container is 60 fps CFR; distinctFps counts frames that differ from their predecessor, which the game's own frame rate on the lease bounds (~38-40 fps under host load).",
- "ffmpegStderr": "[x11grab @ 0x58f4d8fc3040] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
- "rendererBefore": {
-  "renderer": {
-   "mode": "native"
+  "id": "world-depth-orbit",
+  "kind": "clip",
+  "title": "Orbit: the wall passes in front of the mark",
+  "shows": "The camera swings +/-60 deg around a point beside the wall, so the wall sweeps across the box behind it.",
+  "expected": "v1: the box stays fully drawn while the wall passes in front.",
+  "observed": "The box is drawn over the wall throughout the swing.",
+  "surprise": false,
+  "measurements": {},
+  "video": {
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 1920,
+    "height": 1058,
+    "containerFps": 60.0,
+    "frames": 360,
+    "durationS": 6.0,
+    "bytes": 2968871
   },
-  "framesDrawn": 50983,
-  "drawOpportunities": 75050,
-  "packetsAccepted": 51975,
-  "solidVerts": 72,
-  "translucentVerts": 0,
-  "strokeSegs": 24,
-  "camera": {
-   "available": true,
-   "context": "editor"
+  "distinctFrames": 360,
+  "decodedFrames": 360,
+  "distinctFps": 60.0,
+  "fpsNote": "Container is 60 fps CFR; distinctFps counts frames that differ from their predecessor, which the game's own frame rate on the lease bounds (~38-40 fps under host load).",
+  "ffmpegStderr": "[x11grab @ 0x58f4d8fc3040] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+  "rendererBefore": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 50983,
+    "drawOpportunities": 75050,
+    "packetsAccepted": 51975,
+    "solidVerts": 72,
+    "translucentVerts": 0,
+    "strokeSegs": 24,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 461647
   },
-  "gameFrame": 461647
- },
- "rendererAfter": {
-  "renderer": {
-   "mode": "native"
+  "rendererAfter": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 51289,
+    "drawOpportunities": 75356,
+    "packetsAccepted": 52281,
+    "solidVerts": 72,
+    "translucentVerts": 0,
+    "strokeSegs": 24,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 461953
   },
-  "framesDrawn": 51289,
-  "drawOpportunities": 75356,
-  "packetsAccepted": 52281,
-  "solidVerts": 72,
-  "translucentVerts": 0,
-  "strokeSegs": 24,
-  "camera": {
-   "available": true,
-   "context": "editor"
+  "time": "2026-11-20 22:38:58 +1100",
+  "display": ":105",
+  "windowId": 62914563,
+  "gamePid": 240959,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
   },
-  "gameFrame": 461953
- },
- "time": "2026-11-20 22:38:58 +1100",
- "display": ":105",
- "windowId": 62914563,
- "gamePid": 240959,
- "viewport": {
-  "y": 0,
-  "x": 0,
-  "h": 1058,
-  "w": 1920
- },
- "driveLog": [
-  [
-   0.001,
-   180.06
+  "driveLog": [
+    [
+      0.001,
+      180.06
+    ],
+    [
+      0.234,
+      194.56
+    ],
+    [
+      0.482,
+      209.01
+    ],
+    [
+      0.734,
+      221.73
+    ],
+    [
+      0.984,
+      231.45
+    ],
+    [
+      1.245,
+      237.87
+    ],
+    [
+      1.501,
+      240.0
+    ],
+    [
+      1.752,
+      237.92
+    ],
+    [
+      2.002,
+      231.9
+    ],
+    [
+      2.255,
+      222.21
+    ],
+    [
+      2.559,
+      206.76
+    ],
+    [
+      2.802,
+      192.33
+    ],
+    [
+      3.202,
+      167.41
+    ],
+    [
+      3.401,
+      155.54
+    ],
+    [
+      3.603,
+      144.6
+    ],
+    [
+      3.853,
+      133.24
+    ],
+    [
+      4.105,
+      125.06
+    ],
+    [
+      4.308,
+      121.21
+    ],
+    [
+      4.554,
+      120.1
+    ],
+    [
+      4.803,
+      123.0
+    ],
+    [
+      5.054,
+      129.81
+    ],
+    [
+      5.257,
+      137.9
+    ],
+    [
+      5.503,
+      150.19
+    ],
+    [
+      5.706,
+      161.8
+    ],
+    [
+      5.958,
+      177.35
+    ],
+    [
+      6.155,
+      189.7
+    ],
+    [
+      6.405,
+      204.72
+    ]
   ],
-  [
-   0.234,
-   194.56
-  ],
-  [
-   0.482,
-   209.01
-  ],
-  [
-   0.734,
-   221.73
-  ],
-  [
-   0.984,
-   231.45
-  ],
-  [
-   1.245,
-   237.87
-  ],
-  [
-   1.501,
-   240.0
-  ],
-  [
-   1.752,
-   237.92
-  ],
-  [
-   2.002,
-   231.9
-  ],
-  [
-   2.255,
-   222.21
-  ],
-  [
-   2.559,
-   206.76
-  ],
-  [
-   2.802,
-   192.33
-  ],
-  [
-   3.202,
-   167.41
-  ],
-  [
-   3.401,
-   155.54
-  ],
-  [
-   3.603,
-   144.6
-  ],
-  [
-   3.853,
-   133.24
-  ],
-  [
-   4.105,
-   125.06
-  ],
-  [
-   4.308,
-   121.21
-  ],
-  [
-   4.554,
-   120.1
-  ],
-  [
-   4.803,
-   123.0
-  ],
-  [
-   5.054,
-   129.81
-  ],
-  [
-   5.257,
-   137.9
-  ],
-  [
-   5.503,
-   150.19
-  ],
-  [
-   5.706,
-   161.8
-  ],
-  [
-   5.958,
-   177.35
-  ],
-  [
-   6.155,
-   189.7
-  ],
-  [
-   6.405,
-   204.72
-  ]
- ],
- "overlayHidden": true
+  "overlayHidden": true,
+  "uniqueFrames": 172,
+  "uniqueRatio": 0.478,
+  "uniqueLow": true,
+  "preRelease": true,
+  "uniqueNote": "uniqueFrames computed after capture (T16) with tools/clip.py unique_frames on the published MP4; the frame cap was not recorded for this pre-0.2.0 clip (MaxFPS did not exist; the lease default was 40)."
 }

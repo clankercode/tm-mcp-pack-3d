@@ -1,166 +1,171 @@
 {
- "id": "canonical-orbit",
- "kind": "clip",
- "title": "Canonical example, slow orbit (native)",
- "shows": "The canonical scene while the editor camera orbits -30 to 55 deg over 6 s (camera updates ~30/s).",
- "expected": "Marks stay attached to the world.",
- "observed": "Box, route, arrow, follow sphere and callout stay attached to the world while the editor camera orbits (camera updates every ~0.1 s, so the orbit advances in small steps).",
- "surprise": false,
- "measurements": {},
- "video": {
-  "codec": "h264",
-  "pixFmt": "yuv420p",
-  "width": 1920,
-  "height": 1058,
-  "containerFps": 60.0,
-  "frames": 360,
-  "durationS": 6.0,
-  "bytes": 2527243
- },
- "distinctFrames": 239,
- "decodedFrames": 360,
- "distinctFps": 39.8,
- "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x59ec4f184100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
- "rendererBefore": {
-  "renderer": {
-   "mode": "native"
+  "id": "canonical-orbit",
+  "kind": "clip",
+  "title": "Canonical example, slow orbit (native)",
+  "shows": "The canonical scene while the editor camera orbits -30 to 55 deg over 6 s (camera updates ~30/s).",
+  "expected": "Marks stay attached to the world.",
+  "observed": "Box, route, arrow, follow sphere and callout stay attached to the world while the editor camera orbits (camera updates every ~0.1 s, so the orbit advances in small steps).",
+  "surprise": false,
+  "measurements": {},
+  "video": {
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 1920,
+    "height": 1058,
+    "containerFps": 60.0,
+    "frames": 360,
+    "durationS": 6.0,
+    "bytes": 2527243
   },
-  "framesDrawn": 74291,
-  "drawOpportunities": 108066,
-  "packetsAccepted": 75475,
-  "solidVerts": 672,
-  "translucentVerts": 36,
-  "strokeSegs": 178,
-  "camera": {
-   "available": true,
-   "context": "editor"
+  "distinctFrames": 239,
+  "decodedFrames": 360,
+  "distinctFps": 39.8,
+  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+  "ffmpegStderr": "[x11grab @ 0x59ec4f184100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+  "rendererBefore": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 74291,
+    "drawOpportunities": 108066,
+    "packetsAccepted": 75475,
+    "solidVerts": 672,
+    "translucentVerts": 36,
+    "strokeSegs": 178,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 494663
   },
-  "gameFrame": 494663
- },
- "rendererAfter": {
-  "renderer": {
-   "mode": "native"
+  "rendererAfter": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 74607,
+    "drawOpportunities": 108382,
+    "packetsAccepted": 75791,
+    "solidVerts": 672,
+    "translucentVerts": 36,
+    "strokeSegs": 178,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 494979
   },
-  "framesDrawn": 74607,
-  "drawOpportunities": 108382,
-  "packetsAccepted": 75791,
-  "solidVerts": 672,
-  "translucentVerts": 36,
-  "strokeSegs": 178,
-  "camera": {
-   "available": true,
-   "context": "editor"
+  "time": "2026-11-20 22:52:54 +1100",
+  "display": ":105",
+  "windowId": 62914563,
+  "gamePid": 240959,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
   },
-  "gameFrame": 494979
- },
- "time": "2026-11-20 22:52:54 +1100",
- "display": ":105",
- "windowId": 62914563,
- "gamePid": 240959,
- "viewport": {
-  "y": 0,
-  "x": 0,
-  "h": 1058,
-  "w": 1920
- },
- "driveLog": [
-  [
-   0.001,
-   -29.99
+  "driveLog": [
+    [
+      0.001,
+      -29.99
+    ],
+    [
+      0.234,
+      -26.68
+    ],
+    [
+      0.482,
+      -23.17
+    ],
+    [
+      0.783,
+      -18.91
+    ],
+    [
+      1.034,
+      -15.36
+    ],
+    [
+      1.287,
+      -11.77
+    ],
+    [
+      1.583,
+      -7.58
+    ],
+    [
+      1.836,
+      -4.0
+    ],
+    [
+      2.082,
+      -0.5
+    ],
+    [
+      2.335,
+      3.08
+    ],
+    [
+      2.583,
+      6.59
+    ],
+    [
+      2.837,
+      10.19
+    ],
+    [
+      3.133,
+      14.39
+    ],
+    [
+      3.384,
+      17.94
+    ],
+    [
+      3.642,
+      21.59
+    ],
+    [
+      3.912,
+      25.42
+    ],
+    [
+      4.218,
+      29.75
+    ],
+    [
+      4.511,
+      33.9
+    ],
+    [
+      4.861,
+      38.86
+    ],
+    [
+      5.112,
+      42.41
+    ],
+    [
+      5.36,
+      45.94
+    ],
+    [
+      5.669,
+      50.32
+    ],
+    [
+      6.015,
+      55.0
+    ],
+    [
+      6.314,
+      55.0
+    ]
   ],
-  [
-   0.234,
-   -26.68
-  ],
-  [
-   0.482,
-   -23.17
-  ],
-  [
-   0.783,
-   -18.91
-  ],
-  [
-   1.034,
-   -15.36
-  ],
-  [
-   1.287,
-   -11.77
-  ],
-  [
-   1.583,
-   -7.58
-  ],
-  [
-   1.836,
-   -4.0
-  ],
-  [
-   2.082,
-   -0.5
-  ],
-  [
-   2.335,
-   3.08
-  ],
-  [
-   2.583,
-   6.59
-  ],
-  [
-   2.837,
-   10.19
-  ],
-  [
-   3.133,
-   14.39
-  ],
-  [
-   3.384,
-   17.94
-  ],
-  [
-   3.642,
-   21.59
-  ],
-  [
-   3.912,
-   25.42
-  ],
-  [
-   4.218,
-   29.75
-  ],
-  [
-   4.511,
-   33.9
-  ],
-  [
-   4.861,
-   38.86
-  ],
-  [
-   5.112,
-   42.41
-  ],
-  [
-   5.36,
-   45.94
-  ],
-  [
-   5.669,
-   50.32
-  ],
-  [
-   6.015,
-   55.0
-  ],
-  [
-   6.314,
-   55.0
-  ]
- ],
- "overlayHidden": true
+  "overlayHidden": true,
+  "uniqueFrames": 239,
+  "uniqueRatio": 0.664,
+  "uniqueLow": true,
+  "preRelease": true,
+  "uniqueNote": "uniqueFrames computed after capture (T16) with tools/clip.py unique_frames on the published MP4; the frame cap was not recorded for this pre-0.2.0 clip (MaxFPS did not exist; the lease default was 40)."
 }

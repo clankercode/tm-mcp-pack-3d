@@ -1,0 +1,122 @@
+{
+  "id": "depth-inset",
+  "kind": "still",
+  "title": "Depth inset over the normal frame",
+  "shows": "show HyperZ mode: depth-inset: the same depth encoding in the bottom-right corner (default rect), the game drawn normally elsewhere. DEV-only tool (Draw3D.DebugTextures): registered only in DEV builds; release builds have no such tool.",
+  "expected": "A grey/blue depth picture in the corner, bordered and labelled; the rest of the frame unchanged.",
+  "observed": "Bottom-right inset (white border, label) shows the same depth encoding as the full-screen view; the game and the canonical marks draw normally elsewhere.",
+  "surprise": false,
+  "measurements": {
+    "show": {
+      "range": [
+        0,
+        500
+      ],
+      "alias": "HyperZ",
+      "mode": "depth-inset",
+      "maxRangeM": 500,
+      "desc": {
+        "bindFlags": "0x48",
+        "format": 19,
+        "width": 1920,
+        "srvResult": 0,
+        "samples": 1,
+        "array": 1,
+        "formatName": "R32G8X24_TYPELESS",
+        "misc": "0x0",
+        "srvFormat": 21,
+        "mips": 1,
+        "height": 1058,
+        "usage": 0
+      },
+      "ttlSec": 119.972,
+      "rect": [
+        0.7,
+        0.7,
+        0.98,
+        0.98
+      ],
+      "offset": "0x1640",
+      "texture": "0x13a7c7b0"
+    },
+    "held": {
+      "ttlRemainingSec": 109.241,
+      "alias": "HyperZ",
+      "occlude": false,
+      "mode": "depth-inset",
+      "stale": false,
+      "offset": "0x1640",
+      "texture": "0x13a7c7b0"
+    }
+  },
+  "rendererBefore": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 18648,
+    "drawOpportunities": 37624,
+    "packetsAccepted": 16362,
+    "solidVerts": 672,
+    "translucentVerts": 36,
+    "strokeSegs": 178,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 96505
+  },
+  "rendererAfter": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 18890,
+    "drawOpportunities": 37866,
+    "packetsAccepted": 16604,
+    "solidVerts": 672,
+    "translucentVerts": 36,
+    "strokeSegs": 178,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 96747
+  },
+  "time": "2026-11-21 18:38:15 +1100",
+  "display": ":106",
+  "windowId": 62914563,
+  "gamePid": 2504807,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "grabSize": [
+    1916,
+    1050
+  ],
+  "crop": null,
+  "rawPng": "docs/evidence/raw/gallery-debugtex/depth-inset.png",
+  "pixelMd5": "6af163b73774e16626f003127092ca26",
+  "overlayHidden": true
+}

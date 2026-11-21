@@ -1,47 +1,48 @@
 {
- "id": "world-behind-wall",
- "kind": "still",
- "title": "World box behind the wall (after)",
- "shows": "A magenta world-layer box wholly behind the DecoWallBase wall, G8 camera.",
- "expected": "The wall cuts the box: the visible part hugs the wall's silhouette (G8: ~0.1 px).",
- "magentaPx": 2170,
- "status": {
-  "renderer": {
-   "world": {
-    "depth": {
-     "format": 19,
-     "samples": 1,
-     "h": 1058,
-     "w": 1920
+  "id": "world-behind-wall",
+  "kind": "still",
+  "title": "World box behind the wall",
+  "shows": "A magenta world-layer box wholly behind the DecoWallBase wall, G8 camera.",
+  "expected": "The wall cuts the box: the visible part hugs the wall's silhouette (G8: ~0.1 px).",
+  "magentaPx": 2170,
+  "status": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": true,
+        "overUi": true
+      },
+      "mode": "native"
     },
-    "available": true,
-    "overUi": true
-   },
-   "mode": "native"
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "native": {
+      "worldSkipped": 0,
+      "worldRecordsDrawn": 234674
+    }
   },
-  "camera": {
-   "available": true,
-   "context": "editor"
+  "layers": {
+    "world": {
+      "depth": {
+        "format": 19,
+        "samples": 1,
+        "h": 1058,
+        "w": 1920
+      },
+      "available": true,
+      "overUi": true
+    },
+    "overlay": {
+      "available": true
+    }
   },
-  "native": {
-   "worldSkipped": 0,
-   "worldRecordsDrawn": 66919300.0
-  }
- },
- "layers": {
-  "world": {
-   "depth": {
-    "format": 19,
-    "samples": 1,
-    "h": 1058,
-    "w": 1920
-   },
-   "available": true,
-   "overUi": true
-  },
-  "overlay": {
-   "available": true
-  }
- },
- "time": "2026-11-21 09:02:51 +1100"
+  "time": "2026-11-21 18:33:40 +1100",
+  "observed": "Only the strip of the box's top face that rises above the wall's top edge is drawn (2170 magenta px); the rest is hidden behind the wall, and the pillar in front cuts the strip too. Status: world layer available, depth 1920x1058 (format 19)."
 }

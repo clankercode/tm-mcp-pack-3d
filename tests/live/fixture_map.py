@@ -99,6 +99,10 @@ def user_maps_dir():
         # Some prefixes nest one level differently; accept a Trackmania dir with Maps anywhere shallow.
         if base.name == "Trackmania" and (base / "Maps").is_dir():
             return base / "Maps"
+    # A fresh prefix has Documents/ but no Trackmania/Maps yet (T16): name it; stage_gallery creates it.
+    for base in [Path(op_dir)] + list(Path(op_dir).parents)[:6]:
+        if (base / "Documents").is_dir():
+            return base / "Documents" / "Trackmania" / "Maps"
     return None
 
 

@@ -4,7 +4,7 @@
  "title": "Progressive reveal (from start / from end)",
  "shows": "A screen path revealed from its start and a tube revealed from its end over 3 s, starting at 1 s.",
  "expected": "Both draw on progressively; the arrow cap rides the tip.",
- "observed": "Frames at 1.0 / 2.5 / 4.0 s: nothing, partly drawn, fully drawn; the screen path grows from its start with the arrow cap riding the tip, the tube from its far end.",
+ "observed": "",
  "surprise": false,
  "measurements": {},
  "video": {
@@ -15,20 +15,40 @@
   "containerFps": 60.0,
   "frames": 300,
   "durationS": 5.0,
-  "bytes": 811704
+  "bytes": 1011400
  },
- "distinctFrames": 189,
- "decodedFrames": 292,
- "distinctFps": 37.8,
+ "distinctFrames": 176,
+ "decodedFrames": 299,
+ "uniqueFrames": 101,
+ "uniqueRatio": 0.337,
+ "uniqueLow": true,
+ "maxFps": 120,
+ "averageFps": 47.4,
+ "frameCapBefore": {
+  "maxFps": 120,
+  "averageFps": 49.9,
+  "uncapped": false
+ },
+ "distinctFps": 35.2,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x55ac1517f100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:41943040 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x565c3892f100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 72446,
-  "drawOpportunities": 105726,
-  "packetsAccepted": 73545,
+  "framesDrawn": 21599,
+  "drawOpportunities": 43522,
+  "packetsAccepted": 18945,
   "solidVerts": 0,
   "translucentVerts": 0,
   "strokeSegs": 0,
@@ -36,15 +56,25 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 492323
+  "gameFrame": 102351
  },
  "rendererAfter": {
   "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
    "mode": "native"
   },
-  "framesDrawn": 72627,
-  "drawOpportunities": 105986,
-  "packetsAccepted": 73805,
+  "framesDrawn": 21768,
+  "drawOpportunities": 43784,
+  "packetsAccepted": 19207,
   "solidVerts": 1392,
   "translucentVerts": 0,
   "strokeSegs": 136,
@@ -52,12 +82,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 492583
+  "gameFrame": 102613
  },
- "time": "2026-11-20 22:51:53 +1100",
- "display": ":105",
+ "time": "2026-11-21 18:40:37 +1100",
+ "display": ":106",
  "windowId": 62914563,
- "gamePid": 240959,
+ "gamePid": 2504807,
  "viewport": {
   "y": 0,
   "x": 0,
@@ -66,7 +96,7 @@
  },
  "driveLog": [
   [
-   1.204,
+   1.274,
    "Draw3D.SetPlayback",
    true
   ]

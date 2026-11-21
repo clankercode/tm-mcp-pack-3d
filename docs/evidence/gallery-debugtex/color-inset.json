@@ -1,0 +1,137 @@
+{
+  "id": "color-inset",
+  "kind": "still",
+  "title": "Colour inset: a scene-colour render target",
+  "shows": "show offset 0x310 mode: color-inset: a scene-colour bitmap from list (R11G11B10_FLOAT) drawn in an inset over the pillar and wall. DEV-only tool (Draw3D.DebugTextures): registered only in DEV builds; release builds have no such tool.",
+  "expected": "The inset shows the same view, before the game's post-processing (so tone and brightness differ from the presented frame).",
+  "observed": "The inset (viewport 0x310, R11G11B10_FLOAT) shows the same view as a render target captured before the game's post chain: brighter and flatter than the presented frame around it.",
+  "surprise": false,
+  "measurements": {
+    "bitmap": {
+      "viewable": true,
+      "desc": {
+        "bindFlags": "0x28",
+        "format": 26,
+        "width": 1920,
+        "srvResult": 0,
+        "samples": 1,
+        "array": 1,
+        "formatName": "R11G11B10_FLOAT",
+        "misc": "0x0",
+        "srvFormat": 26,
+        "mips": 1,
+        "height": 1058,
+        "usage": 0
+      },
+      "offset": "0x310",
+      "plausible": "scene colour",
+      "texture": "0x3073a73c0"
+    },
+    "show": {
+      "mode": "color-inset",
+      "desc": {
+        "bindFlags": "0x28",
+        "format": 26,
+        "width": 1920,
+        "srvResult": 0,
+        "samples": 1,
+        "array": 1,
+        "formatName": "R11G11B10_FLOAT",
+        "misc": "0x0",
+        "srvFormat": 26,
+        "mips": 1,
+        "height": 1058,
+        "usage": 0
+      },
+      "ttlSec": 119.978,
+      "rect": [
+        0.35,
+        0.4,
+        0.7,
+        0.78
+      ],
+      "offset": "0x310",
+      "texture": "0x3073a73c0"
+    },
+    "held": {
+      "ttlRemainingSec": 109.47,
+      "occlude": false,
+      "mode": "color-inset",
+      "stale": false,
+      "offset": "0x310",
+      "texture": "0x3073a73c0"
+    }
+  },
+  "rendererBefore": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": false,
+        "reason": "out_of_band:1920x1058",
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 19146,
+    "drawOpportunities": 38444,
+    "packetsAccepted": 16656,
+    "solidVerts": 0,
+    "translucentVerts": 0,
+    "strokeSegs": 0,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 97273
+  },
+  "rendererAfter": {
+    "renderer": {
+      "world": {
+        "depth": {
+          "format": 19,
+          "samples": 1,
+          "h": 1058,
+          "w": 1920
+        },
+        "available": false,
+        "reason": "out_of_band:1920x1058",
+        "overUi": true
+      },
+      "mode": "native"
+    },
+    "framesDrawn": 19424,
+    "drawOpportunities": 38722,
+    "packetsAccepted": 16656,
+    "solidVerts": 0,
+    "translucentVerts": 0,
+    "strokeSegs": 0,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 97551
+  },
+  "time": "2026-11-21 18:38:37 +1100",
+  "display": ":106",
+  "windowId": 62914563,
+  "gamePid": 2504807,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "grabSize": [
+    1916,
+    1050
+  ],
+  "crop": null,
+  "rawPng": "docs/evidence/raw/gallery-debugtex/color-inset.png",
+  "pixelMd5": "1f92d4e0bf214598fba21da645e3615f",
+  "overlayHidden": true
+}

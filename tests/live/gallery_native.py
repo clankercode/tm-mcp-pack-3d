@@ -39,6 +39,21 @@ RAW = ev.RAW / "gallery-native"
 # (gates.TARGET read removed: dead at import and circular when gates imports this module)
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
 RESULTS = []
+FPS_CAP = 120  # T16: the user's request (>= 60); MaxFPS is session-only, so every clip sets it again
+
+
+def frame_cap(b):
+    """Set the game's frame cap (MaxFPS, session-only) and read it back: {maxFps, averageFps, uncapped}."""
+    b.ok("MaxFPS", {"fps": FPS_CAP})
+    out = b.ok("MaxFPS", {})
+    return {k: out.get(k) for k in ("maxFps", "averageFps", "uncapped")}
+
+
+def unique_frames(mp4):
+    """Frames left after ffmpeg mpdecimate (tools/clip.py's count): repeats of a game frame are dropped."""
+    sys.path.insert(0, str(ev.ROOT / "tools"))
+    import clip as clip_tool
+    return clip_tool.unique_frames(mp4)
 
 
 class NotNative(AssertionError):
@@ -65,11 +80,17 @@ def require_native(b, before=None):
 
 def force_native(b):
     P.set_renderer(b, "Native")
-    ev.wait_status(b, lambda s: s["renderer"]["mode"] == "native", 30, "renderer.mode native")
+    # The bind is lazy (a fresh reload goes native on the first scene): open a throwaway scene to wake it.
+    scene(b, "gn-wake", [{"id": "w", "kind": "sphere", "center": [0, -100, 0], "radiusM": 0.1}])
+    try:
+        ev.wait_status(b, lambda s: s["renderer"]["mode"] == "native", 40, "renderer.mode native")
+    finally:
+        close(b, "gn-wake")
 
 
 def scene(b, name, objects, **kw):
-    req = {"scene": name, "scope": "session", "ttlSec": 1800, "fade": 0, "objects": objects, "replace": True}
+    req = {"scene": name, "scope": "session", "ttlSec": 1800, "fade": 0, "objects": objects, "replace": True,
+           "layer": "overlay"}  # layer is required since 0.2.0 (R77); the v1 shots are overlay scenes
     req.update(kw)
     r = b.call("Draw3D.CreateScene", req)
     out = r.get("output") or {}
@@ -96,12 +117,13 @@ def save_sidecar(asset_id, meta):
     ev.write_json(OUT / f"{asset_id}.json", meta)
 
 
-def still(b, asset_id, title, shows, expected, settle_s=3.0, overlay_hidden=True, note_fn=None, crop=None):
+def still(b, asset_id, title, shows, expected, settle_s=3.0, overlay_hidden=True, note_fn=None, crop=None,
+          stale_ok=False):
     """Settle, then a window grab (md5-rejected if stale); PNG kept raw, JPG committed (full width, or a crop)."""
     time.sleep(settle_s)
     before = require_native(b)
     time.sleep(0.4)
-    png = ev.capture(b, RAW / f"{asset_id}.png", hide_overlay=overlay_hidden)[0]
+    png = ev.capture(b, RAW / f"{asset_id}.png", hide_overlay=overlay_hidden, stale_ok=stale_ok)[0]
     after = require_native(b, before)
     pid, xid, xenv = lease_display()
     im = Image.open(png).convert("RGB")
@@ -142,6 +164,7 @@ def clip(b, asset_id, title, shows, expected, seconds, drive=None, settle_s=2.0,
          lossless=False):
     """x11grab of the lease window at 60 fps (H.264 yuv420p, +faststart) while `drive(stop_event, t0)` runs in a
     thread; a poster JPG at the middle; real fps from ffprobe plus the distinct-frame rate."""
+    cap = frame_cap(b)
     time.sleep(settle_s)
     before = require_native(b)
     pid, xid, xenv = lease_display()
@@ -183,7 +206,9 @@ def clip(b, asset_id, title, shows, expected, seconds, drive=None, settle_s=2.0,
         if hide_overlay and shown:
             b.ok("ControlOverlay", {"action": "show"})
     after = require_native(b, before)
+    cap_after = frame_cap(b)  # averageFps is a running average: read it right after the recording
     meta_v = probe(mp4)
+    uniq = unique_frames(mp4)
     sums = [ln.rsplit(",", 1)[-1].strip() for ln in rawmd5.read_text().splitlines() if ln and not ln.startswith("#")]
     distinct, total = sum(1 for i, h in enumerate(sums) if i == 0 or h != sums[i - 1]), len(sums)
     poster = OUT / f"{asset_id}.jpg"
@@ -194,6 +219,9 @@ def clip(b, asset_id, title, shows, expected, seconds, drive=None, settle_s=2.0,
             "observed": observed.get("observed", ""), "surprise": observed.get("surprise", False),
             "measurements": {k: v for k, v in observed.items() if k not in ("observed", "surprise")},
             "video": meta_v, "distinctFrames": distinct, "decodedFrames": total,
+            "uniqueFrames": uniq, "uniqueRatio": round(uniq / max(1, meta_v["frames"]), 3),
+            "uniqueLow": uniq / max(1, meta_v["frames"]) < 0.9,
+            "maxFps": cap_after["maxFps"], "averageFps": cap_after["averageFps"], "frameCapBefore": cap,
             "distinctFps": round(distinct / meta_v["durationS"], 1),
             "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from "
                        "the previous one: the rate at which new game frames reached the capture. The game's own frame rate "
@@ -204,7 +232,8 @@ def clip(b, asset_id, title, shows, expected, seconds, drive=None, settle_s=2.0,
     save_sidecar(asset_id, meta)
     RESULTS.append(meta)
     print(f"[{asset_id}] clip {mp4.name}: {meta_v['width']}x{meta_v['height']} {meta_v['containerFps']} fps container, "
-          f"{meta['distinctFps']} distinct fps, {meta_v['bytes'] // 1024} KiB; {meta['observed']}")
+          f"{meta['distinctFps']} distinct fps, unique {uniq}/{meta_v['frames']}{' LOW' if meta['uniqueLow'] else ''}, "
+          f"cap {cap_after['maxFps']} avg {cap_after['averageFps']} fps, {meta_v['bytes'] // 1024} KiB; {meta['observed']}")
     return mp4, meta
 
 
@@ -431,7 +460,7 @@ def shot_dash_speed(b):
 
 
 def shot_tour(b):
-    b.call("Draw3D.Demo", {"name": "tour", "scene": "gn"})
+    b.call("Draw3D.Demo", {"name": "tour", "scene": "gn", "layer": "overlay"})
     b.call("Draw3D.SetPlayback", {"scene": "gn", "action": "play"})
     clip(b, "tour", "Tour: play, pause, seek to 60 %, play (native)", "The canonical tour demo; the ball follows the route; "
          "at 2 s pause, 3 s seek to t=0.6, 4 s play.", "The ball stops, jumps to 60 % of the route, then resumes.", 7,
@@ -508,7 +537,7 @@ def shot_fades(b):
                 break
             if act == "create":
                 r = b.call("Draw3D.CreateScene", {"scene": "gn", "scope": "session", "ttlSec": 600, "replace": True,
-                                                  "objects": CANON})
+                                                  "layer": "overlay", "objects": CANON})
             else:
                 r = b.call("Draw3D.CloseScene", {"scene": "gn"})
             log.append([round(time.monotonic() - t0, 3), act, bool(r.get("success"))])

@@ -1,426 +1,431 @@
 {
- "id": "lag-orbit",
- "kind": "clip",
- "title": "Fast orbit: mark vs world, frame by frame",
- "shows": "The editor camera orbits a point 30 m in front of the pillar, +/-50 deg at a 2.5 s period (camera updates every ~0.1 s); the pillar sweeps across the screen.",
- "expected": "The mark moves in the same frame as the world.",
- "observed": "Over 29 moving frame pairs (world shifts up to 73.0 px per frame), the mark moved with the world in the same frame: |world - mark| median 2.5 px, p90 11.1 px; frames where the world moved and the mark did not: 0.",
- "surprise": false,
- "measurements": {
-  "distinctFramesAnalysed": 180,
-  "pairs": 179,
-  "movingPairs": 29,
-  "worldVsMarkShiftPx": [
-   [
-    -42.75,
-    -45.75
-   ],
-   [
-    -55.5,
-    -54.0
-   ],
-   [
-    -59.0,
-    -62.0
-   ],
-   [
-    -51.0,
-    -60.0
-   ],
-   [
-    -68.5,
-    -60.5
-   ],
-   [
-    -56.5,
-    -57.5
-   ],
-   [
-    -48.0,
-    -46.0
-   ],
-   [
-    -22.5,
-    -34.0
-   ],
-   [
-    -33.0,
-    -22.0
-   ],
-   [
-    -4.0,
-    -4.0
-   ],
-   [
-    11.75,
-    10.75
-   ],
-   [
-    25.0,
-    28.5
-   ],
-   [
-    41.0,
-    39.5
-   ],
-   [
-    56.0,
-    51.75
-   ],
-   [
-    58.5,
-    58.0
-   ],
-   [
-    57.0,
-    62.0
-   ],
-   [
-    60.5,
-    61.0
-   ],
-   [
-    62.75,
-    59.0
-   ],
-   [
-    50.0,
-    51.75
-   ],
-   [
-    36.75,
-    38.25
-   ],
-   [
-    23.5,
-    26.0
-   ],
-   [
-    18.75,
-    12.0
-   ],
-   [
-    -2.75,
-    -4.0
-   ],
-   [
-    -29.5,
-    -20.0
-   ],
-   [
-    -32.25,
-    -34.0
-   ],
-   [
-    -44.25,
-    -46.0
-   ],
-   [
-    -53.5,
-    -54.5
-   ],
-   [
-    -52.5,
-    -65.5
-   ],
-   [
-    -73.0,
-    -60.0
-   ]
-  ],
-  "residualMedianPx": 2.5,
-  "residualP90Px": 11.1,
-  "residualMaxPx": 13.0,
-  "framesWorldMovedMarkDidNot": 0,
-  "worldShiftMaxPx": 73.0,
-  "method": "Frame-to-frame: does the mark move in the SAME frame as the world? For each pair of consecutive distinct frames,"
- },
- "video": {
-  "codec": "h264",
-  "pixFmt": "yuv420p",
-  "width": 1920,
-  "height": 1058,
-  "containerFps": 60.0,
-  "frames": 300,
-  "durationS": 5.0,
-  "bytes": 4579902
- },
- "distinctFrames": 170,
- "decodedFrames": 289,
- "distinctFps": 34.0,
- "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x59eee4f60100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
- "rendererBefore": {
-  "renderer": {
-   "mode": "native"
+  "id": "lag-orbit",
+  "kind": "clip",
+  "title": "Fast orbit: mark vs world, frame by frame",
+  "shows": "The editor camera orbits a point 30 m in front of the pillar, +/-50 deg at a 2.5 s period (camera updates every ~0.1 s); the pillar sweeps across the screen.",
+  "expected": "The mark moves in the same frame as the world.",
+  "observed": "Over 29 moving frame pairs (world shifts up to 73.0 px per frame), the mark moved with the world in the same frame: |world - mark| median 2.5 px, p90 11.1 px; frames where the world moved and the mark did not: 0.",
+  "surprise": false,
+  "measurements": {
+    "distinctFramesAnalysed": 180,
+    "pairs": 179,
+    "movingPairs": 29,
+    "worldVsMarkShiftPx": [
+      [
+        -42.75,
+        -45.75
+      ],
+      [
+        -55.5,
+        -54.0
+      ],
+      [
+        -59.0,
+        -62.0
+      ],
+      [
+        -51.0,
+        -60.0
+      ],
+      [
+        -68.5,
+        -60.5
+      ],
+      [
+        -56.5,
+        -57.5
+      ],
+      [
+        -48.0,
+        -46.0
+      ],
+      [
+        -22.5,
+        -34.0
+      ],
+      [
+        -33.0,
+        -22.0
+      ],
+      [
+        -4.0,
+        -4.0
+      ],
+      [
+        11.75,
+        10.75
+      ],
+      [
+        25.0,
+        28.5
+      ],
+      [
+        41.0,
+        39.5
+      ],
+      [
+        56.0,
+        51.75
+      ],
+      [
+        58.5,
+        58.0
+      ],
+      [
+        57.0,
+        62.0
+      ],
+      [
+        60.5,
+        61.0
+      ],
+      [
+        62.75,
+        59.0
+      ],
+      [
+        50.0,
+        51.75
+      ],
+      [
+        36.75,
+        38.25
+      ],
+      [
+        23.5,
+        26.0
+      ],
+      [
+        18.75,
+        12.0
+      ],
+      [
+        -2.75,
+        -4.0
+      ],
+      [
+        -29.5,
+        -20.0
+      ],
+      [
+        -32.25,
+        -34.0
+      ],
+      [
+        -44.25,
+        -46.0
+      ],
+      [
+        -53.5,
+        -54.5
+      ],
+      [
+        -52.5,
+        -65.5
+      ],
+      [
+        -73.0,
+        -60.0
+      ]
+    ],
+    "residualMedianPx": 2.5,
+    "residualP90Px": 11.1,
+    "residualMaxPx": 13.0,
+    "framesWorldMovedMarkDidNot": 0,
+    "worldShiftMaxPx": 73.0,
+    "method": "Frame-to-frame: does the mark move in the SAME frame as the world? For each pair of consecutive distinct frames,"
   },
-  "framesDrawn": 69501,
-  "drawOpportunities": 101048,
-  "packetsAccepted": 70505,
-  "solidVerts": 0,
-  "translucentVerts": 0,
-  "strokeSegs": 14,
-  "camera": {
-   "available": true,
-   "context": "editor"
+  "video": {
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 1920,
+    "height": 1058,
+    "containerFps": 60.0,
+    "frames": 300,
+    "durationS": 5.0,
+    "bytes": 4579902
   },
-  "gameFrame": 487645
- },
- "rendererAfter": {
-  "renderer": {
-   "mode": "native"
+  "distinctFrames": 170,
+  "decodedFrames": 289,
+  "distinctFps": 34.0,
+  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
+  "ffmpegStderr": "[x11grab @ 0x59eee4f60100] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+  "rendererBefore": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 69501,
+    "drawOpportunities": 101048,
+    "packetsAccepted": 70505,
+    "solidVerts": 0,
+    "translucentVerts": 0,
+    "strokeSegs": 14,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 487645
   },
-  "framesDrawn": 69773,
-  "drawOpportunities": 101320,
-  "packetsAccepted": 70777,
-  "solidVerts": 0,
-  "translucentVerts": 0,
-  "strokeSegs": 14,
-  "camera": {
-   "available": true,
-   "context": "editor"
+  "rendererAfter": {
+    "renderer": {
+      "mode": "native"
+    },
+    "framesDrawn": 69773,
+    "drawOpportunities": 101320,
+    "packetsAccepted": 70777,
+    "solidVerts": 0,
+    "translucentVerts": 0,
+    "strokeSegs": 14,
+    "camera": {
+      "available": true,
+      "context": "editor"
+    },
+    "gameFrame": 487917
   },
-  "gameFrame": 487917
- },
- "time": "2026-11-20 22:49:52 +1100",
- "display": ":105",
- "windowId": 62914563,
- "gamePid": 240959,
- "viewport": {
-  "y": 0,
-  "x": 0,
-  "h": 1058,
-  "w": 1920
- },
- "driveLog": [
-  [
-   0.001,
-   0.13
+  "time": "2026-11-20 22:49:52 +1100",
+  "display": ":105",
+  "windowId": 62914563,
+  "gamePid": 240959,
+  "viewport": {
+    "y": 0,
+    "x": 0,
+    "h": 1058,
+    "w": 1920
+  },
+  "driveLog": [
+    [
+      0.001,
+      0.13
+    ],
+    [
+      0.088,
+      11.0
+    ],
+    [
+      0.189,
+      22.82
+    ],
+    [
+      0.289,
+      33.16
+    ],
+    [
+      0.388,
+      41.41
+    ],
+    [
+      0.489,
+      47.09
+    ],
+    [
+      0.589,
+      49.8
+    ],
+    [
+      0.689,
+      49.36
+    ],
+    [
+      0.789,
+      45.81
+    ],
+    [
+      0.889,
+      39.42
+    ],
+    [
+      0.99,
+      30.38
+    ],
+    [
+      1.09,
+      19.54
+    ],
+    [
+      1.19,
+      7.47
+    ],
+    [
+      1.29,
+      -5.05
+    ],
+    [
+      1.39,
+      -17.28
+    ],
+    [
+      1.491,
+      -28.42
+    ],
+    [
+      1.591,
+      -37.75
+    ],
+    [
+      1.691,
+      -44.73
+    ],
+    [
+      1.792,
+      -48.92
+    ],
+    [
+      1.901,
+      -49.9
+    ],
+    [
+      2.001,
+      -47.53
+    ],
+    [
+      2.101,
+      -42.17
+    ],
+    [
+      2.201,
+      -34.17
+    ],
+    [
+      2.301,
+      -24.02
+    ],
+    [
+      2.401,
+      -12.36
+    ],
+    [
+      2.502,
+      0.21
+    ],
+    [
+      2.602,
+      12.63
+    ],
+    [
+      2.702,
+      24.35
+    ],
+    [
+      2.803,
+      34.46
+    ],
+    [
+      2.902,
+      42.38
+    ],
+    [
+      3.003,
+      47.65
+    ],
+    [
+      3.102,
+      49.92
+    ],
+    [
+      3.203,
+      49.05
+    ],
+    [
+      3.302,
+      45.11
+    ],
+    [
+      3.403,
+      38.32
+    ],
+    [
+      3.503,
+      29.12
+    ],
+    [
+      3.602,
+      18.12
+    ],
+    [
+      3.709,
+      5.2
+    ],
+    [
+      3.808,
+      -7.28
+    ],
+    [
+      3.908,
+      -19.38
+    ],
+    [
+      4.008,
+      -30.24
+    ],
+    [
+      4.109,
+      -39.2
+    ],
+    [
+      4.209,
+      -45.71
+    ],
+    [
+      4.309,
+      -49.31
+    ],
+    [
+      4.409,
+      -49.82
+    ],
+    [
+      4.509,
+      -47.19
+    ],
+    [
+      4.609,
+      -41.59
+    ],
+    [
+      4.709,
+      -33.39
+    ],
+    [
+      4.809,
+      -23.07
+    ],
+    [
+      4.909,
+      -11.32
+    ],
+    [
+      5.009,
+      1.16
+    ],
+    [
+      5.109,
+      13.53
+    ],
+    [
+      5.209,
+      25.07
+    ],
+    [
+      5.311,
+      35.2
+    ],
+    [
+      5.411,
+      42.92
+    ],
+    [
+      5.51,
+      47.94
+    ],
+    [
+      5.611,
+      49.97
+    ]
   ],
-  [
-   0.088,
-   11.0
-  ],
-  [
-   0.189,
-   22.82
-  ],
-  [
-   0.289,
-   33.16
-  ],
-  [
-   0.388,
-   41.41
-  ],
-  [
-   0.489,
-   47.09
-  ],
-  [
-   0.589,
-   49.8
-  ],
-  [
-   0.689,
-   49.36
-  ],
-  [
-   0.789,
-   45.81
-  ],
-  [
-   0.889,
-   39.42
-  ],
-  [
-   0.99,
-   30.38
-  ],
-  [
-   1.09,
-   19.54
-  ],
-  [
-   1.19,
-   7.47
-  ],
-  [
-   1.29,
-   -5.05
-  ],
-  [
-   1.39,
-   -17.28
-  ],
-  [
-   1.491,
-   -28.42
-  ],
-  [
-   1.591,
-   -37.75
-  ],
-  [
-   1.691,
-   -44.73
-  ],
-  [
-   1.792,
-   -48.92
-  ],
-  [
-   1.901,
-   -49.9
-  ],
-  [
-   2.001,
-   -47.53
-  ],
-  [
-   2.101,
-   -42.17
-  ],
-  [
-   2.201,
-   -34.17
-  ],
-  [
-   2.301,
-   -24.02
-  ],
-  [
-   2.401,
-   -12.36
-  ],
-  [
-   2.502,
-   0.21
-  ],
-  [
-   2.602,
-   12.63
-  ],
-  [
-   2.702,
-   24.35
-  ],
-  [
-   2.803,
-   34.46
-  ],
-  [
-   2.902,
-   42.38
-  ],
-  [
-   3.003,
-   47.65
-  ],
-  [
-   3.102,
-   49.92
-  ],
-  [
-   3.203,
-   49.05
-  ],
-  [
-   3.302,
-   45.11
-  ],
-  [
-   3.403,
-   38.32
-  ],
-  [
-   3.503,
-   29.12
-  ],
-  [
-   3.602,
-   18.12
-  ],
-  [
-   3.709,
-   5.2
-  ],
-  [
-   3.808,
-   -7.28
-  ],
-  [
-   3.908,
-   -19.38
-  ],
-  [
-   4.008,
-   -30.24
-  ],
-  [
-   4.109,
-   -39.2
-  ],
-  [
-   4.209,
-   -45.71
-  ],
-  [
-   4.309,
-   -49.31
-  ],
-  [
-   4.409,
-   -49.82
-  ],
-  [
-   4.509,
-   -47.19
-  ],
-  [
-   4.609,
-   -41.59
-  ],
-  [
-   4.709,
-   -33.39
-  ],
-  [
-   4.809,
-   -23.07
-  ],
-  [
-   4.909,
-   -11.32
-  ],
-  [
-   5.009,
-   1.16
-  ],
-  [
-   5.109,
-   13.53
-  ],
-  [
-   5.209,
-   25.07
-  ],
-  [
-   5.311,
-   35.2
-  ],
-  [
-   5.411,
-   42.92
-  ],
-  [
-   5.51,
-   47.94
-  ],
-  [
-   5.611,
-   49.97
-  ]
- ],
- "overlayHidden": true
+  "overlayHidden": true,
+  "uniqueFrames": 149,
+  "uniqueRatio": 0.497,
+  "uniqueLow": true,
+  "preRelease": true,
+  "uniqueNote": "uniqueFrames computed after capture (T16) with tools/clip.py unique_frames on the published MP4; the frame cap was not recorded for this pre-0.2.0 clip (MaxFPS did not exist; the lease default was 40)."
 }

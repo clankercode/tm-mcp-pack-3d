@@ -12,7 +12,8 @@ For `tm-mcp-pack-presentations`, the only consumer. It is a breaking change: `Ap
 | `ApplyScene set` | Unchanged, but `set.layer` is rejected (`bad_request`, hint "use Draw3D.SetLayer"). |
 | object `visibility: "always"` | Removed. Sending it is `bad_request` (unknown key). Present never sent it. `GetScene` canonical objects no longer contain it, so objects cached from a 1.x `GetScene` and sent back through `put` would be rejected. Present only reads its cached objects (`Marks.as` `ReadClock`, `AnimationFields`), so it is unaffected. |
 | `schema: 1` | Rejected (`bad_request` at `schema`). Omit `schema` or send 2. |
-| Outputs | `CreateScene`, `ApplyScene`, `SetLayer`, `GetScene`, `ListScenes` and `Inspect` carry `layer`. Write outputs carry `render.world: {available, reason?}`. Inspect has a new object state, `layerUnavailable`. Status has `layers` and `sceneLayers`. |
+| Outputs | `CreateScene`, `ApplyScene`, `SetLayer`, `GetScene`, `ListScenes` and `Inspect` carry `layer`. Write outputs carry `render.world: {available, reason?}`. Inspect also carries `layerAvailable` (with `layerReason` when false) and has a new object state, `layerUnavailable`. Status has `layers` and `sceneLayers` (the caller's own scenes). World reasons are listed in spec 02 § World layer: `not_native`, `unsupported_build:<exe>`, `gate_failed:G<n>`, `not_found`, `bad_texture:<detail>`, `out_of_band:<w>x<h>`, `disabled_by_setting`, `device_lost`. |
+| `Demo {name}` | `Demo {name, layer}`. `layer` is required here as well, and is copied into the returned input. |
 | Builders | `Draw3D::Scene(name, objects)` becomes `Draw3D::Scene(name, layer, objects)`. New: `Draw3D::Layer(name, layer)`. Builders compile into the consumer, so the consumer must be rebuilt with the new `Exports/Draw3DBuild.as`. |
 
 ## What the layers mean for a viewer

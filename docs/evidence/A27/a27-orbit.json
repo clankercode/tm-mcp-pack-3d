@@ -4,115 +4,109 @@
  "title": "A27: a block sweeps in front of a world box (orbit, 90 deg/s peak)",
  "shows": "The camera swings; the pillar's columns pass in front of the cut box.",
  "expected": "Cut-edge offset <= 2 px in every distinct frame; lag slope ~0; 0 stale frames.",
- "observed": "G9 metric (lossless): still {'n': 173, 'medianPx': 1.0, 'p95Px': 1.47, 'maxPx': 1.6}, moving {'n': 14, 'medianPx': 1.0, 'p95Px': 1.45, 'maxPx': 1.6} (world shifts up to 15.5 px/frame); offset-vs-shift slope [0.021, 0.007] (stale: ~1); frames where the world moved and the hole did not: 10. G9 motion bound (<= 2 px max): pass.",
+ "observed": "G9 metric (lossless): still {'n': 140, 'medianPx': 1.0, 'p95Px': 1.48, 'maxPx': 1.55}, moving {'n': 13, 'medianPx': 0.83, 'p95Px': 1.41, 'maxPx': 1.55} (world shifts up to 15.4 px/frame); offset-vs-shift slope [0.009, -0.004] (stale: ~1); frames where the world moved and the hole did not: 10. G9 motion bound (<= 2 px max): pass.",
  "surprise": true,
  "measurements": {
   "source": "a27-orbit.lossless.mkv",
-  "distinctFramesAnalysed": 292,
-  "framesMeasured": 187,
+  "distinctFramesAnalysed": 248,
+  "framesMeasured": 153,
   "still": {
-   "n": 173,
+   "n": 140,
    "medianPx": 1.0,
-   "p95Px": 1.47,
-   "maxPx": 1.6
+   "p95Px": 1.48,
+   "maxPx": 1.55
   },
   "moving": {
-   "n": 14,
-   "medianPx": 1.0,
-   "p95Px": 1.45,
-   "maxPx": 1.6
+   "n": 13,
+   "medianPx": 0.83,
+   "p95Px": 1.41,
+   "maxPx": 1.55
   },
   "pairsDetail": [
    {
-    "worldShiftPx": 7.38,
+    "worldShiftPx": -13.62,
+    "holeShiftPx": 0.0,
+    "offL": 0.0,
+    "offR": -0.39
+   },
+   {
+    "worldShiftPx": 15.38,
+    "holeShiftPx": -6.25,
+    "offL": 1.55,
+    "offR": -0.0
+   },
+   {
+    "worldShiftPx": -13.75,
+    "holeShiftPx": 5.0,
+    "offL": 0.0,
+    "offR": 1.15
+   },
+   {
+    "worldShiftPx": -3.0,
+    "holeShiftPx": -1.0,
+    "offL": -0.0,
+    "offR": 0.0
+   },
+   {
+    "worldShiftPx": 9.5,
     "holeShiftPx": 0.0,
     "offL": 0.0,
     "offR": 0.0
    },
    {
-    "worldShiftPx": 3.5,
-    "holeShiftPx": 1.0,
-    "offL": -1.6,
+    "worldShiftPx": -12.12,
+    "holeShiftPx": -1.5,
+    "offL": 0.0,
+    "offR": -1.29
+   },
+   {
+    "worldShiftPx": 13.0,
+    "holeShiftPx": -3.75,
+    "offL": 1.0,
     "offR": -0.0
    },
    {
-    "worldShiftPx": -13.75,
+    "worldShiftPx": -11.0,
+    "holeShiftPx": 3.0,
+    "offL": -0.0,
+    "offR": 0.0
+   },
+   {
+    "worldShiftPx": 9.88,
     "holeShiftPx": 8.0,
     "offL": 0.0,
-    "offR": -1.0
-   },
-   {
-    "worldShiftPx": 15.5,
-    "holeShiftPx": -5.75,
-    "offL": 1.0,
-    "offR": -0.03
-   },
-   {
-    "worldShiftPx": -13.62,
-    "holeShiftPx": 6.75,
-    "offL": 0.0,
-    "offR": 1.37
+    "offR": -0.0
    },
    {
     "worldShiftPx": -3.25,
-    "holeShiftPx": 0.5,
+    "holeShiftPx": -0.5,
     "offL": 1.0,
-    "offR": 0.0
+    "offR": -0.0
    },
    {
-    "worldShiftPx": 9.0,
+    "worldShiftPx": 4.5,
     "holeShiftPx": -0.5,
-    "offL": 0.0,
-    "offR": 0.8
+    "offL": -0.45,
+    "offR": -0.0
    },
    {
     "worldShiftPx": -13.88,
-    "holeShiftPx": 8.0,
+    "holeShiftPx": 11.5,
     "offL": 0.0,
-    "offR": -1.0
+    "offR": 0.83
    },
    {
-    "worldShiftPx": 15.25,
-    "holeShiftPx": -6.0,
-    "offL": 1.0,
-    "offR": -0.03
-   },
-   {
-    "worldShiftPx": -13.5,
-    "holeShiftPx": 6.75,
-    "offL": 0.0,
-    "offR": 1.14
-   },
-   {
-    "worldShiftPx": -3.0,
-    "holeShiftPx": 0.5,
-    "offL": -1.09,
-    "offR": -0.0
-   },
-   {
-    "worldShiftPx": 9.0,
-    "holeShiftPx": -0.5,
-    "offL": 0.0,
+    "worldShiftPx": 13.62,
+    "holeShiftPx": -7.0,
+    "offL": -1.32,
     "offR": 0.0
-   },
-   {
-    "worldShiftPx": -13.62,
-    "holeShiftPx": 7.75,
-    "offL": 0.0,
-    "offR": -1.0
-   },
-   {
-    "worldShiftPx": 14.88,
-    "holeShiftPx": -5.75,
-    "offL": 1.0,
-    "offR": -0.0
    }
   ],
-  "worldShiftMaxPx": 15.5,
+  "worldShiftMaxPx": 15.4,
   "framesWorldMovedHoleDidNot": 10,
   "offsetVsShiftSlope": [
-   0.021,
-   0.007
+   0.009,
+   -0.004
   ],
   "g9Motion": "pass",
   "method": "G9 metric on the LOSSLESS capture (an H.264 4:2:0 encode alone moves a magenta edge by up to ~2 px: measured,"
@@ -125,13 +119,13 @@
   "containerFps": 60.0,
   "frames": 480,
   "durationS": 8.0,
-  "bytes": 7037497
+  "bytes": 6717805
  },
- "distinctFrames": 316,
- "decodedFrames": 475,
- "distinctFps": 39.5,
+ "distinctFrames": 271,
+ "decodedFrames": 463,
+ "distinctFps": 33.9,
  "fpsNote": "Container is 60 fps CFR. distinctFps counts RAW grabbed frames (x11grab at 60/s) whose md5 differs from the previous one: the rate at which new game frames reached the capture. The game's own frame rate on the lease (~38-40 fps under host load) bounds it; static content also repeats.",
- "ffmpegStderr": "[x11grab @ 0x5e01336911c0] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:39845888 minor_code:4 major_code:130.",
+ "ffmpegStderr": "[x11grab @ 0x5de0269001c0] Cannot get the image data event_error: response_type:0 error_code:8 sequence:6 resource_id:37748736 minor_code:4 major_code:130.",
  "rendererBefore": {
   "renderer": {
    "world": {
@@ -146,9 +140,9 @@
    },
    "mode": "native"
   },
-  "framesDrawn": 443295,
-  "drawOpportunities": 673992,
-  "packetsAccepted": 467600,
+  "framesDrawn": 16200,
+  "drawOpportunities": 18403,
+  "packetsAccepted": 16216,
   "solidVerts": 36,
   "translucentVerts": 0,
   "strokeSegs": 12,
@@ -156,7 +150,7 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 2160220.0
+  "gameFrame": 38239
  },
  "rendererAfter": {
   "renderer": {
@@ -172,9 +166,9 @@
    },
    "mode": "native"
   },
-  "framesDrawn": 443983,
-  "drawOpportunities": 674680,
-  "packetsAccepted": 468288,
+  "framesDrawn": 16864,
+  "drawOpportunities": 19067,
+  "packetsAccepted": 16880,
   "solidVerts": 36,
   "translucentVerts": 0,
   "strokeSegs": 12,
@@ -182,12 +176,12 @@
    "available": true,
    "context": "editor"
   },
-  "gameFrame": 2160910.0
+  "gameFrame": 38903
  },
- "time": "2026-11-21 10:46:07 +1100",
+ "time": "2026-11-21 17:14:19 +1100",
  "display": ":105",
- "windowId": 62914563,
- "gamePid": 240959,
+ "windowId": 60817411,
+ "gamePid": 256168,
  "viewport": {
   "y": 0,
   "x": 0,
@@ -199,481 +193,463 @@
    0.001
   ],
   [
-   0.14
+   0.104
   ],
   [
-   0.239
+   0.207
   ],
   [
-   0.339
+   0.307
   ],
   [
-   0.439
+   0.407
   ],
   [
-   0.539
+   0.508
   ],
   [
-   0.639
+   0.613
   ],
   [
-   0.747
+   0.716
   ],
   [
-   0.846
+   0.816
   ],
   [
-   0.952
+   0.918
   ],
   [
-   1.056
+   1.032
   ],
   [
-   1.157
+   1.137
   ],
   [
-   1.257
+   1.237
   ],
   [
-   1.358
+   1.338
   ],
   [
-   1.467
+   1.437
   ],
   [
-   1.567
+   1.555
   ],
   [
-   1.667
+   1.656
   ],
   [
-   1.767
+   1.756
   ],
   [
-   1.867
+   1.856
   ],
   [
-   1.967
+   1.956
   ],
   [
-   2.067
+   2.059
   ],
   [
-   2.167
+   2.159
   ],
   [
-   2.267
+   2.259
   ],
   [
-   2.367
+   2.359
   ],
   [
-   2.467
+   2.46
   ],
   [
-   2.567
+   2.561
   ],
   [
-   2.667
+   2.66
   ],
   [
-   2.767
+   2.76
   ],
   [
-   2.867
+   2.861
   ],
   [
-   2.967
+   2.96
   ],
   [
-   3.068
+   3.061
   ],
   [
-   3.168
+   3.165
   ],
   [
    3.268
   ],
   [
-   3.368
+   3.37
   ],
   [
-   3.468
+   3.47
   ],
   [
-   3.568
+   3.57
   ],
   [
-   3.668
+   3.67
   ],
   [
-   3.768
+   3.77
   ],
   [
-   3.868
+   3.873
   ],
   [
-   3.969
+   3.973
   ],
   [
-   4.069
+   4.077
   ],
   [
-   4.168
+   4.177
   ],
   [
-   4.268
+   4.277
   ],
   [
-   4.368
+   4.377
   ],
   [
-   4.468
+   4.483
   ],
   [
-   4.568
+   4.583
   ],
   [
-   4.668
+   4.683
   ],
   [
-   4.768
+   4.784
   ],
   [
-   4.868
+   4.894
   ],
   [
-   4.968
+   4.994
   ],
   [
-   5.068
+   5.095
   ],
   [
-   5.168
+   5.197
   ],
   [
-   5.268
+   5.303
   ],
   [
-   5.368
+   5.402
   ],
   [
-   5.468
+   5.504
   ],
   [
-   5.568
+   5.606
   ],
   [
-   5.668
+   5.711
   ],
   [
-   5.771
+   5.811
   ],
   [
-   5.871
+   5.911
   ],
   [
-   5.971
+   6.011
   ],
   [
-   6.071
+   6.113
   ],
   [
-   6.171
+   6.213
   ],
   [
-   6.271
+   6.313
   ],
   [
-   6.371
+   6.414
   ],
   [
-   6.471
+   6.521
   ],
   [
-   6.571
+   6.621
   ],
   [
-   6.671
+   6.723
   ],
   [
-   6.771
+   6.823
   ],
   [
-   6.871
+   6.924
   ],
   [
-   6.972
+   7.024
   ],
   [
-   7.071
+   7.125
   ],
   [
-   7.172
+   7.224
   ],
   [
-   7.272
+   7.324
   ],
   [
-   7.371
+   7.429
   ],
   [
-   7.471
+   7.532
   ],
   [
-   7.572
+   7.634
   ],
   [
-   7.672
+   7.734
   ],
   [
-   7.772
+   7.834
   ],
   [
-   7.872
+   7.934
   ],
   [
-   7.972
+   8.034
   ],
   [
-   8.072
+   8.134
   ],
   [
-   8.171
+   8.234
   ],
   [
-   8.272
+   8.334
   ],
   [
-   8.372
+   8.435
   ],
   [
-   8.472
+   8.535
   ],
   [
-   8.572
+   8.635
   ],
   [
-   8.672
+   8.735
   ],
   [
-   8.772
+   8.835
   ],
   [
-   8.872
+   8.936
   ],
   [
-   8.972
+   9.035
   ],
   [
-   9.073
+   9.135
   ],
   [
-   9.172
+   9.235
   ],
   [
-   9.272
+   9.336
   ],
   [
-   9.372
+   9.435
   ],
   [
-   9.472
+   9.535
   ],
   [
-   9.572
+   9.635
   ],
   [
-   9.672
+   9.735
   ],
   [
-   9.772
+   9.835
   ],
   [
-   9.872
+   9.935
   ],
   [
-   9.972
+   10.035
   ],
   [
-   10.072
+   10.139
   ],
   [
-   10.172
+   10.239
   ],
   [
-   10.272
+   10.34
   ],
   [
-   10.372
+   10.439
   ],
   [
-   10.472
+   10.539
   ],
   [
-   10.572
+   10.639
   ],
   [
-   10.672
+   10.739
   ],
   [
-   10.772
+   10.839
   ],
   [
-   10.872
+   10.94
   ],
   [
-   10.972
+   11.039
   ],
   [
-   11.072
+   11.139
   ],
   [
-   11.172
+   11.319
   ],
   [
-   11.272
+   11.419
   ],
   [
-   11.372
+   11.519
   ],
   [
-   11.472
+   11.619
   ],
   [
-   11.572
+   11.719
   ],
   [
-   11.672
+   11.819
   ],
   [
-   11.772
+   11.919
   ],
   [
-   11.872
+   12.021
   ],
   [
-   11.972
+   12.121
   ],
   [
-   12.072
+   12.222
   ],
   [
-   12.172
+   12.322
   ],
   [
-   12.272
+   12.422
   ],
   [
-   12.372
+   12.522
   ],
   [
-   12.472
+   12.622
   ],
   [
-   12.572
+   12.722
   ],
   [
-   12.672
+   12.822
   ],
   [
-   12.772
+   12.923
   ],
   [
-   12.872
+   13.023
   ],
   [
-   12.972
+   13.123
   ],
   [
-   13.072
+   13.226
   ],
   [
-   13.172
+   13.323
   ],
   [
-   13.272
+   13.424
   ],
   [
-   13.372
+   13.529
   ],
   [
-   13.472
+   13.629
   ],
   [
-   13.572
+   13.729
   ],
   [
-   13.672
+   13.829
   ],
   [
-   13.772
+   13.93
   ],
   [
-   13.872
+   14.031
   ],
   [
-   13.972
+   14.131
   ],
   [
-   14.072
+   14.232
   ],
   [
-   14.172
+   14.334
   ],
   [
-   14.272
+   14.434
   ],
   [
-   14.372
+   14.535
   ],
   [
-   14.472
+   14.635
   ],
   [
-   14.572
+   14.735
   ],
   [
-   14.672
+   14.836
   ],
   [
-   14.772
+   14.939
   ],
   [
-   14.872
+   15.039
   ],
   [
-   14.972
+   15.139
   ],
   [
-   15.072
+   15.241
   ],
   [
-   15.172
+   15.342
   ],
   [
-   15.272
+   15.441
   ],
   [
-   15.372
-  ],
-  [
-   15.472
-  ],
-  [
-   15.572
-  ],
-  [
-   15.672
-  ],
-  [
-   15.772
-  ],
-  [
-   15.872
-  ],
-  [
-   15.972
+   15.541
   ]
  ],
  "overlayHidden": true

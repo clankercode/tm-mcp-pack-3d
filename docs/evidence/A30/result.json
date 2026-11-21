@@ -5,7 +5,7 @@
   89.0,
   179.0
  ],
- "differFrac": 0.963227457997813,
+ "differFrac": 0.9622870066607019,
  "markFrac": 1.0,
  "nearGrey": 129,
  "farGrey": 88,
@@ -13,7 +13,7 @@
  "farGreyDefault": 115,
  "occludeProj": 80228,
  "occludeInside": 0,
- "insetDelta": 48.42,
+ "insetDelta": 48.41,
  "samples": [
   {
    "value": 0,
@@ -58,13 +58,13 @@
    ]
   }
  ],
- "frameSameFrac": 0.2980847996818769,
+ "frameSameFrac": 0.37415299731583657,
  "skyAfter": [
   139.0,
-  165.0,
-  206.0
+  164.0,
+  207.0
  ],
  "note": "release-surface and refcount halves are covered by tests/test_static_pack.py and native lifecheck (both builds); the A30 ruling: list carries the profile HyperZ alias offset 0x1640 with a depth format at scene size; the colour inset's pixel correlation with the presented frame is not a tool property (all scene-colour textures sit before the game's post chain; intensity 0.16, gradient 0.036); contour bands are not assertable from a window grab (a contourM 8 band is 0.48 m of depth, about 1 px at this framing; the R100 default's ground greys are recorded as nearGreyDefault/farGreyDefault; the encode is verified offscreen by rt_debug fullscreen)",
  "row": "A30",
- "at": "2026-11-21 16:45:58"
+ "at": "2026-11-21 17:16:31"
 }

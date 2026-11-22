@@ -159,6 +159,13 @@ namespace Draw3D {
         frame["renderMeanUs"] = g_frameTimes.renderMeanUs;
         frame["gameFrame"] = double(Time::FrameCount); // the game's frame counter, for windows in either mode
         frame["budgetSkipped"] = int(g_native.budgetSkipped);
+        // The producer cache's last tick (PacketCache.as): fragments reused vs rebuilt, and whether the whole
+        // body was reused, so a perf regression reads as "misses every tick" rather than as a bare publishUs.
+        auto pc = g_native.writer.cache;
+        frame["cacheHits"] = int(pc.hits);
+        frame["cacheMisses"] = int(pc.misses);
+        frame["reusedBodies"] = int(pc.reusedBodies);
+        frame["slicesChanged"] = int(pc.slicesChanged);  // sliceable paths whose reveal/dash/caps moved this tick
         o["frame"] = frame;
         o["mapEpoch"] = int(g_epoch.epoch);
         o["scenes"] = g_store.Counts();

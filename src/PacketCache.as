@@ -27,8 +27,26 @@ namespace Draw3D {
         uint degenerate;
         bool built;        // fragments encoded (an over-budget entry holds counts only)
 
+        // Perf step 1: a sliceable screen path (Tessellator.SliceablePath). Its key leaves out reveal, dash phase,
+        // depth and the camera; `base` holds every span's record once per stroke layer (full route, interior
+        // flags), and each tick Slice() re-encodes only the ends of the revealed route and the dash record.
+        bool slice;
+        array<string> base;          // per layer: spans' records over [0, length] (span 0's is never used)
+        array<float> sliceWidths;
+        array<uint> sliceRgbas, sliceFlags;
+        bool sliceDash;              // the path has a (non-chevron) dash record
+        float sliceOnM, sliceOffM;
+        // The last slice's inputs: with the key above they determine strokeB/dashB exactly.
+        bool sliceValid, sliceEmpty, sliceLoop;
+        double sliceLo, sliceHi;
+        uint sliceStart, sliceEnd;
+        float slicePhase;
+
         // Every evaluated input the tessellator reads (its drawable state only admits; it does not shape bytes).
         bool Matches(EvalObj@ e, uint8 layer, uint dash) const {
+            if (slice)
+                return o is e.o && alpha == e.alpha && color == e.color && layerBase == layer && dashBase == dash
+                    && sceneSeq == e.sceneSeq && world == (e.scene !is null && e.scene.layer == "world" ? uint8(1) : uint8(0));
             return o is e.o && alpha == e.alpha && center == e.center && dashPhase == e.dashPhase && reveal == e.reveal
                 && pulse == e.pulse && pulseAlpha == e.pulseAlpha && depth == e.depth && color == e.color
                 && layerBase == layer && dashBase == dash && sceneSeq == e.sceneSeq
@@ -108,6 +126,7 @@ namespace Draw3D {
         bool bodyValid;                 // the packet block still holds `body` after the header
         uint lastBytes;
         uint hits, misses;              // this tick's, for tests and Status
+        uint slicesChanged;             // this tick's sliceable hits whose bytes moved (reveal, dash phase, caps)
         uint reusedBodies;
         Import::Function@ copyBytes;    // D3_CopyBytes; null: Write falls back to the fresh path
 
@@ -190,18 +209,169 @@ namespace Draw3D {
             scratch.SetCamera(null);
         }
 
+        // ---- Perf step 1: sliceable screen paths ------------------------------------------------------------
+        private TessRoute sliceRoute;
+        private FragEntry@ routedFor;  // the fragment whose route sliceRoute holds (SliceCounts -> Slice, same object)
+        private bool routedOk;
+        private array<float> sliceW;
+        private array<uint> sliceC, sliceF;
+
+        // This tick's counts for a sliceable hit: CountScreen without chevrons (spans × layers, one dash).
+        private void SliceCounts(FragEntry@ f, EvalObj@ e, CamSnap@ cam) {
+            scratch.SetCamera(cam);
+            bool routed = scratch.PathRoute(e, sliceRoute);
+            scratch.SetCamera(null);
+            @routedFor = f;
+            routedOk = routed;
+            auto path = cast<PathObj>(e.o);
+            uint spans = routed ? scratch.PathSpanCount(path.geom, sliceRoute.lo, sliceRoute.hi) : 0;
+            f.counts.solid = 0;
+            f.counts.trans = 0;
+            f.counts.strokes = routed ? spans * (path.halo && path.haloOpacity > 0 ? 2 : 1) : 0;
+            f.counts.dashes = routed && path.dash !is null ? 1 : 0;
+            f.counts.fits = f.counts.strokes <= kMaxStrokeSegments;
+        }
+
+        // Every span's record for each stroke layer over the whole route, with interior flags (Join, no caps,
+        // no NewLayer); the layer byte is layerBase + k + 1 and the dash index dashBase (both in the key).
+        // Memory: the base covers the whole route however little is revealed, 48 B × spans × layers (a 2000-point
+        // car path with a halo is ~190 KB; the 16383-span flattening ceiling is ~1.5 MB). Admission caps the
+        // strokes emitted, not base size, so a scene of many long, barely revealed paths holds them all.
+        private void BuildSliceBase(FragEntry@ f, EvalObj@ e) {
+            auto path = cast<PathObj>(e.o);
+            auto g = path.geom;
+            scratch.SetCamera(null);
+            uint n = scratch.PathLayers(e, f.sliceWidths, f.sliceRgbas, f.sliceFlags);
+            f.sliceDash = path.dash !is null;
+            if (f.sliceDash) { f.sliceOnM = path.dash.onM; f.sliceOffM = path.dash.offM; }
+            uint16 dash = f.sliceDash ? uint16(f.dashBase) : kDashNone;
+            uint spans = g.cum.Length - 1;
+            f.base.Resize(n);
+            for (uint k = 0; k < n; k++) {
+                MemoryBuffer mb;
+                mb.Resize(spans * kStrokeRecord);
+                mb.Seek(0);
+                uint16 d = k + 1 == n ? dash : kDashNone;  // the halo has no dash (ScreenLayer's kDashNone)
+                for (uint i = 0; i < spans; i++)
+                    scratch.EncodePathRecord(mb, g, i, g.cum[i], g.cum[i + 1], f.sliceWidths[k], f.sliceRgbas[k], d,
+                        uint8(f.layerBase + k + 1), f.sliceFlags[k] | kStrokeJoin, 0);
+                mb.Seek(0);
+                f.base[k] = mb.ReadString(spans * kStrokeRecord);
+            }
+            f.solidB = "";
+            f.transB = "";
+            f.rangeFlags = 0;
+            f.degenerate = 0;
+            f.built = true;
+        }
+
+        // This tick's strokes and dash for a sliceable path: per layer, the first and last span re-encoded with
+        // ScreenLayer's flags and caps, the interior a byte slice of the base. Equals Tessellator.Path's output.
+        private void Slice(FragEntry@ f, EvalObj@ e, CamSnap@ cam) {
+            auto path = cast<PathObj>(e.o);
+            auto g = path.geom;
+            // A hit's route was taken by SliceCounts this tick (same camera and reveal); a new fragment routes here.
+            bool routed = routedOk;
+            if (routedFor !is f) {
+                scratch.SetCamera(cam);
+                routed = scratch.PathRoute(e, sliceRoute);
+            }
+            @routedFor = null;
+            scratch.SetCamera(null);
+            if (!routed) {
+                SliceEmpty(f);
+                return;
+            }
+            double lo = sliceRoute.lo, hi = sliceRoute.hi;
+            bool loop = sliceRoute.loop;
+            // The slice's bytes are a function of the fragment's key plus these inputs; unchanged inputs mean
+            // unchanged bytes (compared as values: AS string != stops at the first NUL, and records start with one).
+            // An empty slice keeps the previous inputs but not their bytes, so it never matches.
+            if (f.sliceValid && !f.sliceEmpty && f.sliceLo == lo && f.sliceHi == hi && f.sliceLoop == loop
+                && f.sliceStart == sliceRoute.start && f.sliceEnd == sliceRoute.end && f.slicePhase == e.dashPhase)
+                return;
+            f.sliceValid = true;
+            f.sliceEmpty = false;
+            f.sliceLo = lo; f.sliceHi = hi; f.sliceLoop = loop;
+            f.sliceStart = sliceRoute.start; f.sliceEnd = sliceRoute.end; f.slicePhase = e.dashPhase;
+            slicesChanged++;
+            scratch.PathLayers(e, sliceW, sliceC, sliceF);  // the world bit for EncodePathRecord
+            uint i0 = scratch.SpanIndexAt(g, lo);
+            uint spans = scratch.PathSpanCount(g, lo, hi);
+            uint i1 = i0 + spans - 1;
+            uint16 dash = f.sliceDash ? uint16(f.dashBase) : kDashNone;
+            string acc;
+            uint nLayers = f.base.Length;
+            for (uint k = 0; k < nLayers; k++) {
+                uint16 d = k + 1 == nLayers ? dash : kDashNone;
+                uint8 lyr = uint8(f.layerBase + k + 1);
+                uint flags = f.sliceFlags[k];
+                MemoryBuffer mb;
+                mb.Resize(2 * kStrokeRecord);
+                mb.Seek(0);
+                // First span: a = lo, NewLayer, Join only when looping; caps start (and end when it is also last).
+                double a = lo, b = hi < g.cum[i0 + 1] ? hi : g.cum[i0 + 1];
+                uint caps = (loop ? 0 : sliceRoute.start) | (b == hi && !loop ? sliceRoute.end << 2 : 0);
+                scratch.EncodePathRecord(mb, g, i0, a, b, f.sliceWidths[k], f.sliceRgbas[k], d, lyr,
+                    flags | kStrokeNewLayer | (loop ? kStrokeJoin : 0), caps);
+                mb.Seek(0);
+                acc += mb.ReadString(kStrokeRecord);
+                if (spans > 2) acc += f.base[k].SubStr((i0 + 1) * kStrokeRecord, (spans - 2) * kStrokeRecord);
+                if (spans > 1) {
+                    MemoryBuffer eb;
+                    eb.Resize(kStrokeRecord);
+                    eb.Seek(0);
+                    double a1 = g.cum[i1];
+                    scratch.EncodePathRecord(eb, g, i1, a1, hi, f.sliceWidths[k], f.sliceRgbas[k], d, lyr,
+                        flags | kStrokeJoin, loop ? 0 : sliceRoute.end << 2);
+                    eb.Seek(0);
+                    acc += eb.ReadString(kStrokeRecord);
+                }
+            }
+            scratch.SetCamera(null);
+            string dashBytes = "";
+            if (f.sliceDash) {
+                MemoryBuffer db;
+                db.Resize(kDashRecord);
+                db.Seek(0);
+                db.Write(f.sliceOnM); db.Write(f.sliceOffM); db.Write(e.dashPhase);
+                db.Write(uint(path.dash.kind == "chevron" ? 1 : 0));
+                db.Seek(0);
+                dashBytes = db.ReadString(kDashRecord);
+            }
+            f.strokeB = acc;
+            f.dashB = dashBytes;
+            f.layerAfter = uint8(f.layerBase + nLayers);
+        }
+
+        private void SliceEmpty(FragEntry@ f) {
+            if (!f.sliceValid || !f.sliceEmpty) slicesChanged++;
+            f.sliceValid = true;
+            f.sliceEmpty = true;
+            f.strokeB = "";
+            f.dashB = "";
+            f.layerAfter = f.layerBase;
+        }
+
         // Admits and builds this tick's fragments; sets budgetSkipped and the section counts as Tessellator.Build does.
         void Gather(FrameSnapshot@ s, uint &out budgetSkipped, uint &out ns, uint &out nt, uint &out nl, uint &out nd,
                     uint &out degenerate) {
             budgetSkipped = 0;
             ns = 0; nt = 0; nl = 0; nd = 0;
             degenerate = 0;
-            hits = 0; misses = 0;
+            hits = 0; misses = 0; slicesChanged = 0;
+            @routedFor = null;
             bool camSame = haveLastCam && SameCamera(lastCam, s.cam);
             if (!camSame) {
-                // Every fragment may read the camera.
-                last.Resize(0);
+                // Every other fragment may read the camera; sliceable paths re-check theirs (caps) in Slice().
+                array<FragEntry@> keep;
+                for (uint i = 0; i < last.Length; i++) if (last[i].slice) keep.InsertLast(last[i]);
+                last = keep;
+                lastOrders.Resize(0);  // the order no longer matches `last`: SameAsLast fails, the body rebuilds
                 byKey.DeleteAll();
+                for (uint i = 0; i < last.Length; i++) byKey.Set(last[i].sceneSeq + ":" + last[i].o.id, @last[i]);
+                @lastOverflow = null;
+                bodyValid = false;
             }
             array<FragEntry@> next;
             @overflow = null;
@@ -216,6 +386,7 @@ namespace Draw3D {
                     // Count first, as Build does: an object the budget refuses is never tessellated.
                     @f = FragEntry();
                     f.Key(e, layer, nd);
+                    f.slice = scratch.SliceablePath(e);
                     scratch.SetCamera(s.cam);
                     scratch.CountAlone(e, f.counts);
                     scratch.SetCamera(null);
@@ -223,6 +394,8 @@ namespace Draw3D {
                     misses++;
                 } else {
                     hits++;
+                    // A sliceable hit's counts follow this tick's reveal (its key leaves the reveal out).
+                    if (f.slice) SliceCounts(f, e, s.cam);
                 }
                 // Whole objects in draw order (Tessellator.Fits on the running totals).
                 uint xs = ns + f.counts.solid, xt = nt + f.counts.trans, xl = nl + f.counts.strokes, xd = nd + f.counts.dashes;
@@ -235,7 +408,11 @@ namespace Draw3D {
                     @overflow = f;
                     break;
                 }
-                if (!f.built) Build(f, e, s.cam);
+                if (!f.built) {
+                    if (f.slice) BuildSliceBase(f, e);
+                    else Build(f, e, s.cam);
+                }
+                if (f.slice) Slice(f, e, s.cam);
                 ns = xs; nt = xt; nl = xl; nd = xd; nr = xr;
                 f.order = i;
                 layer = f.layerAfter;
@@ -315,7 +492,8 @@ namespace Draw3D {
         // Call after Gather and before Commit: true when this tick's fragment sequence is exactly last tick's (the
         // same entries at the same snapshot indices, all hits, same camera), so the packet body is byte-identical.
         bool SameAsLast() const {
-            if (misses > 0 || last.Length != frags.Length || lastOrders.Length != frags.Length) return false;
+            if (misses > 0 || slicesChanged > 0 || last.Length != frags.Length || lastOrders.Length != frags.Length)
+                return false;
             if (overflow !is lastOverflow) return false;
             for (uint i = 0; i < frags.Length; i++) if (frags[i] !is last[i] || lastOrders[i] != frags[i].order) return false;
             return true;

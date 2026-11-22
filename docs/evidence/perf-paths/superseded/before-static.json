@@ -1,0 +1,87 @@
+{
+ "label": "before-static",
+ "mode": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ },
+ "paths": 3,
+ "chevron": false,
+ "static": true,
+ "rows": [
+  {
+   "points": 300,
+   "static": {
+    "fps": 98.6,
+    "evalUs": 279.5,
+    "publishUs": 329.0,
+    "publishP95Us": 420,
+    "renderUs": 176.0,
+    "framesDrawn": 616,
+    "budgetSkipped": 0,
+    "samples": 18,
+    "cache": {}
+   },
+   "orbit": {
+    "fps": 71.1,
+    "evalUs": 284,
+    "publishUs": 353,
+    "publishP95Us": 522,
+    "renderUs": 208,
+    "framesDrawn": 442,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {}
+   }
+  },
+  {
+   "points": 1000,
+   "static": {
+    "fps": 99.2,
+    "evalUs": 301.5,
+    "publishUs": 391.5,
+    "publishP95Us": 509,
+    "renderUs": 223.0,
+    "framesDrawn": 616,
+    "budgetSkipped": 0,
+    "samples": 18,
+    "cache": {}
+   },
+   "orbit": {
+    "fps": 48.7,
+    "evalUs": 287,
+    "publishUs": 397,
+    "publishP95Us": 512,
+    "renderUs": 236,
+    "framesDrawn": 312,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {}
+   }
+  }
+ ],
+ "empty": {
+  "static": {
+   "fps": 107.7,
+   "evalUs": 12.0,
+   "publishUs": 0.0,
+   "publishP95Us": 0,
+   "renderUs": 36.0,
+   "framesDrawn": 0,
+   "budgetSkipped": 0,
+   "samples": 18,
+   "cache": {}
+  }
+ },
+ "modeAfter": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ }
+}

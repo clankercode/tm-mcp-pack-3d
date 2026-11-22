@@ -1,0 +1,113 @@
+{
+ "label": "after-6paths-static",
+ "mode": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ },
+ "paths": 6,
+ "chevron": false,
+ "static": true,
+ "revealSec": 3.0,
+ "rows": [
+  {
+   "points": 300,
+   "static": {
+    "fps": 82.9,
+    "evalUs": 419,
+    "publishUs": 1190,
+    "publishP95Us": 1243,
+    "renderUs": 241,
+    "framesDrawn": 520,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {
+     "cacheHits": 6,
+     "cacheMisses": 0,
+     "reusedBodies": 694,
+     "slicesChanged": 0
+    }
+   },
+   "orbit": {
+    "fps": 70.7,
+    "evalUs": 425.0,
+    "publishUs": 1189.0,
+    "publishP95Us": 1526,
+    "renderUs": 269.0,
+    "framesDrawn": 452,
+    "budgetSkipped": 0,
+    "samples": 16,
+    "cache": {
+     "cacheHits": 6,
+     "cacheMisses": 0,
+     "reusedBodies": 1,
+     "slicesChanged": 0
+    }
+   }
+  },
+  {
+   "points": 1000,
+   "static": {
+    "fps": 73.1,
+    "evalUs": 402.5,
+    "publishUs": 1120.5,
+    "publishP95Us": 6694,
+    "renderUs": 321.0,
+    "framesDrawn": 462,
+    "budgetSkipped": 0,
+    "samples": 16,
+    "cache": {
+     "cacheHits": 6,
+     "cacheMisses": 0,
+     "reusedBodies": 613,
+     "slicesChanged": 0
+    }
+   },
+   "orbit": {
+    "fps": 75.3,
+    "evalUs": 423,
+    "publishUs": 1187,
+    "publishP95Us": 1454,
+    "renderUs": 295,
+    "framesDrawn": 490,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {
+     "cacheHits": 6,
+     "cacheMisses": 0,
+     "reusedBodies": 3,
+     "slicesChanged": 0
+    }
+   }
+  }
+ ],
+ "empty": {
+  "static": {
+   "fps": 99.7,
+   "evalUs": 13,
+   "publishUs": 0,
+   "publishP95Us": 0,
+   "renderUs": 35,
+   "framesDrawn": 0,
+   "budgetSkipped": 0,
+   "samples": 17,
+   "cache": {
+    "cacheHits": 0,
+    "cacheMisses": 6,
+    "reusedBodies": 0,
+    "slicesChanged": 6
+   }
+  }
+ },
+ "modeAfter": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ }
+}

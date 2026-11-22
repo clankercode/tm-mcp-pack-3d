@@ -91,7 +91,10 @@ namespace Tests {
                 70, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080));
             @s.cam = moved;
             p.Same(s, 6, "camera moved");
-            if (p.cached.cache.hits != 0) throw("a camera change rebuilds every fragment");
+            // Every fragment that reads the camera rebuilds; the one sliceable screen path ('scr': no chevrons)
+            // keeps its strokes and re-checks only its caps (perf step 1).
+            if (p.cached.cache.hits != 1) throw("a camera change rebuilds every camera-reading fragment, got "
+                + p.cached.cache.hits + " hits (expected 1: the sliceable path)");
             p.Same(s, 7, "warm after the move");
             // Order changes (an object no longer drawable shifts later indices): still the fresh bytes.
             s.objs[2].alpha = 0;
@@ -171,6 +174,147 @@ namespace Tests {
         w.Release();
         @w.cache.copyBytes = null;
         ReleaseTestCopyBytes();
+    }
+
+    // Perf step 1 (2026-11-23): a screen path without chevrons keeps its encoded strokes across reveal, dash
+    // phase and camera changes. Each tick re-encodes only the slice ends (partial spans, caps, layer flags) and
+    // the dash record, so 3 x 1000-point animated paths no longer re-encode ~3000 strokes per frame. The bytes
+    // still equal a fresh encode on every tick.
+    string SlicePathPoints(uint n, float z, float r, bool wave) {
+        string pts;
+        for (uint i = 0; i < n; i++) {
+            float t = 2 * Math::PI * float(i) / float(n);
+            float x = r * Math::Cos(t), y = (wave ? 0.6f * Math::Sin(3 * t) : 0) - 1.5f;
+            float zz = z + r * 0.5f * Math::Sin(t);
+            pts += (i == 0 ? "" : ",") + "[" + x + "," + y + "," + zz + "]";
+        }
+        return pts;
+    }
+
+    [Test]
+    void Cache_PathSliceReusesAcrossRevealDashCamera(Tests::Context@ ctx) {
+        CachePair p;
+        try {
+            string open = "{'id':'open','kind':'path','points':[" + SlicePathPoints(200, 30, 8, true) + "],"
+                "'stroke':{'style':'screen','widthPx':5,'halo':{}},'dash':{'onM':2,'offM':1},"
+                "'reveal':{'durationSec':3},'startCap':'round','endCap':'arrow'}";
+            string loop = "{'id':'loop','kind':'path','closed':true,'points':[" + SlicePathPoints(50, 26, 4, false) + "],"
+                "'stroke':{'style':'screen','widthPx':3,'halo':false},'dash':{'onM':1,'offM':1},"
+                "'reveal':{'durationSec':2,'from':'end'},'endCap':'dot'}";
+            string box = "{'id':'box','kind':'box','center':[0,3,24],'size':[1,1,1],'fill':{'opacity':0.5}}";
+            auto s = PacketScene(open + "," + loop + "," + box);
+            uint iOpen = 0, iLoop = 1, iBox = 2;
+            if (s.objs.Length != 3) throw("setup: three objects, got " + s.objs.Length);
+            s.objs[iOpen].reveal = 0.3f;
+            s.objs[iLoop].reveal = 0.45f;
+            p.Same(s, 1, "cold");
+            p.Same(s, 2, "warm");
+            if (p.cached.cache.misses != 0) throw("warm: all hits");
+            // Reveal grows, the dash flows: both paths are hits (their strokes are reused), bytes still fresh.
+            const array<float> reveals = {0.31f, 0.5f, 0.77f, 0.999f, 1.0f};
+            for (uint i = 0; i < reveals.Length; i++) {
+                s.objs[iOpen].reveal = reveals[i];
+                s.objs[iLoop].reveal = reveals[i];  // 1.0 closes the loop: every record joins, no caps
+                s.objs[iOpen].dashPhase = 0.37f * float(i + 1);
+                s.objs[iLoop].dashPhase = -0.21f * float(i + 1);
+                p.Same(s, 10 + i, "reveal " + reveals[i]);
+                if (p.cached.cache.misses != 0)
+                    throw("reveal/dash tick " + i + ": the paths must reuse their strokes, got " + p.cached.cache.misses + " misses");
+            }
+            // Only the dash flows (reveal and camera fixed): the body must NOT be reused - the dash record moves.
+            // (Live 2026-11-23: a byte-string compare missed this and froze the dash; the slice inputs are keyed.)
+            for (uint i = 0; i < 3; i++) {
+                s.objs[iOpen].dashPhase = 0.11f + 0.4f * float(i);
+                p.Same(s, 15 + i, "dash phase only " + i);
+                if (p.cached.cache.reusedBodies != 0) throw("a dash-phase-only tick must rewrite the body");
+            }
+            p.Same(s, 18, "nothing changed");
+            if (p.cached.cache.reusedBodies != 1) throw("an unchanged slice tick reuses the body");
+            // The camera moves (and turns so the open path's start cap leaves the view): the box rebuilds, the
+            // paths keep their strokes and re-check only their caps.
+            s.objs[iOpen].reveal = 0.6f;
+            s.objs[iLoop].reveal = 0.7f;
+            p.Same(s, 20, "before the move");
+            auto moved = Draw3D::CamFromValues(iso4(mat4::Translate(vec3(3, 0.4f, -2)) * mat4::Rotate(0.35f, vec3(0, 1, 0))),
+                70, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080));
+            @s.cam = moved;
+            p.Same(s, 21, "camera moved");
+            if (p.cached.cache.misses != 1) throw("a camera move rebuilds only the box, got " + p.cached.cache.misses + " misses");
+            s.objs[iOpen].reveal = 0.2f;
+            p.Same(s, 22, "reveal shrinks after the move");
+            if (p.cached.cache.misses != 0) throw("after the move: all hits, got " + p.cached.cache.misses);
+            // Caps follow the camera: facing the paths every cap is in view; turned half round, none is. Both paths
+            // keep their strokes (only the box misses) and both must re-encode their slices (the cap bits flip).
+            @s.cam = PacketCam();
+            p.Same(s, 23, "facing the paths");
+            @s.cam = Draw3D::CamFromValues(iso4(mat4::Rotate(Math::PI, vec3(0, 1, 0))), 70, 16.0f / 9, 0.1f, 5000,
+                vec4(0, 0, 1920, 1080));
+            p.Same(s, 24, "turned away: caps leave the view");
+            if (p.cached.cache.misses != 1 || p.cached.cache.slicesChanged != 2)
+                throw("turned away: want 1 miss (box) and 2 changed slices, got " + p.cached.cache.misses + " / "
+                    + p.cached.cache.slicesChanged);
+            @s.cam = PacketCam();
+            p.Same(s, 25, "facing again: caps return");
+            if (p.cached.cache.misses != 1 || p.cached.cache.slicesChanged != 2)
+                throw("facing again: want 1 miss (box) and 2 changed slices, got " + p.cached.cache.misses + " / "
+                    + p.cached.cache.slicesChanged);
+            // An edit that does change the strokes (alpha) still rebuilds that path, and only it.
+            s.objs[iOpen].alpha = 0.5f;
+            p.Same(s, 26, "open path fades");
+            if (p.cached.cache.misses != 1) throw("an alpha change rebuilds the path, got " + p.cached.cache.misses);
+            // Reveal 0 (nothing to draw) and back.
+            s.objs[iLoop].reveal = 0;
+            p.Same(s, 27, "loop hidden by reveal 0");
+            s.objs[iLoop].reveal = 0.05f;
+            p.Same(s, 28, "loop back");
+            // Review 2026-11-23: X -> 0 -> exactly X again. The empty tick must not leave X's fingerprint behind,
+            // or the return tick skips its re-encode and the packet comes out short.
+            s.objs[iLoop].reveal = 0;
+            p.Same(s, 29, "loop hidden again");
+            s.objs[iLoop].reveal = 0.05f;
+            p.Same(s, 30, "loop back to the same reveal");
+            if (p.cached.cache.slicesChanged != 1) throw("the return tick re-encodes the loop's slice");
+            if (iBox != 2) throw("unreachable");
+        } catch {
+            string e = getExceptionInfo();
+            p.Release();
+            throw(e);
+        }
+        p.Release();
+    }
+
+    // Slice edges on exact knots: four 4 m spans (cum 0,4,8,12,16), so reveals of 0.25/0.5/0.75 put hi (from
+    // the start) or lo (from the end) exactly on a knot, giving 1, 2 and 3 spans; 0.1 and 1.0 cover a partial
+    // single span and the full length.
+    [Test]
+    void Cache_PathSliceKnotBoundaries(Tests::Context@ ctx) {
+        CachePair p;
+        try {
+            string pts = "[-8,0,30],[-4,0,30],[0,0,30],[4,0,30],[8,0,30]";
+            string a = "{'id':'a','kind':'path','points':[" + pts + "],'stroke':{'style':'screen','widthPx':4,'halo':{}},"
+                "'dash':{'onM':1,'offM':0.5},'reveal':{'durationSec':2},'startCap':'arrow','endCap':'dot'}";
+            string b = "{'id':'b','kind':'path','points':[[-8,0,34],[-4,0,34],[0,0,34],[4,0,34],[8,0,34]],"
+                "'stroke':{'style':'screen','widthPx':3,'halo':false},'dash':{'onM':1,'offM':1},"
+                "'reveal':{'durationSec':2,'from':'end'},'startCap':'round','endCap':'arrow'}";
+            auto s = PacketScene(a + "," + b);
+            if (s.objs.Length != 2) throw("setup: two paths, got " + s.objs.Length);
+            s.objs[0].reveal = 0.05f;
+            s.objs[1].reveal = 0.05f;
+            p.Same(s, 1, "cold");
+            const array<float> reveals = {0.1f, 0.25f, 0.5f, 0.75f, 1.0f, 0.75f, 0.5f, 0.25f, 0.1f};
+            for (uint i = 0; i < reveals.Length; i++) {
+                s.objs[0].reveal = reveals[i];
+                s.objs[1].reveal = reveals[i];
+                s.objs[0].dashPhase = 0.3f * float(i);
+                p.Same(s, 2 + i, "knot reveal " + reveals[i]);
+                if (p.cached.cache.misses != 0) throw("knot reveal " + reveals[i] + ": want all hits, got " + p.cached.cache.misses);
+            }
+        } catch {
+            string e = getExceptionInfo();
+            p.Release();
+            throw(e);
+        }
+        p.Release();
     }
 
     // T17 (R77): SetLayer is a revisioned write, and the layer rides on every cached record

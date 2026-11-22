@@ -203,6 +203,65 @@ namespace Draw3D {
             return Emit(e, path, routed ? route : null);
         }
         uint8 Layer() { return layer; }
+
+        // ---- Perf step 1: path slices (PacketCache.as) -------------------------------------------------------
+        // A screen path without chevrons emits, per stroke layer (halo, core), one record per span of the
+        // revealed route [lo, hi]. Every record strictly between the first and last span of a layer depends only
+        // on the object (points, width, colour, layer byte, dash index): not on lo/hi, the dash phase or the
+        // camera. Its flags are the layer's base flags | kStrokeJoin (a > lo), and its caps are 0. So the cache
+        // encodes those records ONCE for the whole route and slices them; each tick re-encodes only the first and
+        // last record of each layer and the dash record (its phase). The bytes equal ScreenLayer's.
+
+        bool SliceablePath(EvalObj@ e) {
+            auto path = cast<PathObj>(e.o);
+            return path !is null && path.style == "screen" && path.geom !is null
+                && (path.dash is null || path.dash.kind != "chevron");
+        }
+
+        // The layers a sliceable path emits, in order: halo first when drawn. Base flags exclude NewLayer/Join.
+        uint PathLayers(EvalObj@ e, array<float> &out widths, array<uint> &out rgbas, array<uint> &out flags) {
+            auto path = cast<PathObj>(e.o);
+            color = SrgbToLinear(e.color);
+            color.w *= e.alpha;
+            worldLayer = e.scene !is null && e.scene.layer == "world" ? uint8(1) : uint8(0);
+            widths.Resize(0); rgbas.Resize(0); flags.Resize(0);
+            if (path.halo && path.haloOpacity > 0) {
+                vec4 ink = dark;
+                ink.w = color.w * path.haloOpacity;
+                widths.InsertLast(path.haloWidthPx);
+                rgbas.InsertLast(PacketRGBA(ink));
+                flags.InsertLast(0);
+            }
+            widths.InsertLast(path.widthPx);
+            rgbas.InsertLast(PacketRGBA(color));
+            flags.InsertLast(color.w >= 1 ? kStrokeOpaque : 0);
+            return widths.Length;
+        }
+
+        // One stroke record of a sliceable path (ScreenLayer's body), encoded into mb. flagsBase excludes
+        // NewLayer/Join; the world bit is added as Stroke() does.
+        void EncodePathRecord(MemoryBuffer@ mb, PathGeom@ g, uint i, double a, double b, float width, uint rgba,
+                              uint16 dash, uint8 lyr, uint flags, uint caps) {
+            vec3 p0 = SpanPoint(g, i, a), p1 = SpanPoint(g, i, b);
+            mb.Write(p0.x); mb.Write(p0.y); mb.Write(p0.z); mb.Write(float(a));
+            mb.Write(p1.x); mb.Write(p1.y); mb.Write(p1.z); mb.Write(float(b));
+            mb.Write(width * 0.5f);
+            mb.Write(rgba);
+            mb.Write(dash);
+            mb.Write(lyr);
+            mb.Write(uint8(worldLayer != 0 ? flags | kStrokeWorld : flags));
+            mb.Write(uint16(caps));
+            mb.Write(uint16(0));
+        }
+
+        // The route of a sliceable path this tick (reveal, caps from the camera); false: nothing to draw.
+        bool PathRoute(EvalObj@ e, TessRoute@ route) {
+            auto path = cast<PathObj>(e.o);
+            return path !is null && Route(e, path, route);
+        }
+        uint SpanIndexAt(PathGeom@ g, double s) { return SpanAt(g, s); }
+        uint PathSpanCount(PathGeom@ g, double lo, double hi) { return SpanCount(g, lo, hi); }
+
         private void ResetArrays() {
             solid.Resize(0); normals.Resize(0); solidColors.Resize(0);
             trans.Resize(0); transColors.Resize(0);

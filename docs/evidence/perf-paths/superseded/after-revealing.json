@@ -1,0 +1,183 @@
+{
+ "label": "after-revealing",
+ "mode": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ },
+ "paths": 3,
+ "chevron": false,
+ "static": false,
+ "revealSec": 60.0,
+ "rows": [
+  {
+   "points": 40,
+   "static": {
+    "fps": 79.7,
+    "evalUs": 323,
+    "publishUs": 1015,
+    "publishP95Us": 1517,
+    "renderUs": 194,
+    "framesDrawn": 516,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   },
+   "orbit": {
+    "fps": 75.5,
+    "evalUs": 305.0,
+    "publishUs": 1062.0,
+    "publishP95Us": 1185,
+    "renderUs": 185.5,
+    "framesDrawn": 468,
+    "budgetSkipped": 0,
+    "samples": 16,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   }
+  },
+  {
+   "points": 300,
+   "static": {
+    "fps": 78.5,
+    "evalUs": 330.5,
+    "publishUs": 1258.5,
+    "publishP95Us": 1361,
+    "renderUs": 211.0,
+    "framesDrawn": 486,
+    "budgetSkipped": 0,
+    "samples": 16,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   },
+   "orbit": {
+    "fps": 74.7,
+    "evalUs": 346.0,
+    "publishUs": 1211.0,
+    "publishP95Us": 1358,
+    "renderUs": 193.5,
+    "framesDrawn": 484,
+    "budgetSkipped": 0,
+    "samples": 16,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   }
+  },
+  {
+   "points": 600,
+   "static": {
+    "fps": 83.1,
+    "evalUs": 333,
+    "publishUs": 1180,
+    "publishP95Us": 1652,
+    "renderUs": 193,
+    "framesDrawn": 518,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   },
+   "orbit": {
+    "fps": 72.3,
+    "evalUs": 350.5,
+    "publishUs": 1279.0,
+    "publishP95Us": 1450,
+    "renderUs": 210.5,
+    "framesDrawn": 454,
+    "budgetSkipped": 0,
+    "samples": 16,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   }
+  },
+  {
+   "points": 1000,
+   "static": {
+    "fps": 76.4,
+    "evalUs": 328.0,
+    "publishUs": 1195.0,
+    "publishP95Us": 1283,
+    "renderUs": 195.0,
+    "framesDrawn": 474,
+    "budgetSkipped": 0,
+    "samples": 16,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   },
+   "orbit": {
+    "fps": 81.0,
+    "evalUs": 295,
+    "publishUs": 1195,
+    "publishP95Us": 1357,
+    "renderUs": 199,
+    "framesDrawn": 516,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   }
+  }
+ ],
+ "empty": {
+  "static": {
+   "fps": 103.5,
+   "evalUs": 13.5,
+   "publishUs": 0.0,
+   "publishP95Us": 0,
+   "renderUs": 39.0,
+   "framesDrawn": 0,
+   "budgetSkipped": 0,
+   "samples": 18,
+   "cache": {
+    "cacheHits": 0,
+    "cacheMisses": 3,
+    "reusedBodies": 0,
+    "slicesChanged": 3
+   }
+  }
+ },
+ "modeAfter": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ }
+}

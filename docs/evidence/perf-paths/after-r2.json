@@ -1,0 +1,129 @@
+{
+ "label": "after-r2",
+ "mode": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ },
+ "paths": 3,
+ "chevron": false,
+ "static": false,
+ "revealSec": 3.0,
+ "rows": [
+  {
+   "points": 300,
+   "static": {
+    "fps": 89.1,
+    "evalUs": 292.5,
+    "publishUs": 1042.0,
+    "publishP95Us": 1245,
+    "renderUs": 190.5,
+    "framesDrawn": 574,
+    "budgetSkipped": 0,
+    "samples": 18,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   },
+   "orbit": {
+    "fps": 81.5,
+    "evalUs": 328,
+    "publishUs": 1194,
+    "publishP95Us": 1445,
+    "renderUs": 193,
+    "framesDrawn": 502,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    },
+    "orbit": {
+     "id": 17,
+     "degreesPerSecond": 30.0,
+     "runningAtEnd": true,
+     "animFrames": 612,
+     "animElapsedMs": 7473,
+     "animFps": 81.9
+    }
+   }
+  },
+  {
+   "points": 1000,
+   "static": {
+    "fps": 85.1,
+    "evalUs": 325,
+    "publishUs": 1298,
+    "publishP95Us": 1512,
+    "renderUs": 242,
+    "framesDrawn": 528,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    }
+   },
+   "orbit": {
+    "fps": 81.6,
+    "evalUs": 303,
+    "publishUs": 1361,
+    "publishP95Us": 1531,
+    "renderUs": 256,
+    "framesDrawn": 506,
+    "budgetSkipped": 0,
+    "samples": 17,
+    "cache": {
+     "cacheHits": 3,
+     "cacheMisses": 0,
+     "reusedBodies": 0,
+     "slicesChanged": 3
+    },
+    "orbit": {
+     "id": 18,
+     "degreesPerSecond": 30.0,
+     "runningAtEnd": true,
+     "animFrames": 612,
+     "animElapsedMs": 7502,
+     "animFps": 81.6
+    }
+   }
+  }
+ ],
+ "empty": {
+  "static": {
+   "fps": 104.7,
+   "evalUs": 13.5,
+   "publishUs": 0.0,
+   "publishP95Us": 0,
+   "renderUs": 28.0,
+   "framesDrawn": 0,
+   "budgetSkipped": 0,
+   "samples": 18,
+   "cache": {
+    "cacheHits": 0,
+    "cacheMisses": 0,
+    "reusedBodies": 0,
+    "slicesChanged": 0
+   }
+  }
+ },
+ "modeAfter": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ }
+}

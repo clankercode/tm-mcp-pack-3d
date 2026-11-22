@@ -251,6 +251,8 @@ namespace Tests {
         Reg("Cache_MatchesFreshEncode", Cache_MatchesFreshEncode);
         Reg("Cache_BudgetMatchesBuild", Cache_BudgetMatchesBuild);
         Reg("Cache_GoldenBytes", Cache_GoldenBytes);
+        Reg("Cache_PathSliceReusesAcrossRevealDashCamera", Cache_PathSliceReusesAcrossRevealDashCamera);
+        Reg("Cache_PathSliceKnotBoundaries", Cache_PathSliceKnotBoundaries);
         // T17 (R77): the scene layer.
         Reg("Create_LayerRequired", Create_LayerRequired);
         Reg("Create_LayerBadValue", Create_LayerBadValue);

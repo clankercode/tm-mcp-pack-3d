@@ -155,6 +155,7 @@ namespace Tests {
         Reg("PickDev_AutoOffOnEpochAndToggle", PickDev_AutoOffOnEpochAndToggle);
         Reg("PickDev_OffViewportSubmitsNothing", PickDev_OffViewportSubmitsNothing);
         Reg("PickDev_TrailGrowsFadesAndPrunes", PickDev_TrailGrowsFadesAndPrunes);
+        Reg("PickDev_StatusToolTogglesPicker", PickDev_StatusToolTogglesPicker);
         Reg("PickDev_NoDllStaysSafe", PickDev_NoDllStaysSafe);
         Reg("Ghost_PublishedSnapshotUnchanged", Ghost_PublishedSnapshotUnchanged);
         Reg("Motion_ExplicitNormalIgnoresSetting", Motion_ExplicitNormalIgnoresSetting);

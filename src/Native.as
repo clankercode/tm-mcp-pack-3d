@@ -693,8 +693,11 @@ namespace Draw3D {
             // release land on the show's fresh hold). While the overlay captures the mouse (a
             // window hover) the game pixel under the cursor is meaningless to pick, so skip the
             // frame; WantCaptureMouse itself is not faked in tests, so the gate lives here.
+            // GetMousePos is already game-window pixels here, NOT UI-scaled units: measured on l6
+            // 2026-11-23 at UI scale 0.925, it read the X pointer's window-relative position exactly
+            // (956,510); multiplying by GetScale put the marker at 0.925x the cursor, drifting to 0,0.
             if (g_picker.enabled && !UI::WantCaptureMouse())
-                DebugPickerBeforeDraw(UI::GetMousePos() * UI::GetScale(), ReadCamera());
+                DebugPickerBeforeDraw(UI::GetMousePos(), ReadCamera());
             // T18 (spec 09): hold (on a pointer change), preview and the sample request, after
             // D3_SetSceneDepth and immediately before D3_DrawNow - every hop read and consumed in
             // this callback, nothing sampled in the publish tick.

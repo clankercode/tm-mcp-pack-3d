@@ -344,6 +344,34 @@ namespace Tests {
     }
 
     [Test]
+    void PickDev_StatusToolTogglesPicker(Tests::Context@ ctx) {
+        PickFixture@ f = PickFixture();
+        string err;
+        try {
+            Draw3D::g_renderer.mode = "native";
+            auto r = Draw3D::StatusTool(Json::Parse("{\"picker\": true}"), "test-owner");
+            if (!bool(r["success"])) throw("Status tool call failed: " + Json::Write(r, true));
+            if (!Draw3D::g_picker.enabled) throw("Status {picker:true} must enable the picker");
+            if (string(r["output"]["picker"]["state"]) != "holding…") throw("Expected the picker state in the output, got "
+                + string(r["output"]["picker"]["state"]));
+            // And back off.
+            r = Draw3D::StatusTool(Json::Parse("{\"picker\": false}"), "test-owner");
+            if (!bool(r["success"])) throw("Status tool call failed: " + Json::Write(r, true));
+            if (Draw3D::g_picker.enabled) throw("Status {picker:false} must disable the picker");
+            if (bool(r["output"]["picker"]["enabled"])) throw("The output must report the new state");
+            // A manual off replaces any older auto-off reason (live 2026-11-23: a stale not_native from
+            // load showed as "last off" after the user unticked the box).
+            if (Draw3D::g_picker.lastOffReason != "user") throw("Expected lastOffReason user after a manual off, got "
+                + Draw3D::g_picker.lastOffReason);
+            if (r["output"]["picker"]["diag"].GetType() != Json::Type::Object) throw("The output must carry picker.diag");
+        } catch {
+            err = getExceptionInfo();
+        }
+        f.Restore();
+        if (err.Length > 0) throw(err);
+    }
+
+    [Test]
     void PickDev_NoDllStaysSafe(Tests::Context@ ctx) {
         PickFixture@ f = PickFixture();
         string err;

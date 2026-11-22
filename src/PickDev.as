@@ -58,6 +58,7 @@ namespace Draw3D {
         CamSnap@ hitCam;
         float lastDz = 0;
         int lastTexelX = -1, lastTexelY = -1;
+        vec2 lastMousePx;  // the mouse px the last SubmitSample saw (Status diagnostics)
         double lastHitMs = 0;
         double lastSampleMs = 0;
         string sceneError = "";     // the last store error, so a silent scene failure is visible
@@ -152,6 +153,13 @@ namespace Draw3D {
             trail.RemoveRange(0, trail.Length);
         }
 
+        // The user toggle (status checkbox, Draw3D.Status {"picker"}): a manual off replaces any older
+        // auto-off reason, so the readout never blames a stale one. The tick does the release.
+        void SetEnabled(bool on) {
+            if (enabled && !on) lastOffReason = "user";
+            enabled = on;
+        }
+
         // Plugin disable / suite teardown: everything above plus the DevMem block (the allocator is
         // LIFO; freeing here keeps a pinned block from deferring older frees).
         void Stop() {
@@ -235,6 +243,7 @@ namespace Draw3D {
             if (sampleSent || heldDesc is null || !Block()) return;
             vec2 px;
             int tx, ty;
+            lastMousePx = mousePx;
             if (!MouseTexel(cam, mousePx, tx, ty, px)) return;
             uint64 p = block + kDbOffRequest;
             // The request layout: count, sampleIndex, then one 8-byte point (x, y). Four u32 writes —
@@ -435,6 +444,31 @@ namespace Draw3D {
             if (!held) return "holding…";
             if (!DescInSceneBand()) return "render_scale";
             return sampleSent ? "sampling" : "live";
+        }
+
+        // The pipeline's own numbers for the Status tool: mouse in, sample pixel, mapping, depth, hit
+        // and where the hit reprojects with the camera it was sampled under (should equal samplePx).
+        Json::Value@ DiagJson() {
+            auto d = Json::Object();
+            d["mousePx"] = JVec2(lastMousePx);
+            d["samplePx"] = JVec2(samplePx);
+            d["texel"] = JVec2(vec2(float(lastTexelX), float(lastTexelY)));
+            d["dz"] = lastDz;
+            if (sampleCam !is null) {
+                auto vp = Json::Array();
+                vp.Add(sampleCam.viewport.x); vp.Add(sampleCam.viewport.y);
+                vp.Add(sampleCam.viewport.z); vp.Add(sampleCam.viewport.w);
+                d["viewport"] = vp;
+            }
+            if (heldDesc !is null) d["tex"] = JVec2(vec2(float(double(heldDesc["width"])), float(double(heldDesc["height"]))));
+            if (hit !is null) {
+                d["hit"] = JVec3(hit.world);
+                d["ws"] = hit.ws;
+                vec2 back;
+                float w;
+                if (hitCam !is null && ProjectCam(hitCam, hit.world, back, w)) d["hitPx"] = JVec2(back);
+            }
+            return d;
         }
     }
 

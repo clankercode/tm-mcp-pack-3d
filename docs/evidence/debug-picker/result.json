@@ -1,0 +1,376 @@
+{
+ "map": {
+  "path": "School/School_vqxvpntW8rkSOgOfJwsTaH3_Jrj.Map.Gbx",
+  "expectedUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj"
+ },
+ "modeBefore": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "Race",
+  "mapName": "School #01",
+  "curGameModeStr": "TM_PlayMap_Local",
+  "loading": false,
+  "selfHosted": true
+ },
+ "sweep": [
+  {
+   "i": 0,
+   "pointerWin": [
+    960,
+    655
+   ],
+   "state": "sampling",
+   "uiMouse": [
+    960,
+    655
+   ],
+   "uiScale": 0.925,
+   "diag": {
+    "viewport": [
+     0,
+     0,
+     1920,
+     1058
+    ],
+    "mousePx": [
+     960,
+     655
+    ],
+    "ws": 8.85561,
+    "texel": [
+     960,
+     655
+    ],
+    "dz": 0.00564515,
+    "hit": [
+     844.627,
+     42.0073,
+     751.995
+    ],
+    "hitPx": [
+     960.437,
+     654.918
+    ],
+    "tex": [
+     1920,
+     1058
+    ],
+    "samplePx": [
+     960,
+     655
+    ]
+   },
+   "redCentroidNearHit": null,
+   "redPx": 0,
+   "png": "docs/evidence/raw/debug-picker/sweep-0.png"
+  },
+  {
+   "i": 1,
+   "pointerWin": [
+    576,
+    740
+   ],
+   "state": "sampling",
+   "uiMouse": [
+    576,
+    740
+   ],
+   "uiScale": 0.925,
+   "diag": {
+    "viewport": [
+     0,
+     0,
+     1920,
+     1058
+    ],
+    "mousePx": [
+     576,
+     740
+    ],
+    "ws": 6.69263,
+    "texel": [
+     576,
+     740
+    ],
+    "dz": 0.00746992,
+    "hit": [
+     846.833,
+     42.0038,
+     755.723
+    ],
+    "hitPx": [
+     576.48,
+     740.094
+    ],
+    "tex": [
+     1920,
+     1058
+    ],
+    "samplePx": [
+     576,
+     740
+    ]
+   },
+   "redCentroidNearHit": null,
+   "redPx": 0,
+   "png": "docs/evidence/raw/debug-picker/sweep-1.png"
+  },
+  {
+   "i": 2,
+   "pointerWin": [
+    1344,
+    740
+   ],
+   "state": "sampling",
+   "uiMouse": [
+    1344,
+    740
+   ],
+   "uiScale": 0.925,
+   "diag": {
+    "viewport": [
+     0,
+     0,
+     1920,
+     1058
+    ],
+    "mousePx": [
+     1344,
+     740
+    ],
+    "ws": 4.11175,
+    "texel": [
+     1344,
+     740
+    ],
+    "dz": 0,
+    "hit": [
+     849.211,
+     43.2803,
+     749.71
+    ],
+    "hitPx": [
+     1343.96,
+     740.095
+    ],
+    "tex": [
+     1920,
+     1058
+    ],
+    "samplePx": [
+     1344,
+     740
+    ]
+   },
+   "redCentroidNearHit": null,
+   "redPx": 0,
+   "png": "docs/evidence/raw/debug-picker/sweep-2.png"
+  },
+  {
+   "i": 3,
+   "pointerWin": [
+    768,
+    846
+   ],
+   "state": "sampling",
+   "uiMouse": [
+    768,
+    846
+   ],
+   "uiScale": 0.925,
+   "diag": {
+    "viewport": [
+     0,
+     0,
+     1920,
+     1058
+    ],
+    "mousePx": [
+     768,
+     846
+    ],
+    "ws": 3.91954,
+    "texel": [
+     768,
+     846
+    ],
+    "dz": 0,
+    "hit": [
+     849.388,
+     43.3754,
+     749.817
+    ],
+    "hitPx": [
+     1343.97,
+     740.096
+    ],
+    "tex": [
+     1920,
+     1058
+    ],
+    "samplePx": [
+     768,
+     846
+    ]
+   },
+   "redCentroidNearHit": null,
+   "redPx": 0,
+   "png": "docs/evidence/raw/debug-picker/sweep-3.png"
+  },
+  {
+   "i": 4,
+   "pointerWin": [
+    1248,
+    613
+   ],
+   "state": "sampling",
+   "uiMouse": [
+    1248,
+    613
+   ],
+   "uiScale": 0.925,
+   "diag": {
+    "viewport": [
+     0,
+     0,
+     1920,
+     1058
+    ],
+    "mousePx": [
+     1248,
+     613
+    ],
+    "ws": 6.45126,
+    "texel": [
+     1248,
+     612
+    ],
+    "dz": 0.00774943,
+    "hit": [
+     846.824,
+     43.2913,
+     749.308
+    ],
+    "hitPx": [
+     1247.73,
+     612.852
+    ],
+    "tex": [
+     1920,
+     1058
+    ],
+    "samplePx": [
+     1248,
+     613
+    ]
+   },
+   "redCentroidNearHit": null,
+   "redPx": 0,
+   "png": "docs/evidence/raw/debug-picker/sweep-4.png"
+  },
+  {
+   "i": 5,
+   "pointerWin": [
+    384,
+    899
+   ],
+   "state": "sampling",
+   "uiMouse": [
+    384,
+    899
+   ],
+   "uiScale": 0.925,
+   "diag": {
+    "viewport": [
+     0,
+     0,
+     1920,
+     1058
+    ],
+    "mousePx": [
+     384,
+     899
+    ],
+    "ws": 4.35289,
+    "texel": [
+     384,
+     899
+    ],
+    "dz": 0.0114856,
+    "hit": [
+     849.184,
+     42.1767,
+     755.636
+    ],
+    "hitPx": [
+     384.213,
+     899.03
+    ],
+    "tex": [
+     1920,
+     1058
+    ],
+    "samplePx": [
+     384,
+     899
+    ]
+   },
+   "redCentroidNearHit": null,
+   "redPx": 0,
+   "png": "docs/evidence/raw/debug-picker/sweep-5.png"
+  }
+ ],
+ "modeAfter": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "Race",
+  "mapName": "School #01",
+  "curGameModeStr": "TM_PlayMap_Local",
+  "loading": false,
+  "selfHosted": true
+ },
+ "final": {
+  "state": "sampling",
+  "uiScale": 0.925,
+  "diag": {
+   "viewport": [
+    0,
+    0,
+    1920,
+    1058
+   ],
+   "mousePx": [
+    384,
+    899
+   ],
+   "ws": 3.54007,
+   "texel": [
+    384,
+    899
+   ],
+   "dz": 0.014123,
+   "hit": [
+    849.896,
+    42.7625,
+    754.952
+   ],
+   "hitPx": [
+    385.091,
+    899.026
+   ],
+   "tex": [
+    1920,
+    1058
+   ],
+   "samplePx": [
+    384,
+    899
+   ]
+  },
+  "uiMouse": [
+   384,
+   899
+  ],
+  "enabled": true
+ }
+}

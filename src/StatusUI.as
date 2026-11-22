@@ -44,7 +44,7 @@ namespace Draw3D {
 #if DEV
     void RenderPickerControls() {
         if (!g_pack.registered || RenderMode() != "native") return;
-        g_picker.enabled = UI::Checkbox("Debug mouse-pick marker (world)", g_picker.enabled);
+        g_picker.SetEnabled(UI::Checkbox("Debug mouse-pick marker (world)", g_picker.enabled));
         UI::SameLine();
         UI::TextDisabled(g_picker.StateLabel());
         if (g_picker.sceneError.Length > 0) UI::TextWrapped("\\$f80scene: " + g_picker.sceneError);

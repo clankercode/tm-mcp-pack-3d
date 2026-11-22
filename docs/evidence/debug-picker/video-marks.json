@@ -1,0 +1,146 @@
+[
+ {
+  "t": 2.37,
+  "tag": "start",
+  "enabled": true,
+  "state": "sampling",
+  "mousePx": [
+   700,
+   760
+  ],
+  "hitPx": [
+   700.482,
+   760.113
+  ],
+  "ws": 3.97102
+ },
+ {
+  "t": 4.56,
+  "tag": "toggled-off",
+  "enabled": false,
+  "state": "off",
+  "mousePx": [
+   1291,
+   730
+  ],
+  "hitPx": null,
+  "ws": null
+ },
+ {
+  "t": 7.92,
+  "tag": "toggled-on",
+  "enabled": true,
+  "state": "holding\u2026",
+  "mousePx": [
+   1291,
+   730
+  ],
+  "hitPx": null,
+  "ws": null
+ },
+ {
+  "t": 11.0,
+  "tag": "road-left",
+  "enabled": true,
+  "state": "sampling",
+  "mousePx": [
+   520,
+   780
+  ],
+  "hitPx": [
+   519.967,
+   780.56
+  ],
+  "ws": 3.58236
+ },
+ {
+  "t": 14.68,
+  "tag": "road-right",
+  "enabled": true,
+  "state": "sampling",
+  "mousePx": [
+   1250,
+   820
+  ],
+  "hitPx": [
+   1249.48,
+   819.87
+  ],
+  "ws": 3.92118
+ },
+ {
+  "t": 18.14,
+  "tag": "car",
+  "enabled": true,
+  "state": "sampling",
+  "mousePx": [
+   960,
+   760
+  ],
+  "hitPx": [
+   960.434,
+   759.576
+  ],
+  "ws": 4.72335
+ },
+ {
+  "t": 22.13,
+  "tag": "far-road",
+  "enabled": true,
+  "state": "sampling",
+  "mousePx": [
+   900,
+   520
+  ],
+  "hitPx": [
+   900.205,
+   520.029
+  ],
+  "ws": 8.27246
+ },
+ {
+  "t": 25.79,
+  "tag": "near-road",
+  "enabled": true,
+  "state": "sampling",
+  "mousePx": [
+   640,
+   900
+  ],
+  "hitPx": [
+   763.45,
+   719.026
+  ],
+  "ws": 3.79884
+ },
+ {
+  "t": 34.34,
+  "tag": "figure8-end",
+  "enabled": true,
+  "state": "sampling",
+  "mousePx": [
+   891,
+   755
+  ],
+  "hitPx": [
+   766.269,
+   693.183
+  ],
+  "ws": 3.71717
+ },
+ {
+  "t": 36.64,
+  "tag": "settled",
+  "enabled": true,
+  "state": "sampling",
+  "mousePx": [
+   891,
+   755
+  ],
+  "hitPx": [
+   890.955,
+   755.102
+  ],
+  "ws": 3.51071
+ }
+]

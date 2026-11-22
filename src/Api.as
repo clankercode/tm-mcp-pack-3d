@@ -83,13 +83,27 @@ namespace Draw3D {
 
     // Handlers are named <Tool>Tool so the Task 13 exports can own the plain names.
     Json::Value@ StatusTool(Json::Value@ input, const string &in owner = kMcpOwner) {
-        const array<string> keys = {"rebind", "schema"};
+        const array<string> keys = {"rebind", "picker", "schema"};
         auto v = g_store.Begin(input, keys);
         bool rebind = v.Bool(input, "rebind", false, "");
         if (!v.ok()) return g_store.Fail(v);
         if (rebind) g_renderer.QueueRebind(double(Time::Now));
+#if DEV
+        // The DEV debug picker's toggle, reachable without the status window (PickDev.as). Agents
+        // and demos drive the same state the checkbox does.
+        if (v.ok() && input.HasKey("picker")) g_picker.SetEnabled(v.Bool(input, "picker", false, ""));
+#endif
         auto res = StatusOutput();
         res["sceneLayers"] = SceneLayersJson(owner);  // spec 05 § Status: the caller's namespace
+#if DEV
+        auto pk = Json::Object();
+        pk["enabled"] = g_picker.enabled;
+        pk["state"] = g_picker.StateLabel();
+        pk["diag"] = g_picker.DiagJson();
+        pk["uiMouse"] = JVec2(UI::GetMousePos());
+        pk["uiScale"] = UI::GetScale();
+        res["picker"] = pk;
+#endif
         return Ok(res);
     }
 

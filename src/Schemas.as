@@ -30,7 +30,7 @@ namespace Draw3D {
     // below the top level except container types, and required only for keys every form needs. Integer
     // fields (schema, expectRevision, count) are JSON numbers here; the pack rejects fractions itself with
     // bad_value and a path.
-    const string kInputStatus = """{"type":"object","additionalProperties":false,"properties":{"rebind":{"type":"boolean"},"schema":{"type":"number"}}}""";
+    const string kInputStatus = """{"type":"object","additionalProperties":false,"properties":{"rebind":{"type":"boolean"},"picker":{"type":"boolean","description":"DEV: toggle the debug mouse-pick marker"},"schema":{"type":"number"}}}""";
     const string kInputCreateScene = """{"type":"object","additionalProperties":false,"required":["scene","layer"],"properties":{"scene":{"type":"string"},"layer":{"type":"string"},"objects":{"type":"array"},"replace":{"type":"boolean"},"ttlSec":{"type":"number"},"scope":{"type":"string"},"startPaused":{"type":"boolean"},"motion":{"type":"string"},"fade":{"type":"number"},"visible":{"type":"boolean"},"schema":{"type":"number"}}}""";
     const string kInputSetLayer = """{"type":"object","additionalProperties":false,"required":["scene","layer"],"properties":{"scene":{"type":"string"},"layer":{"type":"string"},"expectRevision":{"type":"number"},"schema":{"type":"number"}}}""";
     const string kInputApplyScene = """{"type":"object","additionalProperties":false,"required":["scene"],"properties":{"scene":{"type":"string"},"expectRevision":{"type":"number"},"ops":{"type":"array"},"set":{"type":"object"},"schema":{"type":"number"}}}""";

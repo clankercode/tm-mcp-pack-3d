@@ -253,6 +253,10 @@ namespace Tests {
         Reg("Cache_GoldenBytes", Cache_GoldenBytes);
         Reg("Cache_PathSliceReusesAcrossRevealDashCamera", Cache_PathSliceReusesAcrossRevealDashCamera);
         Reg("Cache_PathSliceKnotBoundaries", Cache_PathSliceKnotBoundaries);
+        Reg("PointsRef_LoadsAtPointerAndRoot", PointsRef_LoadsAtPointerAndRoot);
+        Reg("PointsRef_Errors", PointsRef_Errors);
+        Reg("PointsRef_SceneInspectSample", PointsRef_SceneInspectSample);
+        Reg("PointsRef_StorageRoundTrip", PointsRef_StorageRoundTrip);
         // T17 (R77): the scene layer.
         Reg("Create_LayerRequired", Create_LayerRequired);
         Reg("Create_LayerBadValue", Create_LayerBadValue);

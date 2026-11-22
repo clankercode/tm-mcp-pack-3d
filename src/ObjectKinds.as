@@ -95,35 +95,29 @@ namespace Draw3D {
     }
 
     void NormalizePath(PathObj@ o, Json::Value@ s, V@ v, const string &in path, Canon@ c) {
-        const array<string> keys = {"points", "closed", "smooth", "stroke", "dash", "startCap", "endCap", "reveal"};
+        const array<string> keys = {"points", "pointsRef", "closed", "smooth", "stroke", "dash", "startCap", "endCap", "reveal"};
         CheckKeys(s, keys, v, path);
         if (!v.ok()) return;
         string at = JoinPath(path, "points");
-        if (!s.HasKey("points") || s["points"].GetType() != Json::Type::Array) {
-            v.Fail("bad_value", at, s.HasKey("points") ? "Expected an array of points." : "Missing required field.",
-                "Use 2 to " + kMaxPathInputPoints + " points as [[x,y,z], ...].");
+        if (s.HasKey("points") && s.HasKey("pointsRef")) {
+            v.Fail("bad_request", JoinPath(path, "pointsRef"), "Use points or pointsRef, not both.",
+                "Remove points to read them from the file, or remove pointsRef to send them inline.");
             return;
         }
-        auto points = s["points"];
-        uint count = points.Length;
-        if (count > kMaxPathInputPoints) {
-            v.Fail("limit_points", at, "A path takes at most " + kMaxPathInputPoints + " points; got " + count + ".",
-                "Split the path, or thin its points.");
-            return;
+        if (s.HasKey("pointsRef")) {
+            LoadPointsRef(o, s, v, path, c);
+            if (!v.ok()) return;
+        } else {
+            if (!s.HasKey("points") || s["points"].GetType() != Json::Type::Array) {
+                v.Fail("bad_value", at, s.HasKey("points") ? "Expected an array of points." : "Missing required field.",
+                    "Use 2 to " + kMaxPathInputPoints + " points as [[x,y,z], ...], or pointsRef {file, at}.");
+                return;
+            }
+            auto points = s["points"];
+            ReadPathPoints(points, o.points, v, at);
+            if (!v.ok()) return;
+            c.root["points"] = CloneJson(points);
         }
-        if (count < 2) {
-            v.Fail("bad_value", at, "A path needs at least 2 points.", "Use 2 to " + kMaxPathInputPoints + " points.");
-            return;
-        }
-        o.points.Resize(count);
-        auto holder = Json::Object();
-        for (uint i = 0; i < count && v.ok(); i++) {
-            holder["p"] = points[int(i)];
-            o.points[i] = v.Vec3(holder, "p", "", true);
-            if (!v.ok()) v.err.path = at + "[" + i + "]" + v.err.path.SubStr(1);
-        }
-        if (!v.ok()) return;
-        c.root["points"] = CloneJson(points);
         o.closed = v.Bool(s, "closed", false, path);
         const array<string> smooth = {"none", "catmull"};
         o.smooth = v.Enum(s, "smooth", smooth, "none", path);

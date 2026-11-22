@@ -76,6 +76,15 @@ namespace Draw3D {
         // A skipped world scene's objects report layerUnavailable (R77); the spatial state stays behind it.
         string state = forcedState.Length > 0 ? forcedState : sceneVisible ? e.state : kStHidden;
         o["state"] = state;
+        // pointsRef receipt: the file as sent and a digest of the points read, so a log proves what was drawn.
+        auto path = cast<PathObj>(e.o);
+        if (path !is null && path.pointsFile.Length > 0) {
+            auto ref = Json::Object();
+            ref["file"] = path.pointsFile;
+            ref["at"] = path.pointsAt;
+            o["pointsRef"] = ref;
+            o["pointsLoaded"] = PointsLoadedJson(path);
+        }
         bool camOk = cam !is null && cam.ok;
         if (camOk && e.resolved && state != kStHidden) o["distanceM"] = e.distanceM;
         bool projected = camOk && e.w < 0 && (state == kStOnscreen || state == kStPartial || state == kStOffscreen || state == kStTooSmall);

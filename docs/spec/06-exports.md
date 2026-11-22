@@ -89,6 +89,7 @@ namespace Draw3D {
     Json::Value@ BoxMinMax(const string &in id, const vec3 &in mn, const vec3 &in mx, const string &in color = "accent");
     Json::Value@ BoxCenter(const string &in id, const vec3 &in center, const vec3 &in size, float yawDeg = 0, const string &in color = "accent");
     Json::Value@ PathPoints(const string &in id, const array<vec3> &in pts, float widthPx = 4, const string &in color = "accent");
+    Json::Value@ PathRef(const string &in id, const string &in file, const string &in at = "", float widthPx = 4, const string &in color = "accent"); // pointsRef: a PluginStorage-relative .json file + JSON pointer
     Json::Value@ Tube(const string &in id, const array<vec3> &in pts, float diameterM = 0.6, const string &in color = "accent");
     Json::Value@ SphereAt(const string &in id, const vec3 &in center, float radiusM = 0.6, const string &in color = "accent");
     Json::Value@ SphereFollow(const string &in id, const string &in pathId, float durationSec, const string &in loop = "loop");

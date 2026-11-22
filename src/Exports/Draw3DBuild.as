@@ -52,6 +52,22 @@ namespace Draw3D {
         return o;
     }
 
+    // A screen path whose points are read from a JSON file under PluginStorage (file relative to it, `at` a
+    // JSON pointer to the [[x,y,z], ...] array; "" is the file root). The pack reads it once, at validation.
+    Json::Value@ PathRef(const string &in id, const string &in file, const string &in at = "", float widthPx = 4, const string &in color = "accent") {
+        auto o = _Obj(id, "path");
+        auto ref = Json::Object();
+        ref["file"] = file;
+        ref["at"] = at;
+        o["pointsRef"] = ref;
+        auto stroke = Json::Object();
+        stroke["style"] = "screen";
+        stroke["widthPx"] = widthPx;
+        o["stroke"] = stroke;
+        o["color"] = color;
+        return o;
+    }
+
     Json::Value@ Tube(const string &in id, const array<vec3> &in pts, float diameterM = 0.6, const string &in color = "accent") {
         auto o = _Obj(id, "path");
         o["points"] = _Points(pts);

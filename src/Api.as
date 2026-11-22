@@ -216,15 +216,16 @@ namespace Draw3D {
     const uint kMaxSamples = 4096;
 
     Json::Value@ SamplePathTool(const string &in owner, Json::Value@ input) {
-        const array<string> keys = {"scene", "id", "at", "count", "spacingM", "points", "closed", "smooth", "schema"};
+        const array<string> keys = {"scene", "id", "at", "count", "spacingM", "points", "pointsRef", "closed", "smooth", "schema"};
         auto v = g_store.Begin(input, keys);
         if (!v.ok()) return g_store.Fail(v);
 
-        // Exactly one form: {scene, id} or inline {points, closed, smooth}.
+        // Exactly one form: {scene, id} or inline {points | pointsRef, closed, smooth}.
         string sceneKey = input.HasKey("scene") ? "scene" : input.HasKey("id") ? "id" : "";
-        string inlineKey = input.HasKey("points") ? "points" : input.HasKey("closed") ? "closed" : input.HasKey("smooth") ? "smooth" : "";
+        string inlineKey = input.HasKey("points") ? "points" : input.HasKey("pointsRef") ? "pointsRef"
+            : input.HasKey("closed") ? "closed" : input.HasKey("smooth") ? "smooth" : "";
         if (sceneKey.Length > 0 && inlineKey.Length > 0)
-            return Err("bad_value", "Use {scene, id} or inline {points, closed, smooth}, not both.", inlineKey,
+            return Err("bad_value", "Use {scene, id} or inline {points | pointsRef, closed, smooth}, not both.", inlineKey,
                 "Remove " + inlineKey + " to sample the scene's path, or remove scene and id to sample inline points.");
         if (sceneKey.Length == 0 && inlineKey.Length == 0)
             return Err("bad_request", "Missing the path to sample.", "points",
@@ -251,11 +252,12 @@ namespace Draw3D {
             if (p is null) return Err("bad_reference", "'" + id + "' is a " + o.kind + ", not a path.", "id", "Name a path object.");
             @g = p.geom;
         } else {
-            if (!input.HasKey("points")) return Err("bad_request", "Missing required field.", "points", "Give 2 to 2048 points [[x,y,z], ...].");
+            if (!input.HasKey("points") && !input.HasKey("pointsRef"))
+                return Err("bad_request", "Missing required field.", "points", "Give 2 to 2048 points [[x,y,z], ...], or pointsRef {file, at}.");
             auto sparse = Json::Object();
             sparse["id"] = "inline";
             sparse["kind"] = "path";
-            const array<string> pathKeys = {"points", "closed", "smooth"};
+            const array<string> pathKeys = {"points", "pointsRef", "closed", "smooth"};
             for (uint i = 0; i < pathKeys.Length; i++) {
                 if (input.HasKey(pathKeys[i])) sparse[pathKeys[i]] = input[pathKeys[i]];
             }

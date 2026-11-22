@@ -53,6 +53,12 @@ namespace Draw3D {
 
     class PathObj : Obj {
         array<vec3> points;
+        // pointsRef receipt (PointsRef.as); empty/0 for inline points.
+        string pointsFile;
+        string pointsAt;
+        uint pointsCount;
+        uint pointsBytes;
+        string pointsDigest;
         bool closed;
         string smooth = "none";
         string style = "screen";

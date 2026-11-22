@@ -1,8 +1,8 @@
 # Path points by reference (`pointsRef`): design
 
-Status: **proposed, not implemented** (2026-11-23). This follows perf step 1 (animated paths no longer re-encode
-every stroke). Once accepted, the normative text goes into `docs/spec/04-scene-model.md` and `05-tools.md`, and
-this file is retired.
+Status: **implemented** (2026-11-23), in `src/PointsRef.as`. Both gates below were proven live on lease l6. The
+normative text still has to move into `docs/spec/04-scene-model.md` and `05-tools.md`; this file is retired once
+it has.
 
 ## Problem
 
@@ -22,40 +22,55 @@ A `path` object takes exactly one of `points` or `pointsRef`:
 
 ```json
 {"id": "car0", "kind": "path", "smooth": "catmull",
- "pointsRef": {"file": "tm-mcp-pack-presentations/car-paths/ch7e.json", "at": "/draw/0/points"}}
+ "pointsRef": {"file": "tm-mcp-pack-presentations/car-paths/v21-prefix.json", "at": "/draw/0/points"}}
 ```
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `pointsRef.file` | string | required | Path relative to Openplanet's `PluginStorage/` folder. Segments match `[A-Za-z0-9_.-]+` and are separated by `/`. No `..`, no empty segment, no absolute path. Must end in `.json`. |
-| `pointsRef.at` | JSON pointer (RFC 6901) | `""` | Where the points array sits in the file. `""` means the file's root is the array. `/draw/0/points` reads a `car_path.py` output file as written. |
+| `pointsRef.file` | string | required | Path relative to Openplanet's `PluginStorage/` folder. Segments match `[A-Za-z0-9_.-]+` and are separated by `/`. No `.` or `..` segment, no segment ending in `.`, no empty segment, no Windows device name (`con`, `nul`, `com1`… before the first `.`, any case; live, `nul.json` reached the NUL device), no absolute path, no backslash, at most 256 characters. Must end in `.json`. |
+| `pointsRef.at` | JSON pointer (RFC 6901) | `""` | Where the points array sits in the file. `""` means the file's root is the array. `/draw/0/points` reads a `car_path.py` output file as written. `~1` is `/` and `~0` is `~`. |
 
 - **Root:** the PluginStorage folder, i.e. the parent of `IO::FromStorageFolder("")`. Any plugin's storage can
   be read, so Present writes recordings into its own folder and Draw3D reads them. Nothing outside
   PluginStorage is reachable.
+- **Where the file goes (for the consumer's copy step):** the game instance's own
+  `OpenplanetNext/PluginStorage/<file>`.
+  - On a lease, from the host: `~/tm-instances/running/tmN-<slug>/openplanet/PluginStorage/<file>`, which is
+    `~/.local/share/tm2020-multibox/compatdata-N/pfx/drive_c/users/steamuser/OpenplanetNext/PluginStorage/<file>`.
+  - Inside the game, that same folder is `C:/users/steamuser/OpenplanetNext/PluginStorage/`; that is the
+    folder `bad_reference`'s hint names.
+  - Lease overlays are wiped when the lease stops, so copy the file in every time a lease starts.
 - **When it is read:** in transaction step 1 (validate into a detached candidate), synchronously, and the
-  points are copied into the object. This is a snapshot: later edits to the file do not change the scene. To
-  reload, re-send the object (`ApplyScene` replace). A rejected request reads the file but changes nothing.
+  points are copied into the object. It is a snapshot: later edits to the file do not change the scene.
+  - **To reload:** re-send the object (`ApplyScene` put). An `ApplyScene` patch of any field also re-reads,
+    because a patch re-normalizes the whole object.
+  - **On rejection:** a rejected request reads the file but changes nothing.
+- **Canonical form (`GetScene`):** keeps `pointsRef` (`at` filled in, listed in `defaultedById` when omitted)
+  and never inlines the points, so a GetScene object can be sent back as it is.
 - **Limits:**
-  - The file may be at most 4 MiB, checked by size before it is read (`limit_file`, a new code).
+  - The file may be at most 4 MiB (`limit_file`, a new code), checked by size before it is read and by length
+    after it (the file can grow in between).
   - The array behind `at` follows the inline rules: 2–2048 `[x,y,z]` items, finite coordinates
     ≤ 100000 m. The same codes apply (`limit_points`, `bad_value`), with paths like
     `objects[2].pointsRef.at[17]`.
   - The request size limit (1 MiB) does not count the file.
 - **Errors:**
-  - `bad_value` (path `…pointsRef.file`): a file name that breaks the rules above.
-  - `bad_reference` (path `…pointsRef.file`): a missing or unreadable file, with a hint naming the resolved
+  - `bad_value` (path `…pointsRef.file`): a file name that breaks the rules above, or a file that is not a
+    JSON object or array.
+  - `bad_reference` (path `…pointsRef.file`): a missing or unreadable file, with a hint naming the searched
     folder. The message never quotes file content.
-  - `bad_value` (path `…pointsRef.at`): a file that is not JSON, or a pointer that misses or does not
-    name an array.
-  - `bad_request`: both `points` and `pointsRef`, or neither.
-- **Inspect / Status:** the object reports `pointsRef` as sent, plus `pointsLoaded: {count, bytes, fnv1a}`.
-  Present can log that small digest as proof of which recording was drawn, instead of the points.
+  - `bad_value` (path `…pointsRef.at`): a pointer that misses or that names something other than an array.
+  - `bad_request` (path `…pointsRef`): both `points` and `pointsRef`. Neither gives `bad_value` at `…points`,
+    as before.
+- **Inspect:** a path drawn from a file reports `pointsRef` {file, at} plus `pointsLoaded: {count, bytes, fnv1a}`.
+  `fnv1a` is FNV-1a 32 over `Json::Write` of the points array read. Present can log that small digest as
+  proof of which recording was drawn, instead of the points.
 - **`SamplePath`:** the inline form accepts `pointsRef` in place of `points`, with the same rules.
-- **Exports (`06-exports.md`):** `PathBuilder.PointsRef(const string &in file, const string &in at = "")`. Plugin
-  callers can already pass points in memory without JSON; this keeps the two surfaces at parity.
+- **Exports (`06-exports.md`):** `Draw3D::PathRef(id, file, at = "", widthPx = 4, color = "accent")` in
+  `Exports/Draw3DBuild.as`, next to `PathPoints`.
 - **Schema:** `path` becomes `oneOf: [{required: [points]}, {required: [pointsRef]}]`; `pointsRef` is
-  `{file: string, at?: string}` with `additionalProperties: false`.
+  `{file: string (pattern), at?: string}` with `additionalProperties: false`. The bridge's own validator
+  checks only top-level keys; the normalizer is the authority.
 
 ## What it costs
 
@@ -66,14 +81,15 @@ A `path` object takes exactly one of `points` or `pointsRef`:
 - **One file read per commit:** a 4 MiB JSON parse in a tool call is a one-off cost of tens of ms. Present
   sends paths in setup cues, not per frame.
 
-## Gates to prove at implementation
+## Gates (both proven live, lease l6, 2026-11-23)
 
-1. **Cross-folder read:** `IO::File` can read another plugin's PluginStorage file under Openplanet's
-   sandboxing. If it cannot, fall back to a Draw3D-owned drop folder (`PluginStorage/tm-mcp-pack-3d/paths/`)
-   that Present writes into, and change the root rule to match.
-2. **Lease instances:** each lease has its own prefix (and PluginStorage), and Present's host tool writes car
-   paths on the host. Copying the file into the lease's `OpenplanetNext/PluginStorage/...` is the consumer's
-   job; `bad_reference`'s hint names the folder that was searched.
+1. **Cross-folder read: passes.** Draw3D read `PluginStorage/tm-mcp-pack-presentations/car-paths/*.json`,
+   another plugin's folder, through CreateScene, SamplePath and Inspect. The drop-folder fallback is not
+   needed. The suite's `PointsRef_StorageRoundTrip` also checks Draw3D's own folder end to end.
+2. **Lease instances: as designed.** Each prefix has its own PluginStorage; the copy step is the consumer's
+   (see *Where the file goes*).
+
+Evidence: `docs/evidence/points-ref/` (notes, the drawn 2.1 km drive).
 
 ## Out of scope
 
@@ -81,3 +97,4 @@ A `path` object takes exactly one of `points` or `pointsRef`:
   flattening ceiling (16384 points after smoothing).
 - Live-reloading when the file changes.
 - Point formats other than JSON arrays of `[x,y,z]` (binary, CSV, ghosts or replays).
+- Symlinks inside PluginStorage: they are followed. Anyone who can plant one already has filesystem access.

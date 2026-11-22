@@ -97,9 +97,15 @@ namespace Tests {
         Draw3D::CamSnap@ cam;
         PickFixture() {
             // The camera first: nothing below may throw after the global swaps (a ctor throw would
-            // leave the fakes installed).
-            cam = Draw3D::CamFromValues(iso4(mat4::Translate(vec3(10, 5, 0))), 70, 1.8155f,
-                                        0.1f, 5000, vec4(0, 0, 1920, 1058));
+            // leave the fakes installed). The try is deliberate: CamSnap construction has been seen
+            // to trip a context GC quirk here ("Null pointer access" without it, 2026-11-22); the
+            // check below fails the test loudly if the camera really did not come back.
+            try {
+                @cam = Draw3D::CamFromValues(iso4(mat4::Translate(vec3(10, 5, 0))), 70, 1.8155f,
+                                             0.1f, 5000, vec4(0, 0, 1920, 1058));
+            } catch {
+                // swallow; the null/ok check below fails the test loudly
+            }
             if (cam is null || !cam.ok) throw("Test setup: fixture camera must be ok");
             @savedDll = Draw3D::g_picker.dll;
             @savedEnv = Draw3D::g_picker.env;
@@ -178,6 +184,7 @@ namespace Tests {
     [Test]
     void PickDev_HoldSampleResolveScene(Tests::Context@ ctx) {
         PickFixture@ f = PickFixture();
+        string err;
         try {
             auto hit = f.Frame(50.0f, 1000.0);
             if (hit is null || !hit.ok) throw("Expected a hit at ws 50, reason " + (hit is null ? "null" : hit.reason));
@@ -198,15 +205,16 @@ namespace Tests {
             float lift = (vec3(sphere.center.x, sphere.center.y, sphere.center.z) - hit.world).Length();
             AssertNear(lift, 0.25f, 0.01f, "marker lift");
         } catch {
-            f.Restore();
-            throw;
+            err = getExceptionInfo();
         }
         f.Restore();
+        if (err.Length > 0) throw(err);
     }
 
     [Test]
     void PickDev_SkyKeepsLastHit(Tests::Context@ ctx) {
         PickFixture@ f = PickFixture();
+        string err;
         try {
             if (f.Frame(50.0f, 1000.0) is null || Draw3D::g_picker.hit is null) throw("Test setup: first frame must hit");
             // dz 0 = no geometry: the hit stays (the marker does not flicker over sky).
@@ -215,15 +223,16 @@ namespace Tests {
             if (hit is null || !hit.ok) throw("A no_hit frame must keep the last hit");
             AssertNear(hit.ws, 50.0f, 0.05f, "kept ws");
         } catch {
-            f.Restore();
-            throw;
+            err = getExceptionInfo();
         }
         f.Restore();
+        if (err.Length > 0) throw(err);
     }
 
     [Test]
     void PickDev_ShowHoldPausesAndResumes(Tests::Context@ ctx) {
         PickFixture@ f = PickFixture();
+        string err;
         try {
             Draw3D::g_picker.enabled = true;
             vec2 centre = vec2(960, 529);
@@ -244,15 +253,16 @@ namespace Tests {
             PickDev_SkipState(f.dll, "2:" + f.env.texture);
             if (!Draw3D::g_picker.held) throw("The picker must resume after the show ends");
         } catch {
-            f.Restore();
-            throw;
+            err = getExceptionInfo();
         }
         f.Restore();
+        if (err.Length > 0) throw(err);
     }
 
     [Test]
     void PickDev_AutoOffOnEpochAndToggle(Tests::Context@ ctx) {
         PickFixture@ f = PickFixture();
+        string err;
         try {
             if (f.Frame(50.0f, 1000.0) is null) throw("Test setup: first frame must hold");
             if (f.DebugPickObjects() < 0) throw("Test setup: the scene must exist");
@@ -270,15 +280,16 @@ namespace Tests {
             if (Draw3D::g_picker.held) throw("Toggling off must release the hold");
             if (f.DebugPickObjects() >= 0) throw("Toggling off must drop the debug scene");
         } catch {
-            f.Restore();
-            throw;
+            err = getExceptionInfo();
         }
         f.Restore();
+        if (err.Length > 0) throw(err);
     }
 
     [Test]
     void PickDev_OffViewportSubmitsNothing(Tests::Context@ ctx) {
         PickFixture@ f = PickFixture();
+        string err;
         try {
             Draw3D::g_picker.enabled = true;
             Draw3D::g_picker.BeforeDraw(vec2(-50, 300), f.cam);
@@ -286,15 +297,16 @@ namespace Tests {
             if (f.dll.requestCalls != 0) throw("A mouse outside the viewport must not sample");
             if (!Draw3D::g_picker.held) throw("The hold stays up while the mouse is off-viewport");
         } catch {
-            f.Restore();
-            throw;
+            err = getExceptionInfo();
         }
         f.Restore();
+        if (err.Length > 0) throw(err);
     }
 
     [Test]
     void PickDev_TrailGrowsFadesAndPrunes(Tests::Context@ ctx) {
         PickFixture@ f = PickFixture();
+        string err;
         try {
             // One real frame seeds the hit, its trail point (at t=2200) and the scene. A second,
             // older point is inserted at the front (the live path only ever appends newer points,
@@ -325,15 +337,16 @@ namespace Tests {
             int left = f.DebugPickObjects();
             if (left != 1) throw("Expected exactly one object left (marker or sentinel), got " + left);
         } catch {
-            f.Restore();
-            throw;
+            err = getExceptionInfo();
         }
         f.Restore();
+        if (err.Length > 0) throw(err);
     }
 
     [Test]
     void PickDev_NoDllStaysSafe(Tests::Context@ ctx) {
         PickFixture@ f = PickFixture();
+        string err;
         try {
             f.dll.available = false;
             Draw3D::g_picker.enabled = true;
@@ -343,6 +356,7 @@ namespace Tests {
             if (Draw3D::g_picker.lastOffReason != "no_debug_export")
                 throw("Expected the reason recorded, got " + Draw3D::g_picker.lastOffReason);
             // Re-enabling in vector mode disables again: enabled-but-never-held must not churn.
+            f.dll.available = true;
             Draw3D::g_renderer.mode = "vector";
             Draw3D::g_picker.enabled = true;
             Draw3D::g_picker.BeforeDraw(vec2(960, 529), f.cam);
@@ -350,10 +364,10 @@ namespace Tests {
             if (Draw3D::g_picker.lastOffReason != "not_native") throw("Expected not_native recorded, got "
                 + Draw3D::g_picker.lastOffReason);
         } catch {
-            f.Restore();
-            throw;
+            err = getExceptionInfo();
         }
         f.Restore();
+        if (err.Length > 0) throw(err);
     }
 }
 #endif

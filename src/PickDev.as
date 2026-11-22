@@ -11,7 +11,7 @@ namespace Draw3D {
     // context), both from Native.as; the status window reads the public fields.
 
     const uint kPickerBlockBytes = 256;        // desc @0 (56), samples overlay @0 (176), request @112 (72)
-    const int kPickerTrailMax = 24;            // trail points kept
+    const uint kPickerTrailMax = 24;           // trail points kept
     const double kPickerTrailGapMs = 50.0;     // minimum time (and distance) between trail points
     const double kPickerTrailAgeMs = 1500.0;   // points older than this are dropped (the fade length)
     const float kPickerTrailGapM = 0.4f;       // metres a new trail point must add

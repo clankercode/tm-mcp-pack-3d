@@ -157,7 +157,9 @@ namespace Draw3D {
             nominalPx = nominal;
             available = area;
             uint lines = chip ? 1 : o.lines.Length;
-            vec2 pad = vec2(chip ? 40 : 20, 12) * c.pxScale;
+            // Label: accent bar at x 4..7, text from x 17 (10 px clear of the bar), 10 px right pad
+            // (Max 2026-11-22: text crowded the bar, 4 px gap).
+            vec2 pad = vec2(chip ? 40 : kCalloutTextX + 10, 12) * c.pxScale;
             float width = Width(o, lines, nominal);
             float fit = CalloutFit(vec2(width, nominal * 1.25f * lines), pad, safe);
             fontPx = nominal * fit;
@@ -246,9 +248,11 @@ namespace Draw3D {
         DrawCalloutPill(anim.origin, size, scale, VectorAlpha(accent, weights.x));
         nvg::FillColor(vec4(1, 1, 1, a));
         for (uint i = 0; i < o.lines.Length; i++)
-            nvg::Text(anim.origin + vec2(10 * scale, 6 * scale + (i + 0.5f) * metrics.lineHeight), o.lines[i]);
+            nvg::Text(anim.origin + vec2(kCalloutTextX * scale, 6 * scale + (i + 0.5f) * metrics.lineHeight), o.lines[i]);
         metrics.End(cam);
     }
+
+    const float kCalloutTextX = 17;  // label text x inside the pill, at 1x scale
 
     void DrawCalloutPill(const vec2 &in p, const vec2 &in size, float scale, const vec4 &in accent) {
         nvg::BeginPath();
@@ -256,7 +260,7 @@ namespace Draw3D {
         nvg::FillColor(vec4(12.0f / 255, 14.0f / 255, 18.0f / 255, 0.82f * accent.w));
         nvg::Fill();
         nvg::BeginPath();
-        nvg::RoundedRect(p + vec2(3, 6) * scale, vec2(3 * scale, size.y - 12 * scale), 1.5f * scale);
+        nvg::RoundedRect(p + vec2(4, 6) * scale, vec2(3 * scale, size.y - 12 * scale), 1.5f * scale);
         nvg::FillColor(accent);
         nvg::Fill();
     }

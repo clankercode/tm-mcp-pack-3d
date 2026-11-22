@@ -142,6 +142,20 @@ namespace Tests {
         Reg("Callout_BeyondMaxDistance", Callout_BeyondMaxDistance);
         Reg("Classify_BehindOffscreenPartialHidden", Classify_BehindOffscreenPartialHidden);
         Reg("ReadCamera_LiveIsSafe", ReadCamera_LiveIsSafe);
+        // The DEV debug picker (2026-11-22): pick math.
+        Reg("DepthToViewZ_EndpointsAndMonotonic", DepthToViewZ_EndpointsAndMonotonic);
+        Reg("ClipW_IsNegatedForwardDistance", ClipW_IsNegatedForwardDistance);
+        Reg("PixelRay_PassesThroughProjectedPixel", PixelRay_PassesThroughProjectedPixel);
+        Reg("PickAtPixel_RecoversSurfacePoints", PickAtPixel_RecoversSurfacePoints);
+        Reg("PickAtPixel_FailClosed", PickAtPixel_FailClosed);
+        Reg("PickAtPixel_LiveCameraIsSafe", PickAtPixel_LiveCameraIsSafe);
+        Reg("PickDev_HoldSampleResolveScene", PickDev_HoldSampleResolveScene);
+        Reg("PickDev_SkyKeepsLastHit", PickDev_SkyKeepsLastHit);
+        Reg("PickDev_ShowHoldPausesAndResumes", PickDev_ShowHoldPausesAndResumes);
+        Reg("PickDev_AutoOffOnEpochAndToggle", PickDev_AutoOffOnEpochAndToggle);
+        Reg("PickDev_OffViewportSubmitsNothing", PickDev_OffViewportSubmitsNothing);
+        Reg("PickDev_TrailGrowsFadesAndPrunes", PickDev_TrailGrowsFadesAndPrunes);
+        Reg("PickDev_NoDllStaysSafe", PickDev_NoDllStaysSafe);
         Reg("Ghost_PublishedSnapshotUnchanged", Ghost_PublishedSnapshotUnchanged);
         Reg("Motion_ExplicitNormalIgnoresSetting", Motion_ExplicitNormalIgnoresSetting);
         Reg("Classify_NearPlaneSidesAndFar", Classify_NearPlaneSidesAndFar);

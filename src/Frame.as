@@ -765,7 +765,7 @@ namespace Draw3D {
         // the sample polling, the TTL/epoch/not_native auto-offs). A pending request or a hold keeps
         // the full ticks coming, so the tool answers per tick instead of stalling to the once-a-second
         // idle tick (~1 s per step with no scene open, which spec 09 explicitly supports).
-        if (!g_debugTex.pending.IsEmpty() || g_debugTex.holding) return false;
+        if (!g_debugTex.pending.IsEmpty() || g_debugTex.holding || g_picker.enabled) return false;
 #endif
         return g_store.scenes.IsEmpty() && g_ghosts.IsEmpty() && g_snap !is null && g_snap.empty
             && (g_native.lastSubmitEmpty || !g_native.bound) && !g_native.requestRunning

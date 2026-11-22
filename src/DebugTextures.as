@@ -367,9 +367,12 @@ namespace Draw3D {
             lastOffAtMs = double(Time::Now);
         }
 
-        // The DLL call; the AS state is cleared either way (op 2 arg 0 is idempotent).
+        // The DLL call; the AS state is cleared either way (op 2 arg 0 is idempotent). The native
+        // hold slot is shared with the DEV debug picker: while the picker owns it (a show cannot be
+        // held then — they are mutually exclusive), a hide must not send op 2 arg 0, or it would
+        // release the picker's hold out from under it.
         void HideHeld() {
-            if (block != 0) {
+            if (block != 0 && !g_picker.held) {
                 int rc = dll.Op(2, 0, block + kDbOffDesc, kDbDescBytes);
                 if (rc != kD3Ok) warn("Draw3D: D3_DebugTexture hide " + rc + " (" + dll.LastError() + ")");
             }

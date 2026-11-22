@@ -24,6 +24,7 @@ namespace Draw3D {
             UI::Text("Build: " + g_statusExe + ", Openplanet " + Meta::OpenplanetVersion());
             UI::Text("Camera: " + (CurrentCamera() !is null ? "yes" : "no") + ", " + CameraContext());
             UI::Text("Map epoch: " + g_epoch.epoch + ", expired scenes: " + g_store.expired);
+            RenderPickerControls();
             UI::Separator();
             RenderSceneCounts();
             auto sceneWarnings = g_store.StatusWarnings();
@@ -36,6 +37,31 @@ namespace Draw3D {
         UI::End();
         if (!open) ShowStatusWindow = false;
     }
+
+    // The DEV debug picker's controls (PickDev.as): a toggle plus its live readout, shown only when
+    // the pack is registered and the renderer is bound — a picker without a native world scene has
+    // nothing to pick against. Reads live fields; no per-frame JSON.
+#if DEV
+    void RenderPickerControls() {
+        if (!g_pack.registered || RenderMode() != "native") return;
+        g_picker.enabled = UI::Checkbox("Debug mouse-pick marker (world)", g_picker.enabled);
+        UI::SameLine();
+        UI::TextDisabled(g_picker.StateLabel());
+        if (g_picker.sceneError.Length > 0) UI::TextWrapped("\\$f80scene: " + g_picker.sceneError);
+        if (g_picker.lastOffReason.Length > 0 && !g_picker.enabled)
+            UI::TextWrapped("\\$aaa last off: " + g_picker.lastOffReason);
+        auto hit = g_picker.hit;
+        if (g_picker.enabled && hit !is null && hit.ok) {
+            UI::Text("hit: " + int(hit.world.x * 100) / 100.0 + ", " + int(hit.world.y * 100) / 100.0 + ", "
+                + int(hit.world.z * 100) / 100.0 + " m  (" + int(hit.ws * 10) / 10.0 + " m view depth, texel "
+                + g_picker.lastTexelX + "," + g_picker.lastTexelY + ", dz " + (int(g_picker.lastDz * 10000) / 10000.0) + ")");
+        } else if (g_picker.enabled) {
+            UI::TextDisabled("no hit" + (g_picker.lastTexelX >= 0 ? " (dz " + (int(g_picker.lastDz * 10000) / 10000.0) + ")" : ""));
+        }
+    }
+#else
+    void RenderPickerControls() {}
+#endif
 
     // Scene counts per owner, in first-seen order (Status's "scenes" without building JSON).
     void RenderSceneCounts() {

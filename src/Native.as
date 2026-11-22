@@ -688,6 +688,13 @@ namespace Draw3D {
             // D3_DrawNow call itself still runs: the frame hook draws into the game's Present.
             if (!lastSubmitEmpty) UpdateSceneDepth(); // re-resolve the chain and hand it to the DLL, no yield
 #if DEV
+            // The DEV debug picker runs first: when a show is pending it must relinquish the shared
+            // hold slot before DebugTextures acquires it (the reverse order would let the picker's
+            // release land on the show's fresh hold). While the overlay captures the mouse (a
+            // window hover) the game pixel under the cursor is meaningless to pick, so skip the
+            // frame; WantCaptureMouse itself is not faked in tests, so the gate lives here.
+            if (g_picker.enabled && !UI::WantCaptureMouse())
+                DebugPickerBeforeDraw(UI::GetMousePos() * UI::GetScale(), ReadCamera());
             // T18 (spec 09): hold (on a pointer change), preview and the sample request, after
             // D3_SetSceneDepth and immediately before D3_DrawNow - every hop read and consumed in
             // this callback, nothing sampled in the publish tick.
@@ -847,6 +854,7 @@ namespace Draw3D {
                 g_renderer, double(Time::Now));
 #if DEV
             DebugTexturesTick(double(Time::Now));  // T18 (spec 09): list/hide/show resolution and polls
+            DebugPickerTick(double(Time::Now));    // the DEV debug picker: poll, auto-off, scene writes
 #endif
         }
 
@@ -859,6 +867,7 @@ namespace Draw3D {
         // OnDisabled / OnDestroyed: D3_Detach and free this plugin's blocks, from the owning context.
         void Detach() {
 #if DEV
+            g_picker.Stop();  // release the shared hold slot and the block before native teardown
             DebugTexturesStop();  // T18 (spec 09): hide before D3_Detach, then free the block (LIFO)
 #endif
             g_native.Release(g_renderer, double(Time::Now));

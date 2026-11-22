@@ -47,13 +47,22 @@ def bridge_port():
     return port
 
 
-def tool(name, args, *, missing_ok=False):
+# A DEV load runs the plugin's self-check suite (~10-25 s for Draw3D) before the bridge can answer, so the load
+# call gets a long socket timeout; call.py's 5 s default lost the reply and left dependents unloaded (2026-11-23).
+LOAD_TIMEOUT_S = 90
+# After a lost load reply: how long to wait for the log's "Loaded plugin" line, and for the bridge to answer again.
+LOST_REPLY_LOG_WAIT_S = 90
+BRIDGE_BACK_WAIT_S = 60
+TRANSPORT_ERRORS = ("timed out", "Could not reach", "Connection refused", "Connection reset")
+
+
+def tool(name, args, *, missing_ok=False, timeout=None):
     env = dict(os.environ, TM_OPENPLANET_LOG=str(log))
-    run = subprocess.run(
-        [sys.executable, "-B", str(CALL), "--skip-process-check", "--host", HOST,
-         "--port", str(bridge_port()), name, json.dumps(args)],
-        text=True, stdout=subprocess.PIPE, env=env,
-    )
+    argv = [sys.executable, "-B", str(CALL), "--skip-process-check", "--host", HOST,
+            "--port", str(bridge_port())]
+    if timeout is not None:
+        argv += ["--timeout", str(timeout)]
+    run = subprocess.run(argv + [name, json.dumps(args)], text=True, stdout=subprocess.PIPE, env=env)
     try:
         response = json.loads(run.stdout)
         result = response.get("data", {}).get("result", {})
@@ -69,7 +78,23 @@ def tool(name, args, *, missing_ok=False):
 
 def control(action, plugin_id, **args):
     return tool("ControlPlugin", {"action": action, "id": plugin_id, **args},
-                missing_ok=action == "status")
+                missing_ok=action == "status", timeout=LOAD_TIMEOUT_S if action == "load" else None)
+
+
+def transport_error(exc):
+    return any(marker in str(exc) for marker in TRANSPORT_ERRORS)
+
+
+def wait_for_bridge(plugin_id):
+    """After a lost reply the game may still be busy (the self-check suite); poll status until it answers."""
+    deadline = time.monotonic() + BRIDGE_BACK_WAIT_S
+    while True:
+        try:
+            return control("status", plugin_id)
+        except RuntimeError as exc:
+            if not transport_error(exc) or time.monotonic() >= deadline:
+                raise
+        time.sleep(1.0)
 
 
 def wine_path(path, prefix):
@@ -169,14 +194,19 @@ def load_and_verify(plugin_id, **args):
     identity, before = log_mark()
     print(f"Loading {plugin_id} via tm-control-mcp (fresh log starts at byte {before})", flush=True)
     bridge_error = None
+    result = None
     try:
         result = control("load", plugin_id, **args)
         if result["plugin"]["id"] != plugin_id:
             raise RuntimeError(f"Bridge loaded unexpected plugin: {result['plugin']['id']}")
     except RuntimeError as exc:
         bridge_error = exc
+    # A lost reply (transport timeout) is not a failed load: the game may have loaded the plugin and still be busy.
+    # Let the log decide, waiting longer, then wait for the bridge to answer before anything else is sent.
+    lost_reply = bridge_error is not None and transport_error(bridge_error)
+    polls = int(LOST_REPLY_LOG_WAIT_S / 0.25) if lost_reply else 20
 
-    for _ in range(20):
+    for _ in range(polls):
         with log.open("rb") as stream:
             stat = os.fstat(stream.fileno())
             if (stat.st_dev, stat.st_ino) != identity or stat.st_size < before:
@@ -197,16 +227,23 @@ def load_and_verify(plugin_id, **args):
             if re.search(r"Loaded (?:zipped |legacy )?plugin '" + re.escape(plugin_id) + "'", line):
                 loaded = True
                 building = False
-        if failed or bridge_error or loaded:
+        if failed or loaded or (bridge_error and not lost_reply):
             break
         time.sleep(0.25)
     for line in relevant:
         if not ('-- Add source:' in line):
             print(line)
-    if bridge_error:
+    if bridge_error and not (lost_reply and loaded and not failed):
         raise bridge_error
     if not loaded or failed:
         raise RuntimeError(f"No successful load of {plugin_id} in {log} after byte {before}")
+    if lost_reply:
+        print(f"Load reply for {plugin_id} was lost ({bridge_error}); the log shows the load. Waiting for the bridge.",
+              flush=True)
+        status = wait_for_bridge(plugin_id)
+        if status is None:
+            raise RuntimeError(f"{plugin_id} logged a load but the bridge does not list it")
+        return status
     return result["plugin"]
 
 

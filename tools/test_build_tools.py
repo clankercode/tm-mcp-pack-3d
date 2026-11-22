@@ -61,12 +61,22 @@ class BuildToolsTests(unittest.TestCase):
         self.loaded = {}
         self.rotate = False
         self.mock_port_verified = False
+        self.timeouts = {}          # tool/action -> the --timeout call.py was given
+        self.load_times_out = set() # plugin ids whose load reply is lost (the self-check suite outlasts the socket)
+        self.busy_after_lost = 0    # status calls that time out after such a load, before the bridge answers again
+        self.busy_polls = 0
 
     def call_cli(self, argv, **options):
         del options
         self.mock_port_verified = self.mock_port_verified or argv[argv.index("--port") + 1] == "30020"
         name, args = argv[-2], json.loads(argv[-1])
         self.actions.append((name, args))
+        key = f"{name}:{args.get('action', '')}"
+        self.timeouts[key] = float(argv[argv.index("--timeout") + 1]) if "--timeout" in argv else 5.0
+        lost = {"ok": False, "error": "Could not reach TM Control MCP at 127.0.0.1:30020: timed out", "data": None}
+        if name == "ControlPlugin" and args.get("action") == "status" and self.busy_polls > 0:
+            self.busy_polls -= 1
+            return subprocess.CompletedProcess(argv, 4, json.dumps(lost))
         response = {"success": True}
         if name == "GetPlugin":
             self.assertEqual(args, {"id": "tm-control-mcp", "includeSourcePath": True})
@@ -91,6 +101,10 @@ class BuildToolsTests(unittest.TestCase):
                     self.rotate = False
                 with self.log.open("a") as output_log:
                     output_log.write(f"[ScriptEngine] [TRAC] Loaded plugin '{plugin_id}'\n")
+                if plugin_id in self.load_times_out:
+                    self.load_times_out.discard(plugin_id)
+                    self.busy_polls = self.busy_after_lost
+                    return subprocess.CompletedProcess(argv, 4, json.dumps(lost))
                 output = {"plugin": plugin}
             else:
                 self.assertEqual(args["action"], "setEnabled")
@@ -146,6 +160,50 @@ class BuildToolsTests(unittest.TestCase):
         self.assertEqual([(args["action"], args["id"]) for _, args in self.actions if args.get("action") in ("load", "setEnabled")],
                          [("load", SLUG), ("load", consumer), ("setEnabled", consumer)])
         self.assertFalse(snapshot.exists())
+
+    def test_load_uses_a_long_socket_timeout(self):
+        # The DEV load runs the self-check suite (~10-25 s) before the bridge answers; call.py's 5 s default lost
+        # the reply (tm-map-pack-presentations, 2026-11-23).
+        self.set_up_bridge()
+        with self.bridge():
+            self.reload.reload(self.dest)
+        self.assertGreaterEqual(self.timeouts["ControlPlugin:load"], 60)
+
+    def test_lost_load_reply_still_restores_dependents(self):
+        # The load reply times out, but the log shows the load: the reload waits for the bridge to answer again
+        # and then restores the dependents instead of leaving them unloaded.
+        self.set_up_bridge()
+        consumer = "fixture-consumer"
+        self.loaded[consumer] = dict(id=consumer, dependencies=[SLUG], source="UserFolder", type="Folder", enabled=True)
+        self.load_times_out = {SLUG}
+        self.busy_after_lost = 2
+        with self.bridge(), patch.object(self.reload.time, "sleep"):
+            self.reload.reload(self.dest)
+        loads = [args["id"] for _, args in self.actions if args.get("action") == "load"]
+        self.assertEqual(loads, [SLUG, consumer])
+        self.assertIn(consumer, self.loaded)
+        self.assertEqual(self.busy_polls, 0)
+        self.assertFalse((self.root / ".superpowers/draw3d-reload.json").exists())
+
+    def test_lost_load_reply_without_a_log_load_fails_and_keeps_the_snapshot(self):
+        # No "Loaded plugin" line: the lost reply is a real failure, and the dependents snapshot stays for a retry.
+        self.set_up_bridge()
+        consumer = "fixture-consumer"
+        self.loaded[consumer] = dict(id=consumer, dependencies=[SLUG], source="UserFolder", type="Folder", enabled=True)
+        original = self.call_cli
+
+        def no_load(argv, **options):
+            if json.loads(argv[-1]).get("action") == "load":
+                self.actions.append((argv[-2], json.loads(argv[-1])))
+                return subprocess.CompletedProcess(argv, 4, json.dumps(
+                    {"ok": False, "error": "Could not reach TM Control MCP at 127.0.0.1:30020: timed out", "data": None}))
+            return original(argv, **options)
+
+        with self.bridge(), patch.object(self.reload.subprocess, "run", side_effect=no_load), \
+                patch.object(self.reload.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "timed out"):
+                self.reload.reload(self.dest)
+        self.assertTrue((self.root / ".superpowers/draw3d-reload.json").exists())
 
     def test_listener_ignores_same_port_on_unrelated_addresses(self):
         self.set_up_bridge()

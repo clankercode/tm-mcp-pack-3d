@@ -457,8 +457,9 @@ namespace Tests {
     // that same camera, must not reuse marks built at the older camera. Fifteen unsmoothed haloed screen paths
     // before it fill the stroke budget: 2047 spans x 2 layers = 4094 strokes each. The last filler's reveal is
     // the toggle, so the chevron path (4094 + its marks) is the object the budget refuses, never a filler:
-    //   fillers all full: 61410 (fits), + chevron path 4094 + marks > 64000 (refused);
-    //   toggle at 0.3:    57316 + ~1228 + 4094 + marks (< 1362) <= 64000 (admitted).
+    //   fillers all full: 61410 (fits); + chevron path's 4094 = 65504 > 64000 before its marks (refused);
+    //   toggle at 0.3:    57316 + 1230 (615 spans) + 4094 = 62640, leaving 1360 for the marks; the ~30 m path
+    //                     at a 4 m period has at most 8 marks, 16 strokes (admitted).
     // The chevron path's phase and reveal are static, so stale marks would persist while the camera holds.
     [Test]
     void Cache_ChevronOverflowThenAdmitAtNewCamera(Tests::Context@ ctx) {

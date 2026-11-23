@@ -338,8 +338,14 @@ fragment and the order are as last tick, only the header is rewritten. Admission
 - `budgetSkipped` is unchanged.
 
 The bytes equal a fresh encode for the same state (DEV tests `Cache_MatchesFreshEncode`, `Cache_BudgetMatchesBuild`,
-and `Cache_GoldenBytes` against `tests/golden/canonical.packet` and its `canonical.packet.sha256`). Animated objects (follow, pulse, reveal, fades)
-and any camera move rebuild every tick; that cost is accepted in v1. The idle tick (no scenes, the empty packet
+and `Cache_GoldenBytes` against `tests/golden/canonical.packet` and its `canonical.packet.sha256`). Animated objects (follow, pulse, fades)
+and any camera move rebuild every tick, except screen-style paths; that cost is accepted in v1. A screen path's span
+records are encoded once over the whole route, and its key leaves out reveal, dash phase and camera. Each tick
+re-encodes only the first and last record of each stroke layer and its dash record, and splices the rest from that base
+(perf step 1, `Cache_PathSliceReusesAcrossRevealDashCamera`). A chevron path also regenerates its marks when the
+camera, reveal or phase changes. Marks are keyed on a camera epoch, which is bumped on every camera change, so a
+path refused by the budget at a new camera never reuses marks made at an older one (perf step 2,
+`Cache_ChevronSliceMatchesFresh`, `Cache_ChevronOverflowThenAdmitAtNewCamera`). The idle tick (no scenes, the empty packet
 sent) skips the snapshot and the native checks, with a full tick at least once a second
 (`01-architecture.md`; spec 08 no-scenes budget).
 

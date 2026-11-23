@@ -89,3 +89,85 @@ after fixes.
 
 `Status.frame.cacheHits`, `cacheMisses`, `reusedBodies` and `slicesChanged` (the last tick's). A regression shows
 up as "misses every tick" rather than as a bare publishUs.
+
+# Perf step 2: chevron paths (2026-11-23, lease l6-1795379405, School #01 editor, smooth orbit)
+
+Same bench with `--chevron` (chevron dash 1.5 on / 2.5 off at 6 m/s, halo, 3 s reveal), 3 paths.
+
+| N × 3 | before (29acaf0) publish, fps static/orbit | + span skip | + chevron slicing (clean, load ~20) |
+|---|---|---|---|
+| 40 | 21.3 ms, 22 / 22 | 20.0 ms, 33 / 29 | 6.7 ms, 64 / 61 |
+| 300 | 150 ms, 5 / 6 | 61 ms, 14 / 13 | 15.2 ms, 38 / 36 |
+| 1000 | 374 ms, 2.5 / 2.6 | 153 ms, 6 / 5 | 35.9 ms, 21 / 21 |
+
+- **Before:** every tick was 3 misses. Chevron paths were not sliceable, and `Chevrons()` clipped and projected every span
+  of the route, plus a second whole pass for counting.
+- **Span skip (`chevron-skip.json`):** spans that hold no mark midpoint are skipped before projection. It is
+  byte-identical (a golden test compares skip on against skip off).
+- **Chevron slicing:** halo and core come from step 1's base. This tick's marks are generated once and appended
+  after the core. 0 misses per tick. The clean run's JSON was overwritten by the next, contended run; the numbers
+  above come from the session log of that run.
+- **Final, same lease and load band (l6-1795387071, load average 40–57; `chevron-before-sameload.json` vs
+  `chevron-after.json`):**
+
+  | N × 3 | HEAD 29acaf0 | step 2 |
+  |---|---|---|
+  | 40 | 19.5 ms, 33 fps | 7.2 ms, 52 fps |
+  | 300 | 119 ms, 7.5 fps | 17.2 ms, 35 fps |
+  | 1000 | 366 ms, 2.6 fps | 29.2 ms, 24 fps |
+
+  12.5× at N=1000, 0 misses per tick.
+- **Where the rest goes (in-process profile, `Chevron_ProfileSliceTick`):** on one 1000-point path, ChevronMarks costs
+  ~8 ms per tick, and most of that is PathChevronFits (the spec 02 rule that a mark's on-interval must project to
+  at least 4 × width along the path). On DEV Openplanet, VectorClipPoint costs ~2.2 µs, VectorProjectClip ~4.6 µs
+  and a bare array step ~0.85 µs, so every span the rule walks costs ~15–20 µs. That walk stays linear in the
+  on-screen points of the marked intervals. Going below it needs a different rule (a chord test), which would
+  break parity with the vector renderer; not done.
+- **Two further byte-identical cuts:** Chevron() runs its cheap midpoint checks before PathChevronFits, and
+  PathChevronFits carries a knot's clip point from one span to the next (PathChevronFits 6.3 → 4.5 ms in the
+  profile).
+- **Visual check:** `chevron-visual/a.jpg` and `b.jpg`, a 1000-point chevron path on School #01 captured 0.5 s apart.
+  The marks render on the core and stop behind the wall (world layer). With the camera fixed, 3,149 px change in
+  the mark region while the dark-pixel count stays ~9,350: the marks scroll.
+- **Span jump (first, contended measurement):** the loop jumps straight to the next span that holds a midpoint, so it
+  no longer steps through every span. The only run so far was at load average ~66
+  (`superseded/chevron-jump-contended-load66.json`, N=1000 41 ms static), which is not comparable. The host then
+  went to 150–210 (other sessions' ffmpeg encodes and game instances), and l6 was released rather than held
+  idle at the 3-session cap.
+- **Work, independent of load:** in the golden test's 140 cases the jump visits 16,144 spans against 36,288
+  unskipped. The fixtures are midpoint-dense (spans about one period long); on a 1000-point car path
+  (spans ~0.15 m, period 4 m) the ratio is about 1:25. After the review fixes and a from-end 'knots' fixture:
+  17,880 vs 39,144.
+
+## Review fixes (Opus review, `.superpowers/sdd/2026-11-23-perf-step2/review.md`)
+
+- **F1 (Medium, demonstrated RED):** suppose a chevron path is refused by the budget on the tick the camera changes,
+  then admitted at that same camera. It reused marks made at the older camera, because the fast path trusted "this
+  camera equals the last tick's". `Cache_ChevronOverflowThenAdmitAtNewCamera` reproduced it as a dropped packet
+  (fresh 3,007,664 bytes, cached 0). The fixture is 15 unsmoothed 2048-point haloed fillers, 61,410 strokes, ahead of
+  the chevron path. Fix: PacketCache bumps `camEpoch` on every camera change, and a fragment records the epoch its
+  marks were made at (`sliceEpoch`).
+- **F2 (Low):** the span skip now computes the midpoint with the body's expression. Every comparison has a 1e-6 m
+  margin, so a span within rounding of a midpoint is visited, never skipped.
+- **F3 (Low, perf):** when route, phase and epoch are unchanged, SliceCounts reuses the fragment's mark count
+  (`sliceMarks`) and skips mark generation. A held camera with a static phase now does no chevron work.
+- **F4:** stale comments and the spec 02 § Producer cache paragraph were updated.
+- **F5:** new tests cover the overflow case, a from-end 'knots' fixture (a midpoint on `lo`), a world-layer chevron
+  path and camera changes that move only the viewport or only pxScale (`Cache_ChevronWorldLayerViewportAndScale`).
+- **Mutation check (one build, three mutations):** ignoring the epoch, always regenerating marks and dropping the
+  jump margin together failed five tests, and each mutation was caught by at least one. Restored, the suite is
+  274 passed / 0 failed.
+- **No re-bench:** the animated hot path is unchanged apart from one subtraction in the skip test. F3 only
+  removes work on held ticks.
+
+## Re-review (Codex gpt-6.1-sol via ccc, `.superpowers/sdd/2026-11-23-perf-step2/review-r2.md`)
+
+It confirmed that F1–F3 are closed and that the overflow arithmetic is right. It also found one gap in a test. In the
+world-layer test, the cached tessellator already had its world bit set to 1 by PathLayers, so deleting the line in
+ChevronMarks that sets the world bit went undetected. Fix: the test now puts an overlay path ahead of the world
+chevron path, in two scenes in one snapshot. Both hits re-slice on the same tick (the overlay's reveal and the
+chevron's phase change), so the marks are regenerated while the world bit is 0. With that one line removed, the test
+fails on that tick (`byte 11144 differs (fresh 1b04ffff, cached 0b04ffff)`, the World flag), and no other test fails.
+Restored: 273 passed / 0 failed. The count is one lower than before only because `Chevron_ProfileSliceTick`, which
+prints timings and asserts nothing, is no longer in the default suite (the first review's nit; it is still a
+`[Test]`). openplanet-lsp reports 0 errors/warnings, and the staged bytes are identical to the source.

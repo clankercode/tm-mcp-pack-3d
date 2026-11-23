@@ -257,6 +257,11 @@ namespace Tests {
         Reg("PointsRef_Errors", PointsRef_Errors);
         Reg("PointsRef_SceneInspectSample", PointsRef_SceneInspectSample);
         Reg("PointsRef_StorageRoundTrip", PointsRef_StorageRoundTrip);
+        Reg("Chevron_SpanSkipIsByteIdentical", Chevron_SpanSkipIsByteIdentical);
+        Reg("Cache_ChevronSliceMatchesFresh", Cache_ChevronSliceMatchesFresh);
+        // Chevron_ProfileSliceTick is a [Test] (prints timings, asserts no timing): run it on demand, not on every load.
+        Reg("Cache_ChevronOverflowThenAdmitAtNewCamera", Cache_ChevronOverflowThenAdmitAtNewCamera);
+        Reg("Cache_ChevronWorldLayerViewportAndScale", Cache_ChevronWorldLayerViewportAndScale);
         // T17 (R77): the scene layer.
         Reg("Create_LayerRequired", Create_LayerRequired);
         Reg("Create_LayerBadValue", Create_LayerBadValue);

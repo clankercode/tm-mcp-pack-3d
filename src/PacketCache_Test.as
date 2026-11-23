@@ -91,10 +91,10 @@ namespace Tests {
                 70, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080));
             @s.cam = moved;
             p.Same(s, 6, "camera moved");
-            // Every fragment that reads the camera rebuilds; the one sliceable screen path ('scr': no chevrons)
-            // keeps its strokes and re-checks only its caps (perf step 1).
-            if (p.cached.cache.hits != 1) throw("a camera change rebuilds every camera-reading fragment, got "
-                + p.cached.cache.hits + " hits (expected 1: the sliceable path)");
+            // Every fragment that reads the camera rebuilds; the two sliceable screen paths ('scr', and 'chev' since
+            // perf step 2) keep their strokes and re-check only their caps (and chevron marks).
+            if (p.cached.cache.hits != 2) throw("a camera change rebuilds every camera-reading fragment, got "
+                + p.cached.cache.hits + " hits (expected 2: the sliceable paths)");
             p.Same(s, 7, "warm after the move");
             // Order changes (an object no longer drawable shifts later indices): still the fresh bytes.
             s.objs[2].alpha = 0;
@@ -315,6 +315,338 @@ namespace Tests {
             throw(e);
         }
         p.Release();
+    }
+
+    // Perf step 2: chevron screen paths are sliceable (halo + core from the base) and append this tick's marks.
+    // Byte oracle on every tick against a fresh encode.
+    [Test]
+    void Cache_ChevronSliceMatchesFresh(Tests::Context@ ctx) {
+        CachePair p;
+        try {
+            string plain = "{'id':'plain','kind':'path','points':[" + SlicePathPoints(60, 34, 6, false) + "],"
+                "'stroke':{'style':'screen','widthPx':4,'halo':false},'dash':{'onM':1,'offM':1},'reveal':{'durationSec':2}}";
+            string chev = "{'id':'chev','kind':'path','points':[" + SlicePathPoints(200, 30, 8, true) + "],"
+                "'stroke':{'style':'screen','widthPx':5,'halo':{}},'dash':{'kind':'chevron','onM':1.5,'offM':2.5},"
+                "'reveal':{'durationSec':3},'startCap':'round','endCap':'arrow'}";
+            string ghost = "{'id':'ghost','kind':'path','closed':true,'points':[" + SlicePathPoints(80, 26, 4, false) + "],"
+                "'stroke':{'style':'screen','widthPx':3,'halo':false},'dash':{'kind':'chevron','onM':1,'offM':1},"
+                "'opacity':0.5,'reveal':{'durationSec':2,'from':'end'}}";
+            auto s = PacketScene(plain + "," + chev + "," + ghost);
+            if (s.objs.Length != 3) throw("setup: three paths");
+            for (uint o = 0; o < 3; o++) s.objs[o].reveal = 0.3f;
+            p.Same(s, 1, "cold");
+            p.Same(s, 2, "warm");
+            if (p.cached.cache.misses != 0) throw("warm: all hits, got " + p.cached.cache.misses);
+            if (p.cached.cache.reusedBodies != 1) throw("warm and unchanged: the body is reused");
+            // Reveal grows and the dash flows: hits, fresh bytes, the marks scroll.
+            const array<float> reveals = {0.35f, 0.5f, 0.8f, 1.0f};
+            for (uint i = 0; i < reveals.Length; i++) {
+                for (uint o = 0; o < 3; o++) {
+                    s.objs[o].reveal = reveals[i];
+                    s.objs[o].dashPhase = 0.6f * float(i + 1) + 0.2f * float(o);
+                }
+                p.Same(s, 10 + i, "reveal " + reveals[i]);
+                if (p.cached.cache.misses != 0) throw("reveal " + reveals[i] + ": hits, got " + p.cached.cache.misses);
+            }
+            // Only the chevron phase moves: the marks move, the body must be rewritten.
+            s.objs[1].dashPhase += 0.9f;
+            p.Same(s, 20, "chevron phase only");
+            if (p.cached.cache.reusedBodies != 0 || p.cached.cache.slicesChanged == 0) throw("a phase-only tick rewrites the body");
+            // Unchanged (review F3): the body is reused and no marks are generated.
+            uint visited = p.cached.cache.scratch.chevronSpansVisited;
+            p.Same(s, 21, "unchanged");
+            if (p.cached.cache.reusedBodies != 1) throw("an unchanged chevron tick reuses the body");
+            if (p.cached.cache.scratch.chevronSpansVisited != visited) throw("an unchanged chevron tick must not regenerate marks");
+            // Camera moves (twice, then holds): marks regenerate, no misses, then the body is reused again.
+            array<Draw3D::CamSnap@> cams = {
+                Draw3D::CamFromValues(iso4(mat4::Translate(vec3(3, 0.5f, -2)) * mat4::Rotate(0.3f, vec3(0, 1, 0))), 70, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080)),
+                Draw3D::CamFromValues(iso4(mat4::Translate(vec3(-4, 2, 8)) * mat4::Rotate(-0.5f, vec3(0, 1, 0))), 60, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080))};
+            for (uint c = 0; c < cams.Length; c++) {
+                @s.cam = cams[c];
+                p.Same(s, 30 + c, "camera move " + c);
+                if (p.cached.cache.misses != 0) throw("camera move " + c + ": sliceable paths survive, got " + p.cached.cache.misses + " misses");
+            }
+            visited = p.cached.cache.scratch.chevronSpansVisited;
+            p.Same(s, 40, "camera holds");
+            if (p.cached.cache.reusedBodies != 1) throw("a held camera reuses the body");
+            if (p.cached.cache.scratch.chevronSpansVisited != visited) throw("a held camera must not regenerate marks");
+            // Reveal shrinks, goes to 0 and back to exactly the same value; then a colour fade rebuilds that path only.
+            s.objs[1].reveal = 0.4f;
+            p.Same(s, 41, "chevron reveal shrinks");
+            s.objs[1].reveal = 0;
+            p.Same(s, 42, "chevron hidden");
+            s.objs[1].reveal = 0.4f;
+            p.Same(s, 43, "chevron back to the same reveal");
+            s.objs[2].alpha = 0.3f;
+            p.Same(s, 44, "ghost fades");
+            if (p.cached.cache.misses != 1) throw("an alpha change rebuilds that path only, got " + p.cached.cache.misses);
+        } catch {
+            string e = getExceptionInfo();
+            p.Release();
+            throw(e);
+        }
+        p.Release();
+    }
+
+    // Review 2026-11-23 (F5): a chevron path on a "world" scene (the world bit on its marks) through the cache, and
+    // camera changes that move only the viewport origin, or only pxScale (mark width), not the view.
+    // Re-review (r2): an overlay path slices just before it, so the scratch tessellator's world state is 0 when
+    // the chevron hit regenerates its marks; ChevronMarks must set the bit itself rather than inherit it.
+    [Test]
+    void Cache_ChevronWorldLayerViewportAndScale(Tests::Context@ ctx) {
+        CachePair p;
+        try {
+            Draw3D::SceneStore store;
+            string lead = "{'id':'lead','kind':'path','points':[" + SlicePathPoints(60, 34, 6, false) + "],"
+                "'stroke':{'style':'screen','widthPx':4,'halo':false}}";
+            string chev = "{'id':'chev','kind':'path','points':[" + SlicePathPoints(120, 28, 6, true) + "],"
+                "'stroke':{'style':'screen','widthPx':6,'halo':{}},'dash':{'kind':'chevron','onM':1.5,'offM':2.5}}";
+            OkOut(store.Create("mcp", CreateReq("lead", "'layer':'overlay','scope':'session','startPaused':true,'fade':0,"
+                "'motion':'normal','objects':[" + lead + "]")), "overlay scene");
+            OkOut(store.Create("mcp", CreateReq("tour", "'layer':'world','scope':'session','startPaused':true,'fade':0,"
+                "'motion':'normal','objects':[" + chev + "]")), "world scene");
+            auto s = Draw3D::FrameSnapshot();
+            @s.cam = PacketCam();
+            Draw3D::EvalScene(s, store.scenes[0], Draw3D::SceneCache(), 1000, null);
+            Draw3D::EvalScene(s, store.scenes[1], Draw3D::SceneCache(), 1000, null);
+            s.empty = s.objs.IsEmpty();
+            if (s.objs.Length != 2 || s.objs[0].o.id != "lead" || s.objs[1].o.id != "chev")
+                throw("setup: the overlay path, then the world chevron path");
+            s.objs[0].reveal = 0.5f;
+            s.objs[1].reveal = 0.8f;
+            s.objs[1].dashPhase = 0.4f;
+            p.Same(s, 1, "mixed, cold");
+            uint world = 0, marks = 0;
+            for (uint i = 0; i < p.fresh.tess.strokes.Length; i++) {
+                auto st = p.fresh.tess.strokes[i];
+                if ((st.flags & 8) == 0) continue;
+                marks++;
+                if ((st.flags & 16) != 0) world++;
+            }
+            if (marks == 0 || world != marks) throw("setup: world chevron marks carry the world bit, " + world + " of " + marks);
+            p.Same(s, 2, "mixed, warm");
+            // Both hits re-slice: the overlay path first (its PathLayers leaves world state 0), then the chevron
+            // path regenerates its marks in SliceCounts, before its own PathLayers.
+            s.objs[0].reveal = 0.6f;
+            s.objs[1].dashPhase = 1.1f;
+            p.Same(s, 3, "overlay re-slices, then the world marks regenerate");
+            if (p.cached.cache.misses != 0 || p.cached.cache.slicesChanged != 2)
+                throw("both paths are hits that re-slice, got " + p.cached.cache.misses + " misses, "
+                    + p.cached.cache.slicesChanged + " slices changed");
+            iso4 loc = iso4(mat4::Identity());
+            @s.cam = Draw3D::CamFromValues(loc, 70, 16.0f / 9, 0.1f, 5000, vec4(37, 21, 1920, 1080));
+            p.Same(s, 4, "viewport origin only");
+            if (p.cached.cache.misses != 0) throw("a viewport move keeps the fragment, got " + p.cached.cache.misses + " misses");
+            p.Same(s, 5, "viewport origin held");
+            auto scaled = Draw3D::CamFromValues(loc, 70, 16.0f / 9, 0.1f, 5000, vec4(37, 21, 1920, 1080));
+            scaled.pxScale = 1.5f;
+            @s.cam = scaled;
+            p.Same(s, 6, "pxScale only");
+            if (p.cached.cache.slicesChanged == 0) throw("a pxScale change resizes the marks");
+            p.Same(s, 7, "pxScale held");
+            if (p.cached.cache.reusedBodies != 1) throw("a held camera reuses the body");
+        } catch {
+            string e = getExceptionInfo();
+            p.Release();
+            throw(e);
+        }
+        p.Release();
+    }
+
+    // Review 2026-11-23 (F1): a chevron path refused over budget on the tick the camera changes, then admitted at
+    // that same camera, must not reuse marks built at the older camera. Fifteen unsmoothed haloed screen paths
+    // before it fill the stroke budget: 2047 spans x 2 layers = 4094 strokes each. The last filler's reveal is
+    // the toggle, so the chevron path (4094 + its marks) is the object the budget refuses, never a filler:
+    //   fillers all full: 61410 (fits), + chevron path 4094 + marks > 64000 (refused);
+    //   toggle at 0.3:    57316 + ~1228 + 4094 + marks (< 1362) <= 64000 (admitted).
+    // The chevron path's phase and reveal are static, so stale marks would persist while the camera holds.
+    [Test]
+    void Cache_ChevronOverflowThenAdmitAtNewCamera(Tests::Context@ ctx) {
+        CachePair p;
+        try {
+            string zig = "";
+            for (uint i = 0; i < 2048; i++)
+                zig += (i == 0 ? "" : ",") + "[" + (-30 + 0.03f * float(i)) + "," + ((i % 2) == 0 ? 0 : 0.5f) + ",60]";
+            string objs = "";
+            const uint kFillers = 15;
+            for (uint k = 0; k < kFillers; k++)
+                objs += "{'id':'f" + k + "','kind':'path','points':[" + zig + "],'stroke':{'style':'screen','widthPx':2,'halo':{}}},";
+            objs += "{'id':'chev','kind':'path','points':[" + SlicePathPoints(2048, 28, 6, true) + "],"
+                "'stroke':{'style':'screen','widthPx':6,'halo':{}},'dash':{'kind':'chevron','onM':1.5,'offM':2.5}}";
+            auto s = PacketScene(objs);
+            if (s.objs.Length != kFillers + 1) throw("setup: " + (kFillers + 1) + " paths, got " + s.objs.Length);
+            for (uint k = 0; k < s.objs.Length; k++) s.objs[k].reveal = 1;
+            auto toggle = s.objs[kFillers - 1], chev = s.objs[kFillers];
+            if (chev.o.id != "chev") throw("setup: the chevron path draws last, got " + chev.o.id);
+            toggle.reveal = 0.3f;
+            chev.dashPhase = 0.7f;  // static for the whole test
+            p.Same(s, 1, "camera A, all fit");
+            if (p.freshSkipped != 0) throw("setup: everything fits at first, skipped " + p.freshSkipped
+                + " (strokes " + p.fresh.tess.strokes.Length + ")");
+            p.Same(s, 2, "camera A, warm");
+            // Camera B, and the toggle's full reveal pushes the chevron path (only) over the stroke budget.
+            @s.cam = Draw3D::CamFromValues(iso4(mat4::Translate(vec3(2, 1, -1)) * mat4::Rotate(0.2f, vec3(0, 1, 0))),
+                70, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080));
+            toggle.reveal = 1;
+            p.Same(s, 3, "camera B, chevron path refused");
+            if (p.freshSkipped != 1) throw("setup: only the chevron path is over budget at camera B, skipped "
+                + p.freshSkipped + " (strokes " + p.fresh.tess.strokes.Length + ")");
+            // Same camera B, the toggle shrinks: the chevron path fits again. Its marks must be camera B's.
+            toggle.reveal = 0.3f;
+            p.Same(s, 4, "camera B, chevron path admitted again");
+            if (p.freshSkipped != 0) throw("setup: it fits again, skipped " + p.freshSkipped);
+            p.Same(s, 5, "camera B, held");
+        } catch {
+            string e = getExceptionInfo();
+            p.Release();
+            throw(e);
+        }
+        p.Release();
+    }
+
+    // Perf step 2 measurement (prints, asserts only that work happened): where a 1000-point chevron slice tick
+    // spends its time, in process (no frame timing). Wall time varies with host load; compare parts, not totals.
+    [Test]
+    void Chevron_ProfileSliceTick(Tests::Context@ ctx) {
+        CachePair p;
+        try {
+            string chev = "{'id':'chev','kind':'path','points':[" + SlicePathPoints(1000, 30, 25, true) + "],"
+                "'stroke':{'style':'screen','widthPx':6,'halo':{}},'dash':{'kind':'chevron','onM':1.5,'offM':2.5}}";
+            auto s = PacketScene(chev);
+            s.objs[0].reveal = 1;
+            p.Same(s, 1, "cold");
+            Draw3D::Tessellator t;
+            auto route = Draw3D::TessRoute();
+            t.SetCamera(s.cam);
+            if (!t.PathRoute(s.objs[0], route)) throw("route");
+            uint reps = 20;
+            uint64 t0 = Time::MicroStamp;
+            uint marks = 0;
+            for (uint r = 0; r < reps; r++) {
+                s.objs[0].dashPhase = 0.1f * float(r);
+                marks = t.ChevronMarks(s.objs[0], route, 2);
+            }
+            uint64 tMarks = Time::MicroStamp - t0;
+            uint visited0 = t.chevronSpansVisited;
+            t0 = Time::MicroStamp;
+            for (uint r = 0; r < reps; r++) {
+                s.objs[0].dashPhase = 0.1f * float(r);
+                p.cached.Write(s, 10 + r, p.cachedSkipped);
+            }
+            uint64 tTick = Time::MicroStamp - t0;
+            auto path = cast<Draw3D::PathObj>(s.objs[0].o);
+            t0 = Time::MicroStamp;
+            uint fits = 0;
+            for (uint r = 0; r < reps; r++)
+                for (double on = 0; on + 1.5 < path.geom.length; on += 4)
+                    if (Draw3D::PathChevronFits(s.cam, path.geom, on, on + 1.5, 6)) fits++;
+            uint64 tFits = Time::MicroStamp - t0;
+            t.SetCamera(null);
+            // Micro costs on this host, per call: a clip point (4x4 transform), a projection, a span walk step.
+            uint m = 1000;
+            t0 = Time::MicroStamp;
+            vec3 acc;
+            for (uint r = 0; r < m; r++) acc += Draw3D::VectorClipPoint(s.cam, path.geom.pts[r % path.geom.pts.Length]);
+            uint64 tClip = Time::MicroStamp - t0;
+            t0 = Time::MicroStamp;
+            vec2 px;
+            uint ok = 0;
+            for (uint r = 0; r < m; r++) if (Draw3D::VectorProjectClip(s.cam, acc * 0.0f + vec3(1, 1, -5), px)) ok++;
+            uint64 tProj = Time::MicroStamp - t0;
+            t0 = Time::MicroStamp;
+            double sum = 0;
+            for (uint r = 0; r + 1 < path.geom.cum.Length; r++) sum += path.geom.cum[r + 1] - path.geom.cum[r];
+            uint64 tWalk = Time::MicroStamp - t0;
+            print("Chevron micro: VectorClipPoint " + (tClip * 1000 / m) + " ns, VectorProjectClip " + (tProj * 1000 / m)
+                + " ns, bare span step " + (tWalk * 1000 / (path.geom.cum.Length - 1)) + " ns (" + ok + "," + sum + ")");
+            if (marks == 0) throw("the profile path must emit marks");
+            print("Chevron profile (1000 pts, " + path.geom.length + " m, " + marks + " mark strokes): ChevronMarks "
+                + (tMarks / reps) + " us/tick (" + (visited0 / reps) + " spans visited), whole cached tick "
+                + (tTick / reps) + " us, PathChevronFits over all on-intervals " + (tFits / reps) + " us (" + (fits / reps) + " fit)");
+        } catch {
+            string e = getExceptionInfo();
+            p.Release();
+            throw(e);
+        }
+        p.Release();
+    }
+
+    // Perf step 2: Chevrons() skips spans that hold no mark midpoint. The packet must not change by a byte.
+    // Two uncached writers, one with the skip (the default) and one without, on the same snapshots.
+    [Test]
+    void Chevron_SpanSkipIsByteIdentical(Tests::Context@ ctx) {
+        Draw3D::PacketWriter skip, full;
+        skip.useCache = false;
+        full.useCache = false;
+        full.tess.chevronSkipEmptySpans = false;
+        try {
+            // Many short spans (0.5 m) against a 2.5 m period; knots at every 0.5 m, so with onM 1 / offM 1.5 the
+            // midpoints (0.5 + 2.5k) land exactly on knots. A closed loop, a far path (small marks), a hairpin.
+            string dense = "", ring = "";
+            for (uint i = 0; i <= 80; i++) dense += (i == 0 ? "" : ",") + "[" + (-20 + 0.5f * float(i)) + "," + (0.3f * Math::Sin(0.4f * float(i))) + ",30]";
+            for (uint i = 0; i < 120; i++) {
+                float t = 2 * Math::PI * float(i) / 120;
+                ring += (i == 0 ? "" : ",") + "[" + (12 * Math::Cos(t)) + ",-1," + (40 + 12 * Math::Sin(t)) + "]";
+            }
+            string objs = "{'id':'dense','kind':'path','points':[" + dense + "],'dash':{'kind':'chevron','onM':1,'offM':1.5},'stroke':{'style':'screen','widthPx':5,'halo':{}},'reveal':{'durationSec':3}},"
+                "{'id':'ring','kind':'path','closed':true,'points':[" + ring + "],'dash':{'kind':'chevron','onM':1.5,'offM':2.5},'stroke':{'style':'screen','widthPx':4},'reveal':{'durationSec':3,'from':'end'}},"
+                "{'id':'far','kind':'path','points':[[-400,0,1500],[-200,0,1500],[0,0,1500],[200,0,1500],[400,0,1500]],'dash':{'kind':'chevron','onM':4,'offM':1}},"
+                "{'id':'opaque','kind':'path','points':[[-6,2,22],[-2,2.4,21],[2,1.8,23],[6,2,22]],'smooth':'catmull','dash':{'kind':'chevron','onM':0.8,'offM':0.7},'opacity':1},"
+                // Straight, 20 spans 1 m apart (length 20), period 4 (onM 2 / offM 2) so most spans hold no midpoint
+                // and are jumped over. Midpoints sit at phase + 1 + 4k: phase 0 gives knots 1, 5, 9... and reveal 0.25
+                // puts hi on knot 5, a midpoint exactly at hi; phase 1 with reveal 0.5 does the same at 10.
+                "{'id':'knots','kind':'path','points':[[-10,-2,26],[-9,-2,26],[-8,-2,26],[-7,-2,26],[-6,-2,26],[-5,-2,26],[-4,-2,26],"
+                "[-3,-2,26],[-2,-2,26],[-1,-2,26],[0,-2,26],[1,-2,26],[2,-2,26],[3,-2,26],[4,-2,26],[5,-2,26],[6,-2,26],[7,-2,26],"
+                "[8,-2,26],[9,-2,26],[10,-2,26]],'dash':{'kind':'chevron','onM':2,'offM':2},'stroke':{'style':'screen','widthPx':6}},"
+                + kChevronHairpin + ","
+                // 'knots' revealed from the end (review F5): reveal 0.75 puts lo on knot 5, phase 0 a midpoint at lo.
+                "{'id':'knotsEnd','kind':'path','points':[[-10,2,26],[-9,2,26],[-8,2,26],[-7,2,26],[-6,2,26],[-5,2,26],[-4,2,26],"
+                "[-3,2,26],[-2,2,26],[-1,2,26],[0,2,26],[1,2,26],[2,2,26],[3,2,26],[4,2,26],[5,2,26],[6,2,26],[7,2,26],"
+                "[8,2,26],[9,2,26],[10,2,26]],'dash':{'kind':'chevron','onM':2,'offM':2},'stroke':{'style':'screen','widthPx':6},"
+                "'reveal':{'durationSec':3,'from':'end'}}";
+            auto s = PacketScene(objs);
+            const array<float> reveals = {0.05f, 0.2f, 0.5f, 0.75f, 1.0f};
+            const array<float> phases = {0, 0.25f, 0.5f, 1.0f, 1.25f, 2.5f, -0.75f};
+            array<Draw3D::CamSnap@> cams = {PacketCam(),
+                Draw3D::CamFromValues(iso4(mat4::Translate(vec3(4, 1, 6)) * mat4::Rotate(0.4f, vec3(0, 1, 0))), 70, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080)),
+                Draw3D::CamFromValues(iso4(mat4::Translate(vec3(-10, 3, 20)) * mat4::Rotate(-0.9f, vec3(0, 1, 0))), 50, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080)),
+                Draw3D::CamFromValues(iso4(mat4::Translate(vec3(0, 0, 29))), 90, 16.0f / 9, 0.1f, 5000, vec4(0, 0, 1920, 1080))};
+            uint cases = 0, marks = 0;
+            for (uint c = 0; c < cams.Length; c++) {
+                @s.cam = cams[c];
+                for (uint r = 0; r < reveals.Length; r++) {
+                    for (uint ph = 0; ph < phases.Length; ph++) {
+                        for (uint o = 0; o < s.objs.Length; o++) {
+                            s.objs[o].reveal = o == 2 || o == 5 ? 1.0f : reveals[r];
+                            // 'knots' (4) and 'knotsEnd' (6) take exact phases so midpoints and reveal ends land on knots.
+                            s.objs[o].dashPhase = o == 4 || o == 6 ? phases[ph] : phases[ph] + 0.13f * float(o);
+                        }
+                        uint skipped0, skipped1;
+                        uint a = skip.Write(s, 1, skipped0), b = full.Write(s, 1, skipped1);
+                        string what = "cam " + c + " reveal " + reveals[r] + " phase " + phases[ph];
+                        if (a != b || skipped0 != skipped1) throw(what + ": length " + a + " vs " + b);
+                        for (uint i = 0; i < a; i += 4)
+                            if (Dev::ReadUInt32(skip.buf + i) != Dev::ReadUInt32(full.buf + i))
+                                throw(what + ": byte " + i + " differs");
+                        for (uint i = 0; i < full.tess.strokes.Length; i++)
+                            if ((full.tess.strokes[i].flags & 8) != 0) marks++;
+                        cases++;
+                    }
+                }
+            }
+            if (marks < 200) throw("the cases must emit chevron marks; got " + marks + " arms over " + cases + " cases");
+            // Work: the jump visits only spans that hold a midpoint (plus one per gap), not every span.
+            uint vs = skip.tess.chevronSpansVisited, vf = full.tess.chevronSpansVisited;
+            if (vs * 2 > vf) throw("the span jump must visit far fewer spans: " + vs + " vs " + vf + " unskipped");
+            print("Chevron span jump: " + vs + " spans visited vs " + vf + " unskipped over " + cases + " cases");
+        } catch {
+            string e = getExceptionInfo();
+            skip.Release();
+            full.Release();
+            throw(e);
+        }
+        skip.Release();
+        full.Release();
     }
 
     // T17 (R77): SetLayer is a revisioned write, and the layer rides on every cached record

@@ -68,6 +68,8 @@ namespace Draw3D {
 
     const uint kTubeSides = 8;
     const uint kSphereSlices = 16, kSphereStacks = 8;
+    // Chevrons()' span skip: margin (m) on its midpoint tests, far above the double rounding of path distances.
+    const double kChevronSkipSlackM = 1e-6;
 
     const uint kSphereVertices = kSphereSlices * (kSphereStacks - 1) * 6;
 
@@ -105,6 +107,10 @@ namespace Draw3D {
         uint dashBase;
         private uint solidCap, transCap, strokeCap;
         uint degenerate; // drawable objects skipped this build for unusable geometry (a zero ring normal)
+        // Perf step 2: Chevrons() skips spans that hold no mark midpoint before projecting them. Tests turn it
+        // off to compare against the unskipped loop (the skip must not change a byte).
+        bool chevronSkipEmptySpans = true;
+        uint chevronSpansVisited;  // spans the chevron loop entered (a work counter for tests; never reset here)
 
         void Build(FrameSnapshot@ s, uint &out budgetSkipped) {
             @cam = s.cam;
@@ -205,17 +211,53 @@ namespace Draw3D {
         uint8 Layer() { return layer; }
 
         // ---- Perf step 1: path slices (PacketCache.as) -------------------------------------------------------
-        // A screen path without chevrons emits, per stroke layer (halo, core), one record per span of the
-        // revealed route [lo, hi]. Every record strictly between the first and last span of a layer depends only
-        // on the object (points, width, colour, layer byte, dash index): not on lo/hi, the dash phase or the
-        // camera. Its flags are the layer's base flags | kStrokeJoin (a > lo), and its caps are 0. So the cache
-        // encodes those records ONCE for the whole route and slices them; each tick re-encodes only the first and
-        // last record of each layer and the dash record (its phase). The bytes equal ScreenLayer's.
+        // A screen path emits, per stroke layer (halo, core), one record per span of the revealed route [lo, hi].
+        // Every record strictly between the first and last span of a layer depends only on the object (points,
+        // width, colour, layer byte, dash index): not on lo/hi, the dash phase or the camera. Its flags are the
+        // layer's base flags | kStrokeJoin (a > lo), and its caps are 0. So the cache encodes those records ONCE
+        // for the whole route and slices them; each tick re-encodes only the first and last record of each layer
+        // and the dash record (its phase). The bytes equal ScreenLayer's. A chevron path's marks (perf step 2)
+        // depend on the camera and phase as well: ChevronMarks generates them alone, and the cache appends them.
 
         bool SliceablePath(EvalObj@ e) {
             auto path = cast<PathObj>(e.o);
-            return path !is null && path.style == "screen" && path.geom !is null
-                && (path.dash is null || path.dash.kind != "chevron");
+            return path !is null && path.style == "screen" && path.geom !is null;
+        }
+
+        bool ChevronPath(EvalObj@ e) {
+            auto path = cast<PathObj>(e.o);
+            return path !is null && path.dash !is null && path.dash.kind == "chevron";
+        }
+
+        // Perf step 2: a sliceable chevron path's marks alone, as Path() emits them after the core layer:
+        // into `strokes` (cleared first), the layer counter continuing from afterCore (the core layer's byte),
+        // flags as the core's | Overlay. Needs SetCamera. Returns the number of overlay strokes.
+        uint ChevronMarks(EvalObj@ e, TessRoute@ route, uint8 afterCore) {
+            auto path = cast<PathObj>(e.o);
+            strokes.Resize(0);
+            color = SrgbToLinear(e.color);
+            color.w *= e.alpha;
+            worldLayer = e.scene !is null && e.scene.layer == "world" ? uint8(1) : uint8(0);
+            layer = afterCore;
+            uint flags = color.w >= 1 ? kStrokeOpaque : 0;
+            Chevrons(path.geom, path, route.lo, route.hi, e.dashPhase, flags | kStrokeOverlay);
+            return strokes.Length;
+        }
+
+        // The chevron strokes ChevronMarks left in `strokes`, encoded as 48-byte records (Packet.as order).
+        void EncodeStrokes(MemoryBuffer@ mb) {
+            for (uint i = 0; i < strokes.Length; i++) {
+                auto s = strokes[i];
+                mb.Write(s.p0s0.x); mb.Write(s.p0s0.y); mb.Write(s.p0s0.z); mb.Write(s.p0s0.w);
+                mb.Write(s.p1s1.x); mb.Write(s.p1s1.y); mb.Write(s.p1s1.z); mb.Write(s.p1s1.w);
+                mb.Write(s.halfWidth);
+                mb.Write(s.rgba);
+                mb.Write(s.dash);
+                mb.Write(s.layer);
+                mb.Write(s.flags);
+                mb.Write(s.caps);
+                mb.Write(uint16(0));
+            }
         }
 
         // The layers a sliceable path emits, in order: halo first when drawn. Base flags exclude NewLayer/Join.
@@ -642,8 +684,8 @@ namespace Draw3D {
         private bool Chevron(PathGeom@ g, double lo, double hi, double on, float onM, float width,
                              float arm, uint rgba, uint flags, TessCount@ n) {
             double end = on + onM, mid = on + double(onM) * 0.5;
-            // The vector renderer's rule: projected length along the path, not the chord (spec 02 parity).
-            if (!PathChevronFits(cam, g, on > lo ? on : lo, end < hi ? end : hi, width)) return false;
+            // Perf step 2: the cheap midpoint checks run before PathChevronFits (a walk that projects every span
+            // of the interval). All of them are pure and the mark needs all to pass, so the order changes no byte.
             vec3 p, t;
             vec2 dir, tip;
             Sample(g, mid, p, t);
@@ -652,6 +694,8 @@ namespace Draw3D {
             vec4 v = cam.viewport;
             float pad = 2.5f * width;
             if (tip.x < v.x - pad || tip.x > v.x + v.z + pad || tip.y < v.y - pad || tip.y > v.y + v.w + pad) return false;
+            // The vector renderer's rule: projected length along the path, not the chord (spec 02 parity).
+            if (!PathChevronFits(cam, g, on > lo ? on : lo, end < hi ? end : hi, width)) return false;
             // Solve the perspective projection along the tangent for one arm's longitudinal pixel
             // offset, then offset laterally at that depth. Both wings are at the same arc distance.
             vec4 cp = cam.camVp * p, dt = cam.camVp * vec4(t.x, t.y, t.z, 0);
@@ -687,7 +731,29 @@ namespace Draw3D {
             uint rgba = PacketRGBA(ink);
             flags |= kStrokeNewLayer;
             for (uint i = SpanAt(g, lo); i + 1 < g.cum.Length && g.cum[i] < hi && (n is null || n.fits); i++) {
+                chevronSpansVisited++;
                 double sa = g.cum[i], sb = g.cum[i + 1];
+                // Every mark this span can emit has its midpoint (on + half) in [first, last] ⊆ [max(sa, lo),
+                // min(sb, hi)] (both loops below require on + half <= last, and on starts at the first midpoint
+                // >= first). A span with no midpoint in that range emits nothing, so skip it before the clip
+                // and projection: on a long path only about one span in period/spanLength holds a mark.
+                // m is computed as the body computes its first midpoint, and every test leaves kChevronSkipSlackM of
+                // margin (the body's own arithmetic, from a clipped `first` or another span, can land a few ulps
+                // away): a span is skipped only when it surely holds no midpoint, and visiting it is always safe.
+                if (chevronSkipEmptySpans) {
+                    double from = sa > lo ? sa : lo, to = sb < hi ? sb : hi;
+                    double m = OnStart(from - half, phase, period);
+                    if (m + half < from) m += period;
+                    m += half;
+                    if (m > to + kChevronSkipSlackM) {
+                        if (m > hi + kChevronSkipSlackM) break;
+                        // Jump to the span holding a point just before midpoint m (min hi): no span before it holds
+                        // one, and a midpoint on a knot is reached from the span ending there, as unskipped.
+                        uint j = SpanAt(g, (m < hi ? m : hi) - kChevronSkipSlackM);
+                        if (j > i) i = j - 1;  // the loop's i++ lands on j
+                        continue;
+                    }
+                }
                 vec3 a = g.pts[i], b = g.pts[(i + 1) % g.pts.Length];
                 double ta, tb;
                 if (!VectorDashSpan(cam, a, b, 2.5f * width, ta, tb)) continue;

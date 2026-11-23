@@ -34,13 +34,15 @@ namespace Draw3D {
         array<string> base;          // per layer: spans' records over [0, length] (span 0's is never used)
         array<float> sliceWidths;
         array<uint> sliceRgbas, sliceFlags;
-        bool sliceDash;              // the path has a (non-chevron) dash record
+        bool sliceDash;              // the path has a dash record (kind 1 for chevrons)
         float sliceOnM, sliceOffM;
         // The last slice's inputs: with the key above they determine strokeB/dashB exactly.
         bool sliceValid, sliceEmpty, sliceLoop;
+        bool sliceChevron;              // perf step 2: chevron marks are generated per camera and appended
         double sliceLo, sliceHi;
         uint sliceStart, sliceEnd;
         float slicePhase;
+        uint sliceEpoch, sliceMarks;    // a chevron path's: the camera epoch its marks were made at, their count
 
         // Every evaluated input the tessellator reads (its drawable state only admits; it does not shape bytes).
         bool Matches(EvalObj@ e, uint8 layer, uint dash) const {
@@ -127,6 +129,9 @@ namespace Draw3D {
         uint lastBytes;
         uint hits, misses;              // this tick's, for tests and Status
         uint slicesChanged;             // this tick's sliceable hits whose bytes moved (reveal, dash phase, caps)
+        // Bumped on every tick whose camera differs from the last committed one (and after Invalidate): two
+        // ticks share an epoch only if every tick between them had the same camera. Keys chevron marks.
+        private uint camEpoch;
         uint reusedBodies;
         Import::Function@ copyBytes;    // D3_CopyBytes; null: Write falls back to the fresh path
 
@@ -216,20 +221,50 @@ namespace Draw3D {
         private array<float> sliceW;
         private array<uint> sliceC, sliceF;
 
-        // This tick's counts for a sliceable hit: CountScreen without chevrons (spans × layers, one dash).
+        // This tick's counts for a sliceable hit: CountScreen (spans × layers, one dash, plus a chevron path's marks).
+        // A chevron path's marks are generated here, once per tick, into marksB for Slice to append.
         private void SliceCounts(FragEntry@ f, EvalObj@ e, CamSnap@ cam) {
             scratch.SetCamera(cam);
             bool routed = scratch.PathRoute(e, sliceRoute);
-            scratch.SetCamera(null);
             @routedFor = f;
             routedOk = routed;
             auto path = cast<PathObj>(e.o);
             uint spans = routed ? scratch.PathSpanCount(path.geom, sliceRoute.lo, sliceRoute.hi) : 0;
+            uint nLayers = path.halo && path.haloOpacity > 0 ? 2 : 1;
+            uint marks = 0;
+            if (routed && f.sliceChevron) marks = SliceSame(f, e) ? f.sliceMarks : Marks(f, e, uint8(f.layerBase + nLayers));
+            scratch.SetCamera(null);
             f.counts.solid = 0;
             f.counts.trans = 0;
-            f.counts.strokes = routed ? spans * (path.halo && path.haloOpacity > 0 ? 2 : 1) : 0;
+            f.counts.strokes = routed ? spans * nLayers + marks : 0;
             f.counts.dashes = routed && path.dash !is null ? 1 : 0;
             f.counts.fits = f.counts.strokes <= kMaxStrokeSegments;
+        }
+
+        // A chevron path's overlay marks for this tick's route and camera (SetCamera done by the caller), encoded
+        // into marksB; returns the stroke count. marksFor ties them to the fragment and tick that made them.
+        private string marksB;
+        private FragEntry@ marksFor;
+        private uint marksN;
+        private uint Marks(FragEntry@ f, EvalObj@ e, uint8 afterCore) {
+            marksN = scratch.ChevronMarks(e, sliceRoute, afterCore);
+            MemoryBuffer mb;
+            mb.Resize(marksN * kStrokeRecord);
+            mb.Seek(0);
+            scratch.EncodeStrokes(mb);
+            mb.Seek(0);
+            marksB = mb.ReadString(marksN * kStrokeRecord);
+            @marksFor = f;
+            return marksN;
+        }
+
+        // The last slice's inputs equal this tick's (sliceRoute, the dash phase and, for a chevron path, the camera
+        // epoch), so its strokeB, dashB, layerAfter and mark count still hold. Compared as values: AS string !=
+        // stops at the first NUL, and records start with one. An empty slice keeps its inputs but not their bytes.
+        private bool SliceSame(FragEntry@ f, EvalObj@ e) {
+            return f.sliceValid && !f.sliceEmpty && f.sliceLo == sliceRoute.lo && f.sliceHi == sliceRoute.hi
+                && f.sliceLoop == sliceRoute.loop && f.sliceStart == sliceRoute.start && f.sliceEnd == sliceRoute.end
+                && f.slicePhase == e.dashPhase && (!f.sliceChevron || f.sliceEpoch == camEpoch);
         }
 
         // Every span's record for each stroke layer over the whole route, with interior flags (Join, no caps,
@@ -270,30 +305,43 @@ namespace Draw3D {
         private void Slice(FragEntry@ f, EvalObj@ e, CamSnap@ cam) {
             auto path = cast<PathObj>(e.o);
             auto g = path.geom;
-            // A hit's route was taken by SliceCounts this tick (same camera and reveal); a new fragment routes here.
+            // A hit's route (and a chevron path's marks) were taken by SliceCounts this tick (same camera and
+            // reveal); a new fragment routes and marks here.
+            uint nLayers = f.base.Length;
             bool routed = routedOk;
+            bool haveMarks = routedFor is f && marksFor is f;
             if (routedFor !is f) {
                 scratch.SetCamera(cam);
                 routed = scratch.PathRoute(e, sliceRoute);
+                scratch.SetCamera(null);
             }
             @routedFor = null;
-            scratch.SetCamera(null);
             if (!routed) {
+                @marksFor = null;
                 SliceEmpty(f);
                 return;
             }
+            // The slice's bytes are a function of the fragment's key plus these inputs (a chevron path's marks
+            // also of the camera, hence the epoch: a fragment the budget refused at a new camera skipped Slice,
+            // so "this camera equals the last tick's" does not mean its marks were made at it).
+            if (SliceSame(f, e)) {
+                @marksFor = null;
+                return;
+            }
+            if (f.sliceChevron && !haveMarks) {
+                scratch.SetCamera(cam);
+                Marks(f, e, uint8(f.layerBase + nLayers));
+                scratch.SetCamera(null);
+            }
+            @marksFor = null;
             double lo = sliceRoute.lo, hi = sliceRoute.hi;
             bool loop = sliceRoute.loop;
-            // The slice's bytes are a function of the fragment's key plus these inputs; unchanged inputs mean
-            // unchanged bytes (compared as values: AS string != stops at the first NUL, and records start with one).
-            // An empty slice keeps the previous inputs but not their bytes, so it never matches.
-            if (f.sliceValid && !f.sliceEmpty && f.sliceLo == lo && f.sliceHi == hi && f.sliceLoop == loop
-                && f.sliceStart == sliceRoute.start && f.sliceEnd == sliceRoute.end && f.slicePhase == e.dashPhase)
-                return;
             f.sliceValid = true;
             f.sliceEmpty = false;
             f.sliceLo = lo; f.sliceHi = hi; f.sliceLoop = loop;
             f.sliceStart = sliceRoute.start; f.sliceEnd = sliceRoute.end; f.slicePhase = e.dashPhase;
+            f.sliceEpoch = camEpoch;
+            f.sliceMarks = f.sliceChevron ? marksN : 0;
             slicesChanged++;
             scratch.PathLayers(e, sliceW, sliceC, sliceF);  // the world bit for EncodePathRecord
             uint i0 = scratch.SpanIndexAt(g, lo);
@@ -301,7 +349,6 @@ namespace Draw3D {
             uint i1 = i0 + spans - 1;
             uint16 dash = f.sliceDash ? uint16(f.dashBase) : kDashNone;
             string acc;
-            uint nLayers = f.base.Length;
             for (uint k = 0; k < nLayers; k++) {
                 uint16 d = k + 1 == nLayers ? dash : kDashNone;
                 uint8 lyr = uint8(f.layerBase + k + 1);
@@ -339,9 +386,12 @@ namespace Draw3D {
                 db.Seek(0);
                 dashBytes = db.ReadString(kDashRecord);
             }
+            // A chevron path's marks follow its core layer, as Tessellator.Path emits them; the first mark's
+            // NewLayer opens one more stroke layer.
+            if (f.sliceChevron && marksN > 0) acc += marksB;
             f.strokeB = acc;
             f.dashB = dashBytes;
-            f.layerAfter = uint8(f.layerBase + nLayers);
+            f.layerAfter = uint8(f.layerBase + nLayers + (f.sliceChevron && marksN > 0 ? 1 : 0));
         }
 
         private void SliceEmpty(FragEntry@ f) {
@@ -361,8 +411,10 @@ namespace Draw3D {
             degenerate = 0;
             hits = 0; misses = 0; slicesChanged = 0;
             @routedFor = null;
+            @marksFor = null;
             bool camSame = haveLastCam && SameCamera(lastCam, s.cam);
             if (!camSame) {
+                camEpoch++;
                 // Every other fragment may read the camera; sliceable paths re-check theirs (caps) in Slice().
                 array<FragEntry@> keep;
                 for (uint i = 0; i < last.Length; i++) if (last[i].slice) keep.InsertLast(last[i]);
@@ -387,6 +439,7 @@ namespace Draw3D {
                     @f = FragEntry();
                     f.Key(e, layer, nd);
                     f.slice = scratch.SliceablePath(e);
+                    f.sliceChevron = f.slice && scratch.ChevronPath(e);
                     scratch.SetCamera(s.cam);
                     scratch.CountAlone(e, f.counts);
                     scratch.SetCamera(null);

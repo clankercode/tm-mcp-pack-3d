@@ -407,14 +407,24 @@ namespace Draw3D {
             if (g.cum[mid] <= from) i = mid;
             else last = mid;
         }
+        if (cam is null || !cam.ok) return false;
         float length = 0;
+        // Perf step 2: a knot's clip point is the same for the span that ends there and the span that starts there,
+        // so it is computed once (VectorProjectSegment's arithmetic on the same values: the sum is unchanged).
+        vec3 carry;
+        bool haveCarry = false;
         for (; i + 1 < g.cum.Length && g.cum[i] < to; i++) {
             double sa = g.cum[i], sb = g.cum[i + 1];
             vec3 p = g.pts[i], q = g.pts[(i + 1) % g.pts.Length];
-            vec3 a = sa < from ? VectorLerp(p, q, (from - sa) / (sb - sa)) : p;
-            vec3 b = sb > to ? VectorLerp(p, q, (to - sa) / (sb - sa)) : q;
+            bool cutA = sa < from, cutB = sb > to;
+            vec3 xa = haveCarry && !cutA ? carry : VectorClipPoint(cam, cutA ? VectorLerp(p, q, (from - sa) / (sb - sa)) : p);
+            vec3 xb = VectorClipPoint(cam, cutB ? VectorLerp(p, q, (to - sa) / (sb - sa)) : q);
+            carry = xb;
+            haveCarry = !cutB;
+            vec3 ca, cb;
+            double ta, tb;
             vec2 x, y;
-            if (VectorProjectSegment(cam, a, b, x, y)) {
+            if (VectorClipSpanAt(cam, xa, xb, ca, cb, ta, tb) && VectorProjectClip(cam, ca, x) && VectorProjectClip(cam, cb, y)) {
                 length += (y - x).Length();
                 if (length >= 4 * width) return true;
             }

@@ -108,7 +108,9 @@ char *ms_body(unsigned n) {
 }
 // The record's own layer bit gates the test in the base shaders.
 const char kSolidDef[] = "\nvoid d3_world_test(SolidOut i) { if (i.world != 0u && d3_world_hidden(i.pos.xy, i.viewZ)) discard; }\n";
-const char kStrokeDef[] = "\nvoid d3_world_test(SegOut i) { if (i.world != 0u && d3_world_hidden(i.pos.xy, i.viewZ)) discard; }\n";
+// A stroke is tested at its centreline point (a chevron mark at its tip), not at the fragment: testPt.
+const char kStrokeDef[] =
+    "\nvoid d3_world_test(SegOut i) { if (i.world != 0u && d3_world_hidden(i.testPt.xy, 1.0 / i.testPt.z)) discard; }\n";
 // A translucent range already chose its layer, so the world twin tests
 // unconditionally; a second entry point keeps the probe's ps_main wrapper
 // working underneath it.

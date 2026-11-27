@@ -209,13 +209,14 @@ const char kOccTest1x[] =
     "    return clamp(t, float2(0.0, 0.0), max(dbgSize.xy - 1.0, float2(0.0, 0.0)));\n"
     "}\n"
     "float dbg_view_z(float4 pos) { return depthMap.x / max(1.0 - pos.z / depthMap.y, 1e-6); }\n"
-    "void dbg_occlude(float4 pos) {\n"
+    "void dbg_occlude_at(float2 xy, float viewZ) {\n"
     "    if (dbgMode.y < 0.5) return;\n"
-    "    const float dz = debugDepth.Load(int3(int2(dbg_texel(pos.xy)), 0));\n"
+    "    const float dz = debugDepth.Load(int3(int2(dbg_texel(xy)), 0));\n"
     "    if (dz <= 0.0) return;  // cleared: the sky never occludes\n"
     "    const float zScene = dbgLin.x / (dz * dbgLin.y + dbgLin.z);\n"
-    "    if (zScene + dbgLin.w + dbgRange.z * dbg_view_z(pos) < dbg_view_z(pos)) discard;\n"
-    "}\n";
+    "    if (zScene + dbgLin.w + dbgRange.z * viewZ < viewZ) discard;\n"
+    "}\n"
+    "void dbg_occlude(float4 pos) { dbg_occlude_at(pos.xy, dbg_view_z(pos)); }\n";
 const char kOccTestMs[] =
     "Texture2DMS<float, %u> debugDepth : register(t2);\n"
     "float2 dbg_texel(float2 pos) {\n"
@@ -223,13 +224,14 @@ const char kOccTestMs[] =
     "    return clamp(t, float2(0.0, 0.0), max(dbgSize.xy - 1.0, float2(0.0, 0.0)));\n"
     "}\n"
     "float dbg_view_z(float4 pos) { return depthMap.x / max(1.0 - pos.z / depthMap.y, 1e-6); }\n"
-    "void dbg_occlude(float4 pos) {\n"
+    "void dbg_occlude_at(float2 xy, float viewZ) {\n"
     "    if (dbgMode.y < 0.5) return;\n"
-    "    const float dz = debugDepth.Load(int2(dbg_texel(pos.xy)), 0);  // the view shows sample 0\n"
+    "    const float dz = debugDepth.Load(int2(dbg_texel(xy)), 0);  // the view shows sample 0\n"
     "    if (dz <= 0.0) return;\n"
     "    const float zScene = dbgLin.x / (dz * dbgLin.y + dbgLin.z);\n"
-    "    if (zScene + dbgLin.w + dbgRange.z * dbg_view_z(pos) < dbg_view_z(pos)) discard;\n"
-    "}\n";
+    "    if (zScene + dbgLin.w + dbgRange.z * viewZ < viewZ) discard;\n"
+    "}\n"
+    "void dbg_occlude(float4 pos) { dbg_occlude_at(pos.xy, dbg_view_z(pos)); }\n";
 // Solid and stroke declare and call d3_world_test in their own ps_main: the occlude variant defines it
 // as the debug test (the scene depth at t0 never enters these shaders). M2: the world records' own gate
 // stays ahead of dbg_occlude — with occlude on and no valid scene depth (worldOn false) world records
@@ -239,7 +241,9 @@ const char kOccTestMs[] =
 const char *const kOccWorldDef[3] = {
     "void d3_world_test(SolidOut i) { if (i.world != 0u && worldMap.z < 0.5) discard; dbg_occlude(i.pos); }\n",
     "float4 ps_main(TransOut i) : SV_TARGET { dbg_occlude(i.pos); return ps_inner(i); }\n",
-    "void d3_world_test(SegOut i) { if (i.world != 0u && worldMap.z < 0.5) discard; dbg_occlude(i.pos); }\n"};
+    // A stroke is tested at its centreline point (a chevron mark at its tip), as the world test does.
+    "void d3_world_test(SegOut i) { if (i.world != 0u && worldMap.z < 0.5) discard; "
+    "dbg_occlude_at(i.testPt.xy, 1.0 / i.testPt.z); }\n"};
 
 // The composite's fullscreen variant (spec 09 § show): the whole image becomes the held depth and the
 // marks composite on top. The mapping is over the full backbuffer (no viewport offset).

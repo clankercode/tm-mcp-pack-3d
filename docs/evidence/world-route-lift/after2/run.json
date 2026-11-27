@@ -1,0 +1,1011 @@
+{
+ "label": "after2",
+ "mode": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ },
+ "lift": 0.6,
+ "build": {
+  "openplanet": "1.29.14",
+  "exe": "2026-02-02_17_51",
+  "profile": "2026-02-02_17_51"
+ },
+ "renderer": {
+  "world": {
+   "depth": {
+    "format": 0,
+    "samples": 0,
+    "h": 0,
+    "w": 0
+   },
+   "available": false,
+   "reason": "not_found",
+   "overUi": true
+  },
+  "mode": "native",
+  "request": {
+   "finishedAtMs": 2310070.0,
+   "queuedAtMs": 2309100.0,
+   "kind": "rebind",
+   "state": "done"
+  }
+ },
+ "views": [
+  {
+   "name": "side-22",
+   "camera": {
+    "x": 814,
+    "y": 42.02,
+    "z": 752,
+    "hAngle": 90,
+    "vAngle": 22,
+    "distance": 200
+   },
+   "png": "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/world-route-lift/after2/side-22.png",
+   "project": {
+    "viewport": {
+     "y": 0,
+     "x": 0,
+     "h": 1058,
+     "w": 1920
+    },
+    "camera": {
+     "source": "frame",
+     "frame": 164,
+     "available": true
+    },
+    "warnings": [],
+    "points": [
+     {
+      "screen": [
+       0.5,
+       0.452654
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       478.908
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.457625
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       484.167
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.462762
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       489.602
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.468073
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       495.222
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.473568
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       501.035
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.479256
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       507.053
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.485148
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       513.287
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.491255
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       519.748
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       526.448
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.504161
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       533.402
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.510987
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       540.625
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.518082
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       548.131
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.525462
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       555.938
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.533143
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       564.065
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.541145
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       572.532
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.549489
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       581.359
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.558197
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       590.572
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "side-12",
+   "camera": {
+    "x": 814,
+    "y": 42.02,
+    "z": 752,
+    "hAngle": 90,
+    "vAngle": 12,
+    "distance": 200
+   },
+   "png": "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/world-route-lift/after2/side-12.png",
+   "project": {
+    "viewport": {
+     "y": 0,
+     "x": 0,
+     "h": 1058,
+     "w": 1920
+    },
+    "camera": {
+     "source": "frame",
+     "frame": 320,
+     "available": true
+    },
+    "warnings": [],
+    "points": [
+     {
+      "screen": [
+       0.5,
+       0.472877
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       500.304
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.47558
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       503.163
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.478376
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       506.122
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.481273
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       509.187
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.484275
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       512.363
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.487388
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       515.656
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.490617
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       519.073
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.493972
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       522.622
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.501082
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       530.144
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.504854
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       534.135
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.508783
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       538.292
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.512879
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       542.626
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.517153
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       547.148
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.521616
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       551.87
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.526282
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       556.806
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.531164
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       561.972
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "along-22",
+   "camera": {
+    "x": 814,
+    "y": 42.02,
+    "z": 752,
+    "hAngle": 0,
+    "vAngle": 22,
+    "distance": 200
+   },
+   "png": "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/world-route-lift/after2/along-22.png",
+   "project": {
+    "viewport": {
+     "y": 0,
+     "x": 0,
+     "h": 1058,
+     "w": 1920
+    },
+    "camera": {
+     "source": "frame",
+     "frame": 538,
+     "available": true
+    },
+    "warnings": [],
+    "points": [
+     {
+      "screen": [
+       0.42356,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       813.234,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.433115,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       831.58,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.44267,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       849.926,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.452225,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       868.271,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.46178,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       886.617,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.471335,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       904.963,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.48089,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       923.309,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.490445,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       941.654,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.509555,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       978.346,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.51911,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       996.692,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.528665,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1015.04,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.53822,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1033.38,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.547775,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1051.73,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.55733,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1070.07,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.566886,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1088.42,
+       526.449
+      ]
+     },
+     {
+      "screen": [
+       0.576441,
+       0.497588
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1106.77,
+       526.449
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "along-12",
+   "camera": {
+    "x": 814,
+    "y": 42.02,
+    "z": 752,
+    "hAngle": 0,
+    "vAngle": 12,
+    "distance": 200
+   },
+   "png": "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/world-route-lift/after2/along-12.png",
+   "project": {
+    "viewport": {
+     "y": 0,
+     "x": 0,
+     "h": 1058,
+     "w": 1920
+    },
+    "camera": {
+     "source": "frame",
+     "frame": 700,
+     "available": true
+    },
+    "warnings": [],
+    "points": [
+     {
+      "screen": [
+       0.423598,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       813.307,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.433148,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       831.644,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.442698,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       849.98,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.452248,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       868.317,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.461799,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       886.654,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.471349,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       904.99,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.480899,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       923.327,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.49045,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       941.663,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.5,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       960,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.50955,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       978.336,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.5191,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       996.673,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.528651,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1015.01,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.538201,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1033.35,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.547751,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1051.68,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.557302,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1070.02,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.566852,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1088.36,
+       526.31
+      ]
+     },
+     {
+      "screen": [
+       0.576402,
+       0.497457
+      ],
+      "behind": false,
+      "onScreen": true,
+      "px": [
+       1106.69,
+       526.31
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "points": 2,
+ "native": {
+  "presentNested": 1,
+  "strokeSegs": 12,
+  "msaa": 4,
+  "overlayH": 1058,
+  "wrongThreadCalls": 0,
+  "sceneDepthState": 1,
+  "lastPacketBytes": 752,
+  "sceneDepthSamples": 1,
+  "sceneDepthFormat": 19,
+  "binds": 1,
+  "sceneDepthChanges": 1,
+  "worldSkipped": 0,
+  "pinned": 1,
+  "abiVersion": 65792,
+  "drawOpportunities": 748,
+  "sceneDepthH": 1058,
+  "deviceLost": 0,
+  "cpuUsLast": 76.8,
+  "drawThreadId": 1172,
+  "state": 1,
+  "backbufferFormat": 91,
+  "size": 132,
+  "missedOpportunities": 37,
+  "translucentVerts": 0,
+  "worldRecordsDrawn": 5318,
+  "overlayW": 1920,
+  "framesDrawn": 710,
+  "packetsRejected": 0,
+  "solidVerts": 0,
+  "sceneDepthW": 1920,
+  "packetsAccepted": 711,
+  "gpuMsLast": 0,
+  "resizes": 0
+ },
+ "modeAfter": {
+  "calculatingShadows": false,
+  "mapUid": "vqxvpntW8rkSOgOfJwsTaH3_Jrj",
+  "mode": "MapEditor",
+  "mapName": "School #01",
+  "curGameModeStr": "",
+  "loading": false
+ }
+}

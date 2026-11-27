@@ -21,7 +21,10 @@ struct SegOut {
     float s : ARCLENGTH;          // perspective-correct, metres along the path
     nointerpolation uint dash : DASH;
     nointerpolation uint world : WORLD;  // the record's layer bit (flags & 16) >> 4
-    float viewZ : VIEWZ;                 // clip w: view-space depth, perspective-correct
+    // The world test's point (spec 02 § The depth test): the pixel and 1/w of the centreline point this
+    // fragment is drawn for, or of a chevron mark's tip. Both are affine in screen space, so the
+    // noperspective interpolation is exact.
+    noperspective float3 testPt : TESTPT;
 };
 
 // Body (6) + start disc (16 triangles) + end disc (16 triangles).
@@ -56,6 +59,7 @@ SegOut vs_main(SegIn v) {
     o.dash = v.dash;
     o.world = (v.layerFlags.y & 16u) >> 4;  // D3_STROKE_WORLD
     o.s = 0.0;
+    o.testPt = float3(0.0, 0.0, 1.0);
     o.pos = float4(0.0, 0.0, -1.0, 1.0);  // degenerate: outside the depth range
 
     float n = depthMap.x;
@@ -106,15 +110,26 @@ SegOut vs_main(SegIn v) {
     float2 t = len > 1e-4 ? d / len : float2(1.0, 0.0);
     float2 side = float2(-t.y, t.x);
     float hw = v.halfWidth * depthMap.z;
+    // A path's own layers are ordered by depth ties against its opaque core: the halo (LESS, after the
+    // core) must lose them and the chevrons (LESS_EQUAL) must win them. Rounding of a long, thin
+    // segment's depth near 1 (the game's near plane is 0.05 m) spans a few D24 steps, so exact ties broke
+    // both ways and striped long routes. Each side therefore keeps kLayerSteps steps of margin
+    // (spec 02 "Path layer depth").
+    const float kLayerSteps = 4.0 / 16777216.0;
     if ((flags & 8u) != 0u) {
         // Spec 02 "Chevron depth": an overlay mark is pulled toward the camera
-        // by its own depth slope across the half-width, plus one D24 LSB, so
+        // by its own depth slope across the half-width, plus the layer margin, so
         // the LESS_EQUAL test against a receding core passes across its width.
         // A vertex on the far plane (after the far clip above) is not pulled,
         // so the mark ends where its core is far-clipped (spec 02).
-        float pull = abs(zb - za) / max(len, 1e-4) * hw + 1.0 / 16777216.0;
+        float pull = abs(zb - za) / max(len, 1e-4) * hw + kLayerSteps;
         if (c0.w < depthMap.w) za = max(za - pull, 0.0);
         if (c1.w < depthMap.w) zb = max(zb - pull, 0.0);
+    } else if ((flags & 1u) == 0u) {
+        // A blended stroke (a halo, or a translucent core over its own halo) is pushed away by the
+        // margin, so it never shows through the opaque core it was emitted around.
+        if (c0.w < depthMap.w) za = min(za + kLayerSteps, 1.0);
+        if (c1.w < depthMap.w) zb = min(zb + kLayerSteps, 1.0);
     }
     float width = 2.0 * hw;
     float arrowH = 2.6 * width;
@@ -161,8 +176,19 @@ SegOut vs_main(SegIn v) {
     float z, w, s;
     at_fraction(f, za, zb, c0.w, c1.w, s0, s1, z, w, s);
     o.pos = from_pixel(px, z, w);
-    o.viewZ = w;  // the clamped w this vertex was built at
     o.s = s;
+    // A screen-width stroke is a line drawn wide: the world test reads the scene depth at the centreline
+    // point under the fragment (f's point; a disc and its centre share the endpoint), so a route just
+    // above a surface keeps its whole width wherever its line is visible. A chevron mark is tested at
+    // its tip: the producer emits each mark as wing → tip, then tip → wing with joinAtStart (spec 03).
+    float2 tp = f <= 0.0 ? a : f >= 1.0 ? b : lerp(a, b, f);
+    float tw = w;
+    if ((flags & 8u) != 0u) {
+        bool tipAtStart = (flags & 4u) != 0u;
+        tp = tipAtStart ? a : b;
+        tw = tipAtStart ? c0.w : c1.w;
+    }
+    o.testPt = float3(tp, 1.0 / tw);
     return o;
 }
 

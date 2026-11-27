@@ -637,6 +637,117 @@ void world_arrow_core_depth_on_receding_segment() {
     }
 }
 
+// Spec 02 § The depth test: a world-layer screen stroke is tested at its centreline, and a chevron mark at
+// its tip. A screen-width ribbon is a line drawn wide: on a route seen side-on just above the road, the
+// rays through its lower edge meet the road in front of the line's depth, and the per-pixel test nibbled
+// that edge, the halo and the lower chevron wing away (tm-map-pack-presentations, 2026-11-27).
+// The scene below models it: texel rows >= kEdgeRow hold a surface nearer than the route by `ahead`
+// metres; the rows above (the centreline's included) are `aboveD`.
+struct BandDepth { unsigned row; float below, above; };
+float band_depth_at(unsigned, unsigned y, unsigned, void *user) {
+    const BandDepth &b = *static_cast<const BandDepth *>(user);
+    return y >= b.row ? b.below : b.above;
+}
+void world_stroke_tested_at_centreline() {
+    const float zLine = 10.f, ahead = 0.5f;  // 0.5 m nearer: beyond the 0.12 m slack at 10 m
+    const float c = kCoreGrey[0] / 255.f;
+    struct Case { const char *what; unsigned row; bool drawn; };
+    // Row 66: the core's lower edge (rows 58..69 at half-width 6) only. Row 0: the whole width.
+    const Case cases[2] = {{"surface in front of the lower edge only", 66, true},
+                           {"surface in front of the whole width", 0, false}};
+    for (const Case &k : cases) {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        BandDepth band{k.row, scene_d(zLine - ahead), 0.f};
+        SceneDepth depth;
+        REQUIRE_VOID(depth.create(kSize, kSize, 1, band_depth_at, &band));
+        REQUIRE_VOID(depth.set() == D3_OK);
+        Packet p;
+        p.seg(p.at(16, 64, zLine), 0.f, p.at(112, 64, zLine), 10.f, 6.f, kCoreGrey,
+              D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+        // One chevron mark over it, tip at x 64 on the centreline, wings 12 px back and +-12 px across.
+        p.seg(p.at(52, 52, zLine), 3.75f, p.at(64, 64, zLine), 5.f, 2.f, kMarkDark,
+              uint8_t(D3_STROKE_OPAQUE | D3_STROKE_OVERLAY | D3_STROKE_NEW_LAYER));
+        p.seg(p.at(64, 64, zLine), 5.f, p.at(52, 76, zLine), 3.75f, 2.f, kMarkDark,
+              uint8_t(D3_STROKE_OPAQUE | D3_STROKE_OVERLAY | D3_STROKE_JOIN_AT_START));
+        all_world(p);
+        REQUIRE_VOID(f.render(p));
+        unsigned edge = 0, edgeDrawn = 0;
+        for (unsigned y = 66; y < 69; ++y)
+            for (unsigned x = 80; x < 108; ++x) ++edge, edgeDrawn += f.out.value(x, y, 0) > 0.5f * c;
+        // The mark's own colour (10/255), not merely dark: a hidden mark over a hidden core reads the
+        // cleared black background.
+        auto mark_at = [&](unsigned x, unsigned y) {
+            const float v = f.out.value(x, y, 0);
+            return v > 4.f / 255.f && v < kMarkPresentBelow;
+        };
+        const bool upperWing = mark_at(55, 55), lowerWing = mark_at(55, 73);
+        if (k.drawn) {
+            CHECKF(edgeDrawn == edge, "%s: the core's lower edge drawn at %u of %u px", k.what, edgeDrawn, edge);
+            CHECKF(upperWing && lowerWing, "%s: both chevron wings drawn (upper %d, lower %d)", k.what, upperWing,
+                   lowerWing);
+            write_png("world_stroke_tested_at_centreline.png", f.out);
+        } else {
+            CHECKF(edgeDrawn == 0, "%s: the core hidden, %u of %u edge px drawn", k.what, edgeDrawn, edge);
+            CHECKF(!upperWing && !lowerWing, "%s: the chevron hidden (upper %d, lower %d)", k.what, upperWing, lowerWing);
+        }
+    }
+}
+
+// A path's own layers are ordered by depth ties: its halo (drawn after the opaque core, LESS) must stay
+// behind the core, and its chevrons (LESS_EQUAL, pulled) in front. With the game's planes (near 0.05 m,
+// far 50 km) a D24 step at 200 m is ~5 cm of view depth and float32 rounding of a long, thin segment's
+// depth is a few steps, so exact ties broke both ways and striped a long single-segment route: halo through
+// the core, core through the chevron (live, 2026-11-27, after the arrow-cap depth fix removed a bias that
+// had hidden it). The core here runs 200 m → 215 m over pixels 4 → 124, with a halo, an arrow, and marks.
+void path_layers_hold_order_at_distance() {
+  struct Span { float z0, z1; };
+  const Span spans[6] = {{200.f, 215.f}, {215.f, 200.f}, {600.f, 680.f}, {680.f, 600.f}, {2000.f, 2300.f}, {2300.f, 2000.f}};
+  for (const Span &sp : spans) {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    Packet p;
+    p.h.nearZ = 0.05f, p.h.farZ = 50000.f;
+    const V3 a = p.at(4, 64, sp.z0), b = p.at(124, 64, sp.z1);
+    std::printf("  span %.0f m -> %.0f m\n", double(sp.z0), double(sp.z1));
+    const uint8_t halo[4] = {4, 4, 5, 77};  // the dark halo ink at 0.3, premultiplied
+    p.seg(a, 0.f, b, 260.f, 5.f, halo, D3_STROKE_NEW_LAYER, uint16_t(D3_CAP_ARROW << 2));
+    p.seg(a, 0.f, b, 260.f, 3.5f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER, uint16_t(D3_CAP_ARROW << 2));
+    // Marks every 24 px (tips on the centre line, wings 6 px back and ±6 px across), at the core's depth.
+    auto zAt = [&](float px) {
+        const float k = px / 64.f - 1.f, u = (k * a.z - a.x) / ((b.x - a.x) - k * (b.z - a.z));
+        return a.z + (b.z - a.z) * u;
+    };
+    const float tips[4] = {28.f, 52.f, 76.f, 100.f};
+    for (int i = 0; i < 4; ++i) {
+        const float tip = tips[i], tail = tip - 6.f;
+        p.seg(p.at(tail, 58, zAt(tail)), 0.f, p.at(tip, 64, zAt(tip)), 1.f, 1.5f, kMarkDark,
+              uint8_t(D3_STROKE_OPAQUE | D3_STROKE_OVERLAY | (i ? 0 : D3_STROKE_NEW_LAYER)));
+        p.seg(p.at(tip, 64, zAt(tip)), 1.f, p.at(tail, 70, zAt(tail)), 0.f, 1.5f, kMarkDark,
+              uint8_t(D3_STROKE_OPAQUE | D3_STROKE_OVERLAY | D3_STROKE_JOIN_AT_START));
+    }
+    REQUIRE_VOID(f.render(p));
+    const float core = kCoreGrey[0] / 255.f;
+    unsigned band = 0, darkened = 0;
+    for (unsigned y = 62; y <= 66; ++y)
+        for (unsigned x = 8; x < 104; ++x) {
+            bool nearMark = false;
+            for (float t : tips) nearMark |= float(x) > t - 9.f && float(x) < t + 3.f;
+            if (nearMark) continue;
+            ++band;
+            darkened += f.out.value(x, y, 0) < core - 4.f / 255.f;
+        }
+    CHECKF(band > 200 && darkened == 0, "the halo stays behind its core: %u of %u core px darkened", darkened, band);
+    unsigned marks = 0, markShown = 0;
+    for (float t : tips)
+        for (int k = 1; k <= 4; ++k)
+            for (int arm = 0; arm < 2; ++arm) {
+                const int x = int(t) - k, y = 64 + (arm ? k : -k);
+                ++marks, markShown += mark_present(f.out, x, y);
+            }
+    CHECKF(markShown == marks, "the chevrons stay in front of their core: %u of %u arm px shown", markShown, marks);
+    if (sp.z0 == 200.f) write_png("path_layers_hold_order_at_distance.png", f.out);
+  }
+}
+
 // Multisampled scene depth (spec 02 § The depth test, MSAA). Content is
 // geometry (fix round 1): a full-screen triangle at the wall's z covers every
 // sample; the mixed case puts a full-screen floor at 20 m under a diagonal
@@ -933,6 +1044,8 @@ void run_draw_tests() {
     rt::run("overlay_ignores_scene_depth", overlay_ignores_scene_depth);
     rt::run("world_slack_no_zfight", world_slack_no_zfight);
     rt::run("world_arrow_core_depth_on_receding_segment", world_arrow_core_depth_on_receding_segment);
+    rt::run("world_stroke_tested_at_centreline", world_stroke_tested_at_centreline);
+    rt::run("path_layers_hold_order_at_distance", path_layers_hold_order_at_distance);
     rt::run("world_msaa_all_samples_rule", world_msaa_all_samples_rule);
     rt::run("world_r32g8x24_one_x", world_r32g8x24_one_x);
     rt::run("world_skipped_without_view", world_skipped_without_view);

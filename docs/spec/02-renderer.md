@@ -165,9 +165,19 @@ continues with no marks: the composite draws only the depth view (full-screen), 
 with the inset drawn on it. Nothing is claimed twice, `framesDrawn` and `missedOpportunities` keep their
 meaning (they count marks), and a release DLL has no such view.
 
+Path layer depth: a path's halo, core and chevrons lie on one depth surface, so their order rests on
+depth ties against the opaque core. Rounding of a long, thin segment's depth near 1 (the game's near plane
+is 0.05 m) spans a few D24 steps, and exact ties broke both ways on long single-segment routes: the halo
+showed through the core and the core through its chevrons (tm-map-pack-presentations, 2026-11-27). So a
+blended non-overlay stroke (a halo, or a translucent core) is pushed away from the camera by 4 D24 steps,
+and a chevron is pulled toward it by the same 4 steps (below). At 200 m with the game's planes that is
+about 0.19 m of view depth, inside the world layer's 0.5 m slack there; it grows as `z²`, so at 1 km it is
+about 4.8 m. Cost: a solid nearer than a core by less than that margin can let a halo or chevron show
+through it; such a solid is touching the route at that distance.
+
 Chevron depth: an overlay segment's NDC depth is pulled toward the camera by its own depth slope across
-the stroke half-width (`|z1 − z0| / lengthPx × halfWidthPx`, plus one depth LSB) before the `LESS_EQUAL`
-test. The mark's wings sit at different points along the line than the core pixels under them, so on a
+the stroke half-width (`|z1 − z0| / lengthPx × halfWidthPx`, plus the 4-step layer margin) before the
+`LESS_EQUAL` test. The mark's wings sit at different points along the line than the core pixels under them, so on a
 core that recedes from the camera an unpulled chevron fails the test across part of its width. For the
 45° arms the segment's own slope × half-width equals that mismatch exactly. Vertices beyond the far plane
 are not pulled, and the arm is clipped there before it is widened, so far clipping matches the core to
@@ -549,6 +559,15 @@ slack(z) = worldSlackM + worldSlackPerM × z       # header fields; producer def
     both. If the fitted planes relate to the camera's by a stable rule (a constant, or a fixed ratio, in
     every context), the producer applies that rule and records it. Otherwise the world layer is
     unavailable (`gate_failed:G8`). The shader never linearises with planes that P2 has not matched.
+- **Strokes are tested at their centreline.** A screen-style stroke is a line drawn wide, so a stroke
+  fragment uses the pixel and view depth of the centreline point it is drawn for (`p` and `zFrag` above
+  come from that point, not from the fragment). A chevron mark uses its tip. Otherwise a route seen
+  side-on just above a surface loses its lower edge: the rays through that edge meet the surface in
+  front of the line. At 200 m a 7 px core's half-width is about 0.75 m, a 10 px halo's about 1.1 m, and a
+  chevron's wings reach about 2 m, all well past the slack (tm-map-pack-presentations, 2026-11-27).
+  The cost: a stroke whose line is hidden is hidden across its whole width, and one whose line is
+  visible draws its whole width, even over a nearer edge less than one half-width away from the line.
+  Solids and translucent fills keep the per-fragment test.
 - **`d = 0`** (cleared, the sky) is "infinitely far": nothing hides the fragment.
 - **MSAA.** The scene's sample count is independent of the overlay's. A fragment is hidden only when
   **every** scene sample of its texel is nearer (the smallest `d` is the farthest sample). So at a

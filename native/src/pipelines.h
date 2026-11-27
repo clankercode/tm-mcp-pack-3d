@@ -23,12 +23,14 @@ struct Pipelines {
     // [frontCounterClockwise]: the front face follows the camera's handedness.
     ID3D11RasterizerState *cullBack[2], *cullFront[2], *noCull;
     ID3D11DepthStencilState *solid;    // LESS, write; stencil off
-    ID3D11DepthStencilState *core;     // LESS, write; single coverage
+    ID3D11DepthStencilState *core;     // LESS, write; stencil off (opaque)
     ID3D11DepthStencilState *blended;  // LESS, no write; stencil off
     ID3D11DepthStencilState *single;   // LESS, no write; single coverage
     ID3D11DepthStencilState *overlay;  // LESS_EQUAL, no write; single coverage
     ID3D11DepthStencilState *off;      // the composite, which binds no DSV
+    ID3D11DepthStencilState *coreMask; // LESS_EQUAL, no write; stencil ALWAYS → replace (a halo's core replay)
     ID3D11BlendState *opaque, *premultiplied, *composite;
+    ID3D11BlendState *noColour;        // write mask 0 (the core replay)
     ID3D11Buffer *frame;               // FrameConstants, dynamic
 #ifdef DRAW3D_DEBUG_TEXTURES
     // T18 (spec 09 § Native, its own slots), DEV only: the fullscreen-visualisation composite variant, the

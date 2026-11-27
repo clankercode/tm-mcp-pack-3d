@@ -637,24 +637,23 @@ void world_arrow_core_depth_on_receding_segment() {
     }
 }
 
-// Spec 02 § The depth test: a world-layer screen stroke is tested at its centreline, and a chevron mark at
-// its tip. A screen-width ribbon is a line drawn wide: on a route seen side-on just above the road, the
-// rays through its lower edge meet the road in front of the line's depth, and the per-pixel test nibbled
-// that edge, the halo and the lower chevron wing away (tm-map-pack-presentations, 2026-11-27).
-// The scene below models it: texel rows >= kEdgeRow hold a surface nearer than the route by `ahead`
-// metres; the rows above (the centreline's included) are `aboveD`.
+// Spec 02 § The depth test: a world-layer stroke is tested per fragment, at its own pixel and view depth, and
+// so is each chevron wing. A surface nearer than the route over its lower rows cuts exactly those rows (and
+// the chevron wing over them); the rows above, and the other wing, still draw. Testing at the centreline
+// instead (f10a2f0) kept full width above a low road but cut occluders in blocks across the width (the
+// School #01 start-block arch, user report, 2026-11-27), and no width-based tolerance is right at every
+// camera angle (design review, 2026-11-27). Texel rows >= `row` hold the nearer surface.
 struct BandDepth { unsigned row; float below, above; };
 float band_depth_at(unsigned, unsigned y, unsigned, void *user) {
     const BandDepth &b = *static_cast<const BandDepth *>(user);
     return y >= b.row ? b.below : b.above;
 }
-void world_stroke_tested_at_centreline() {
+void world_stroke_tested_per_fragment() {
     const float zLine = 10.f, ahead = 0.5f;  // 0.5 m nearer: beyond the 0.12 m slack at 10 m
     const float c = kCoreGrey[0] / 255.f;
-    struct Case { const char *what; unsigned row; bool drawn; };
-    // Row 66: the core's lower edge (rows 58..69 at half-width 6) only. Row 0: the whole width.
-    const Case cases[2] = {{"surface in front of the lower edge only", 66, true},
-                           {"surface in front of the whole width", 0, false}};
+    struct Case { const char *what; unsigned row; };
+    // Row 66: the core's lower edge (rows 58..69 at half-width 6). Row 0: the whole width.
+    const Case cases[2] = {{"surface in front of the lower edge only", 66}, {"surface in front of the whole width", 0}};
     for (const Case &k : cases) {
         Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
         BandDepth band{k.row, scene_d(zLine - ahead), 0.f};
@@ -671,9 +670,11 @@ void world_stroke_tested_at_centreline() {
               uint8_t(D3_STROKE_OPAQUE | D3_STROKE_OVERLAY | D3_STROKE_JOIN_AT_START));
         all_world(p);
         REQUIRE_VOID(f.render(p));
-        unsigned edge = 0, edgeDrawn = 0;
-        for (unsigned y = 66; y < 69; ++y)
-            for (unsigned x = 80; x < 108; ++x) ++edge, edgeDrawn += f.out.value(x, y, 0) > 0.5f * c;
+        unsigned edge = 0, edgeDrawn = 0, upper = 0, upperDrawn = 0;
+        for (unsigned x = 80; x < 108; ++x) {
+            for (unsigned y = 67; y < 69; ++y) ++edge, edgeDrawn += f.out.value(x, y, 0) > 0.5f * c;
+            for (unsigned y = 60; y < 64; ++y) ++upper, upperDrawn += f.out.value(x, y, 0) > 0.5f * c;
+        }
         // The mark's own colour (10/255), not merely dark: a hidden mark over a hidden core reads the
         // cleared black background.
         auto mark_at = [&](unsigned x, unsigned y) {
@@ -681,16 +682,52 @@ void world_stroke_tested_at_centreline() {
             return v > 4.f / 255.f && v < kMarkPresentBelow;
         };
         const bool upperWing = mark_at(55, 55), lowerWing = mark_at(55, 73);
-        if (k.drawn) {
-            CHECKF(edgeDrawn == edge, "%s: the core's lower edge drawn at %u of %u px", k.what, edgeDrawn, edge);
-            CHECKF(upperWing && lowerWing, "%s: both chevron wings drawn (upper %d, lower %d)", k.what, upperWing,
-                   lowerWing);
-            write_png("world_stroke_tested_at_centreline.png", f.out);
+        CHECKF(edgeDrawn == 0, "%s: the rows behind it are cut (%u of %u px drawn)", k.what, edgeDrawn, edge);
+        CHECKF(!lowerWing, "%s: the chevron wing behind it is cut", k.what);
+        if (k.row) {
+            CHECKF(upperDrawn == upper, "%s: the rows above still draw (%u of %u px)", k.what, upperDrawn, upper);
+            CHECKF(upperWing, "%s: the other chevron wing still draws", k.what);
+            write_png("world_stroke_tested_per_fragment.png", f.out);
         } else {
-            CHECKF(edgeDrawn == 0, "%s: the core hidden, %u of %u edge px drawn", k.what, edgeDrawn, edge);
-            CHECKF(!upperWing && !lowerWing, "%s: the chevron hidden (upper %d, lower %d)", k.what, upperWing, lowerWing);
+            CHECKF(upperDrawn == 0 && !upperWing, "%s: everything hidden (%u px, wing %d)", k.what, upperDrawn, upperWing);
         }
     }
+}
+
+// An occluder in front of a world stroke cuts it along the occluder's own silhouette, not in blocks across the
+// stroke's width (user report, 2026-11-27: under the School #01 start-block arch the centreline test cut
+// rectangles where the arch's post crosses the route, and a chevron there vanished whole). A diagonal band at
+// 45 degrees, 2 m nearer than the route, crosses a 12 px core: the core's pixels outside the band are drawn
+// and those inside it hidden, row by row.
+struct DiagonalBand { float x0, width, d; };
+float diagonal_band_at(unsigned x, unsigned y, unsigned, void *user) {
+    const DiagonalBand &b = *static_cast<const DiagonalBand *>(user);
+    const float u = float(x) + 0.5f - (float(y) + 0.5f);  // constant along 45-degree diagonals
+    return u >= b.x0 && u < b.x0 + b.width ? b.d : 0.f;
+}
+void world_occluder_cuts_along_its_silhouette() {
+    const float zLine = 10.f, c = kCoreGrey[0] / 255.f;
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    DiagonalBand band{0.f, 8.f, scene_d(zLine - 2.f)};  // x - y in [0, 8): through (64, 64) .. (72, 64)
+    SceneDepth depth;
+    REQUIRE_VOID(depth.create(kSize, kSize, 1, diagonal_band_at, &band));
+    REQUIRE_VOID(depth.set() == D3_OK);
+    Packet p;
+    p.seg(p.at(16, 64, zLine), 0.f, p.at(112, 64, zLine), 10.f, 6.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+    all_world(p);
+    REQUIRE_VOID(f.render(p));
+    unsigned inBand = 0, inDrawn = 0, outBand = 0, outDrawn = 0;
+    for (unsigned y = 60; y <= 67; ++y)        // inside the core's 12 px band (rows 58..69), off its edges
+        for (unsigned x = 48; x < 88; ++x) {
+            const float u = float(x) - float(y);
+            if (u >= -1.f && u < 9.f && !(u >= 1.f && u < 7.f)) continue;  // the band's antialiasing margin
+            const bool drawn = f.out.value(x, y, 0) > 0.5f * c, inside = u >= 1.f && u < 7.f;
+            if (inside) ++inBand, inDrawn += drawn;
+            else ++outBand, outDrawn += drawn;
+        }
+    CHECKF(inBand > 30 && inDrawn == 0, "behind the diagonal occluder: hidden (%u of %u px drawn)", inDrawn, inBand);
+    CHECKF(outBand > 200 && outDrawn == outBand, "beside the diagonal occluder: drawn (%u of %u px)", outDrawn, outBand);
+    write_png("world_occluder_cuts_along_its_silhouette.png", f.out);
 }
 
 // A path's own layers are ordered by depth ties: its halo (drawn after the opaque core, LESS) must stay
@@ -746,6 +783,266 @@ void path_layers_hold_order_at_distance() {
     CHECKF(markShown == marks, "the chevrons stay in front of their core: %u of %u arm px shown", markShown, marks);
     if (sp.z0 == 200.f) write_png("path_layers_hold_order_at_distance.png", f.out);
   }
+}
+
+// Spec 02 § Strokes and caps: a round join's disc follows its segment's depth along the line. A disc flat at the
+// joint's depth stands in front of the line on one side; the halo's disc is wider than the core's, so on a steep
+// route (seen nearly end-on, each segment a few pixels long) its rim stood metres in front of the next segment's
+// core and tinted it (live, School #01, a 17-point route end-on, 2026-11-27). The route here: 15 collinear
+// segments of 4 m from 260 m to 200 m over pixels 30 -> 90, halo and core as the producer emits them, without
+// and with an end arrow. The arrow (18 px; the halo's 26 px) is longer than the last span (4 px), so its overhang
+// lies over earlier, farther spans, whose bodies own the core's pixels there (single coverage): an overhang flat
+// at the span's start stood metres in front of them and the halo's darkened the core (live, the same route).
+void path_joins_hold_order_end_on() {
+  for (int arrow = 0; arrow < 2; ++arrow) {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    Packet p;
+    p.h.nearZ = 0.05f, p.h.farZ = 50000.f;
+    const int n = 15;
+    const V3 a = p.at(30, 64, 260.f), b = p.at(90, 64, 200.f);
+    auto pt = [&](int i) {
+        const float u = float(i) / float(n);
+        return V3{a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u};
+    };
+    const uint8_t halo[4] = {4, 4, 5, 77};  // the dark halo ink at 0.3, premultiplied
+    for (int layer = 0; layer < 2; ++layer)
+        for (int i = 0; i < n; ++i)
+            p.seg(pt(i), 4.f * float(i), pt(i + 1), 4.f * float(i + 1), layer ? 3.5f : 5.f, layer ? kCoreGrey : halo,
+                  uint8_t((layer ? D3_STROKE_OPAQUE : 0) | (i ? D3_STROKE_JOIN_AT_START : D3_STROKE_NEW_LAYER)),
+                  arrow && i == n - 1 ? uint16_t(D3_CAP_ARROW << 2) : uint16_t(0));
+    REQUIRE_VOID(f.render(p));
+    const float core = kCoreGrey[0] / 255.f;
+    unsigned band = 0, darkened = 0;
+    for (unsigned y = 62; y <= 66; ++y)
+        for (unsigned x = 34; x < 87; ++x) {
+            const bool dark = f.out.value(x, y, 0) < core - 4.f / 255.f;
+            ++band, darkened += dark;
+            if (dark && darkened <= 8) std::printf("  darkened (%u, %u): %.3f\n", x, y, double(f.out.value(x, y, 0)));
+        }
+    CHECKF(band > 200 && darkened == 0, "%s: the halo stays behind the core: %u of %u core px darkened",
+           arrow ? "with an end arrow" : "join discs", darkened, band);
+    if (arrow) write_png("path_joins_hold_order_end_on.png", f.out);
+  }
+  // Steeply foreshortened single spans (re-review round 2, 2026-11-27): 4 px from 10 m to 5 m, so the depth line
+  // past the end runs off the far plane within the arrow and the caps. The halo's arrow and caps, wider than the
+  // core's, must still stay behind the core over every core pixel: end arrows, start arrows, and round caps.
+  struct Cap { const char *what; uint16_t caps; bool reverse; };
+  const Cap caps[3] = {{"end arrow", uint16_t(D3_CAP_ARROW << 2), false},
+                       {"start arrow", uint16_t(D3_CAP_ARROW), true},
+                       {"round caps", uint16_t(D3_CAP_ROUND | (D3_CAP_ROUND << 2)), false}};
+  for (const Cap &k : caps) {
+    Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    Packet p;
+    p.h.nearZ = 0.05f, p.h.farZ = 50000.f;
+    V3 a = p.at(60, 64, 10.f), b = p.at(64, 64, 5.f);
+    if (k.reverse) std::swap(a, b);
+    const uint8_t halo[4] = {4, 4, 5, 77};
+    p.seg(a, 0.f, b, 5.f, 5.f, halo, D3_STROKE_NEW_LAYER, k.caps);
+    p.seg(a, 0.f, b, 5.f, 3.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER, k.caps);
+    REQUIRE_VOID(f.render(p));
+    // Before (no halo): the core's own coverage; then every covered pixel must read the core's colour.
+    Frame bare(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+    Packet q = p;
+    q.strokes.erase(q.strokes.begin());
+    REQUIRE_VOID(bare.render(q));
+    const float core = kCoreGrey[0] / 255.f;
+    unsigned covered = 0, darkened = 0;
+    for (unsigned y = 50; y < 80; ++y)
+      for (unsigned x = 30; x < 100; ++x) {
+        if (bare.out.value(x, y, 0) < core - 1.f / 255.f) continue;  // not fully core (outside, or an edge)
+        ++covered, darkened += f.out.value(x, y, 0) < core - 4.f / 255.f;
+      }
+    CHECKF(covered > 20 && darkened == 0, "%s on a foreshortened span: the halo stays behind the core at %u of %u px",
+           k.what, covered - darkened, covered);
+  }
+}
+
+// The private overlay's MSAA depth stays per sample for strokes (review round 3, 2026-11-27): a stroke that is
+// in front of a sloped solid at every sample keeps every interior pixel. The core runs 10 m -> 5 m over 4 px;
+// the solid under it is the same plane, nudged 1e-4 farther in NDC depth (about 940 D24 steps). A pixel-rate
+// SV_Depth broadcast the pixel centre's depth to all samples and lost half of each interior pixel.
+void stroke_msaa_depth_per_sample() {
+    // The defect only exists with several samples per pixel: at 1x the pixel centre is the only sample.
+    CHECKF(stats().msaa == 4, "the overlay is bound at 4x MSAA (got %u): this regression needs it", stats().msaa);
+    if (stats().msaa != 4) return;
+    const uint8_t blue[3] = {20, 40, 220};
+    for (int translucent = 0; translucent < 2; ++translucent) {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        Packet p;
+        p.h.nearZ = 0.05f, p.h.farZ = 50000.f;
+        const float n = 0.05f, fz = 50000.f, k = fz / (fz - n);
+        // A view depth whose NDC depth is 1e-4 farther than the stroke's at view depth z.
+        auto farther = [&](float z) { const float d = (z - n) * k / z + 1e-4f; return n * k / (k - d); };
+        const V3 a = p.at(60, 64, 10.f), b = p.at(64, 64, 5.f);
+        // The solid: a quad following the same line, 20 px tall, its depth per column from the stroke's own line.
+        for (float x = 60.f; x < 64.f; x += 1.f) {  // within the stroke's span: the line is defined there
+            auto zAt = [&](float px) {
+                const float kk = px / 64.f - 1.f, u = (kk * a.z - a.x) / ((b.x - a.x) - kk * (b.z - a.z));
+                return a.z + (b.z - a.z) * u;
+            };
+            const float z0 = farther(zAt(x)), z1 = farther(zAt(x + 1.f));
+            p.solid_quad(p.at(x, 54, z0), p.at(x + 1.f, 54, z1), p.at(x + 1.f, 74, z1), p.at(x, 74, z0), blue, {0, 0, 0});
+        }
+        const uint8_t tcore[4] = {100, 100, 100, 128};
+        p.seg(a, 0.f, b, 5.f, 3.f, translucent ? tcore : kCoreGrey,
+              uint8_t(translucent ? D3_STROKE_NEW_LAYER : D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER));
+        REQUIRE_VOID(f.render(p));
+        const float want = translucent ? 100.f / 255.f + 0.5f * blue[0] / 255.f : kCoreGrey[0] / 255.f;
+        unsigned interior = 0, full = 0;
+        for (unsigned y = 63; y <= 64; ++y)
+            for (unsigned x = 61; x <= 62; ++x) ++interior, full += std::fabs(f.out.value(x, y, 0) - want) < 6.f / 255.f;
+        CHECKF(full == interior, "%s stroke in front of a sloped solid keeps every interior pixel whole: %u of %u",
+               translucent ? "a translucent" : "an opaque", full, interior);
+    }
+}
+
+// Spec 02 "Path layer depth": only a halo of an opaque core is pushed behind it. A translucent core (a path below
+// alpha 1, with no opaque core under it), a translucent ring and blended chevrons write no depth and tie with
+// nothing, so they keep their own depth. 15 m in front of a solid at 2 km (about 3 D24 steps with the game's
+// planes) they stay visible; a 4-step push hid them (Codex review, 2026-11-27). And a halo near the far plane is
+// never pushed onto it: at 45 km its rim still passes the cleared depth.
+void blended_strokes_keep_their_depth() {
+    {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        Packet p;
+        p.h.nearZ = 0.05f, p.h.farZ = 50000.f;
+        const float z = 2000.f;
+        p.solid_rect(4, 4, 124, 124, z + 15.f, kBlue);  // about 3 D24 steps behind the strokes
+        const uint8_t tcore[4] = {100, 100, 100, 128}, tmark[4] = {5, 5, 5, 128};  // alpha 0.5, premultiplied
+        p.seg(p.at(16, 40, z), 0.f, p.at(112, 40, z), 100.f, 4.f, tcore, D3_STROKE_NEW_LAYER);
+        p.seg(p.at(56, 32, z), 40.f, p.at(64, 40, z), 50.f, 1.5f, tmark, D3_STROKE_OVERLAY | D3_STROKE_NEW_LAYER);
+        p.seg(p.at(64, 40, z), 50.f, p.at(56, 48, z), 40.f, 1.5f, tmark, D3_STROKE_OVERLAY | D3_STROKE_JOIN_AT_START);
+        // A ring as Circle() emits it below alpha 1: a closed loop of joined, blended segments.
+        const float ring[5][2] = {{40, 72}, {88, 72}, {88, 112}, {40, 112}, {40, 72}};
+        for (int i = 0; i < 4; ++i)
+            p.seg(p.at(ring[i][0], ring[i][1], z), float(i), p.at(ring[i + 1][0], ring[i + 1][1], z), float(i + 1),
+                  3.f, tcore, uint8_t(D3_STROKE_JOIN_AT_START | (i ? 0 : D3_STROKE_NEW_LAYER)));
+        REQUIRE_VOID(f.render(p));
+        const float solidR = kBlue[0] / 255.f, coreR = f.out.value(30, 40, 0), markR = f.out.value(61, 38, 0);
+        CHECKF(coreR > solidR + 0.2f, "a translucent core 15 m in front of a solid at 2 km is drawn: red %.3f over %.3f",
+               double(coreR), double(solidR));
+        CHECKF(f.out.value(64, 72, 0) > solidR + 0.2f && f.out.value(88, 92, 0) > solidR + 0.2f,
+               "a translucent ring there is drawn: red %.3f, %.3f", double(f.out.value(64, 72, 0)),
+               double(f.out.value(88, 92, 0)));
+        CHECKF(markR < coreR - 0.1f && markR > solidR + 0.05f, "its blended chevron draws over it: red %.3f (core %.3f)",
+               double(markR), double(coreR));
+        write_png("blended_strokes_keep_their_depth.png", f.out);
+    }
+    {
+        // A translucent path and an opaque path (no halos) that share their first span and then branch. The
+        // translucent one is not the opaque one's halo, so its branch keeps its depth too (re-review, 2026-11-27).
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        Packet p;
+        p.h.nearZ = 0.05f, p.h.farZ = 50000.f;
+        const float z = 2000.f;
+        p.solid_rect(4, 4, 124, 124, z + 15.f, kBlue);
+        const uint8_t tcore[4] = {100, 100, 100, 128};
+        const V3 s0 = p.at(16, 40, z), s1 = p.at(48, 40, z);
+        p.seg(s0, 0.f, s1, 10.f, 4.f, tcore, D3_STROKE_NEW_LAYER);
+        p.seg(s1, 10.f, p.at(112, 104, z), 40.f, 4.f, tcore, D3_STROKE_JOIN_AT_START);
+        p.seg(s0, 0.f, s1, 10.f, 4.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+        p.seg(s1, 10.f, p.at(112, 40, z), 40.f, 4.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_JOIN_AT_START);
+        REQUIRE_VOID(f.render(p));
+        const float solidR = kBlue[0] / 255.f, branchR = f.out.value(80, 72, 0);
+        CHECKF(branchR > solidR + 0.2f, "a translucent path sharing only its first span with an opaque one keeps its "
+               "branch in front of the solid: red %.3f over %.3f", double(branchR), double(solidR));
+    }
+    {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        Packet p;
+        p.h.nearZ = 0.05f, p.h.farZ = 50000.f;
+        const uint8_t halo[4] = {77, 77, 77, 77};  // white at 0.3, premultiplied: its rim shows on black
+        const V3 a = p.at(16, 64, 45000.f), b = p.at(112, 64, 45000.f);
+        p.seg(a, 0.f, b, 100.f, 8.f, halo, D3_STROKE_NEW_LAYER);
+        p.seg(a, 0.f, b, 100.f, 3.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER);
+        REQUIRE_VOID(f.render(p));
+        const float upper = f.out.value(64, 58, 0), lower = f.out.value(64, 69, 0);
+        CHECKF(upper > 0.2f && lower > 0.2f, "a halo at 45 km keeps its rim over the cleared depth: %.3f, %.3f",
+               double(upper), double(lower));
+        EXPECT_RGB(f.out, 64, 64, kCoreGrey[0] / 255.f, kCoreGrey[1] / 255.f, kCoreGrey[2] / 255.f, 1,
+                   "its core in front of it");
+    }
+}
+
+// Spec 02 § Strokes and caps: an arrow longer than its segment's screen length (a short last span, a small reveal,
+// foreshortening) follows the segment's depth over the segment and takes the other end's depth past it. Before,
+// its base corners took the other end's depth at the base, a full arrow length back, so depth and test point slid
+// along the segment (Codex review, 2026-11-27). The segment runs x 60 -> 70 at 5 m -> 10 m with a 15.6 px arrow,
+// over a game surface (world) or a Draw3D solid (private depth) at 7 m: the line is in front of it for pixels
+// x <= 65 and behind it from x 66.
+void short_arrow_follows_its_segment() {
+    struct Case { const char *what; uint16_t caps; };
+    const Case cases[3] = {{"end arrow", uint16_t(D3_CAP_ARROW << 2)},
+                           {"start arrow", uint16_t(D3_CAP_ARROW)},
+                           {"both arrows", uint16_t(D3_CAP_ARROW | (D3_CAP_ARROW << 2))}};
+    const float c = kCoreGrey[0] / 255.f;
+    for (const Case &k : cases)
+        for (int world = 0; world < 2; ++world) {
+            Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+            Packet p;
+            ConstDepth wall{scene_d(7.f)};
+            SceneDepth depth;
+            if (world) {
+                REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &wall));
+                REQUIRE_VOID(depth.set() == D3_OK);
+            } else {
+                p.solid_rect(40, 40, 100, 90, 7.f, kBlue);
+            }
+            p.seg(p.at(60, 64, 5.f), 0.f, p.at(70, 64, 10.f), 5.f, 3.f, kCoreGrey,
+                  D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER, k.caps);
+            if (world) all_world(p);
+            REQUIRE_VOID(f.render(p));
+            unsigned nearDrawn = 0, farDrawn = 0;
+            for (unsigned y : {63u, 64u}) {
+                for (unsigned x = 62; x <= 64; ++x) nearDrawn += f.out.value(x, y, 0) > 0.5f * c;
+                for (unsigned x = 67; x <= 68; ++x) farDrawn += f.out.value(x, y, 0) > 0.5f * c;
+            }
+            CHECKF(nearDrawn == 6 && farDrawn == 0,
+                   "%s over a %s at 7 m: drawn where the line is in front (%u of 6 px), hidden where behind (%u of 4)",
+                   k.what, world ? "game surface" : "Draw3D solid", nearDrawn, farDrawn);
+            if (world && k.caps == uint16_t(D3_CAP_ARROW << 2)) write_png("short_arrow_follows_its_segment.png", f.out);
+        }
+    // A segment along a view ray projects to one point: its whole arrow is overhang, at the other end's depth
+    // (re-review, 2026-11-27). Both ends at pixel (70, 64), 5 m and 10 m, so the fallback tangent is +x. An end
+    // arrow (tip on the second end) lies over x 54.4 .. 70 at 5 m, in front of the 7 m surface. A start arrow
+    // (tip on the first end) points the other way, over x 70 .. 85.6, at 10 m, behind it.
+    for (int world = 0; world < 2; ++world)
+        for (int end = 0; end < 2; ++end) {
+            Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+            Packet p;
+            ConstDepth wall{scene_d(7.f)};
+            SceneDepth depth;
+            if (world) {
+                REQUIRE_VOID(depth.create(kSize, kSize, 1, const_depth_at, &wall));
+                REQUIRE_VOID(depth.set() == D3_OK);
+            } else {
+                p.solid_rect(40, 40, 100, 90, 7.f, kBlue);
+            }
+            p.seg(p.at(70, 64, 5.f), 0.f, p.at(70, 64, 10.f), 5.f, 3.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER,
+                  end ? uint16_t(D3_CAP_ARROW << 2) : uint16_t(D3_CAP_ARROW));
+            if (world) all_world(p);
+            REQUIRE_VOID(f.render(p));
+            unsigned drawn = 0;
+            for (unsigned y : {63u, 64u})
+                for (unsigned k = 0; k < 5; ++k) drawn += f.out.value(end ? 58 + 2 * k : 74 + 2 * k, y, 0) > 0.5f * c;
+            const bool want = end;
+            CHECKF(want ? drawn == 10 : drawn == 0, "%s arrow on a point-projected segment over a %s at 7 m: %s (%u of 10 px)",
+                   end ? "an end" : "a start", world ? "game surface" : "Draw3D solid", want ? "drawn" : "hidden", drawn);
+        }
+    // The control for the start arrow's samples: with the depths swapped (first end at 5 m) it is drawn there.
+    {
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        Packet p;
+        p.solid_rect(40, 40, 100, 90, 7.f, kBlue);
+        p.seg(p.at(70, 64, 10.f), 0.f, p.at(70, 64, 5.f), 5.f, 3.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER,
+              uint16_t(D3_CAP_ARROW));
+        REQUIRE_VOID(f.render(p));
+        unsigned drawn = 0;
+        for (unsigned y : {63u, 64u})
+            for (unsigned k = 0; k < 5; ++k) drawn += f.out.value(74 + 2 * k, y, 0) > 0.5f * c;
+        CHECKF(drawn == 10, "control: a start arrow on a point-projected segment at 5 m covers the samples (%u of 10)",
+               drawn);
+    }
 }
 
 // Multisampled scene depth (spec 02 § The depth test, MSAA). Content is
@@ -1044,8 +1341,13 @@ void run_draw_tests() {
     rt::run("overlay_ignores_scene_depth", overlay_ignores_scene_depth);
     rt::run("world_slack_no_zfight", world_slack_no_zfight);
     rt::run("world_arrow_core_depth_on_receding_segment", world_arrow_core_depth_on_receding_segment);
-    rt::run("world_stroke_tested_at_centreline", world_stroke_tested_at_centreline);
+    rt::run("world_stroke_tested_per_fragment", world_stroke_tested_per_fragment);
+    rt::run("world_occluder_cuts_along_its_silhouette", world_occluder_cuts_along_its_silhouette);
     rt::run("path_layers_hold_order_at_distance", path_layers_hold_order_at_distance);
+    rt::run("path_joins_hold_order_end_on", path_joins_hold_order_end_on);
+    rt::run("stroke_msaa_depth_per_sample", stroke_msaa_depth_per_sample);
+    rt::run("blended_strokes_keep_their_depth", blended_strokes_keep_their_depth);
+    rt::run("short_arrow_follows_its_segment", short_arrow_follows_its_segment);
     rt::run("world_msaa_all_samples_rule", world_msaa_all_samples_rule);
     rt::run("world_r32g8x24_one_x", world_r32g8x24_one_x);
     rt::run("world_skipped_without_view", world_skipped_without_view);

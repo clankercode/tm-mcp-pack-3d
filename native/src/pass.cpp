@@ -124,6 +124,26 @@ int32_t ensure_overlay(ID3D11Device *device, uint32_t width, uint32_t height, ui
     return D3_OK;
 }
 
+// Spec 02 "Path layer depth": a blended stroke layer directly followed by an opaque core layer that lies on
+// exactly the same segments (same count; each record's ends and arc lengths equal; same scene layer) is that
+// core's halo. Returns the layer's end and, for a halo, its core's first record (else n).
+uint32_t layer_end(const D3StrokeSeg *seg, uint32_t n, uint32_t i) {
+    while (++i < n && !(seg[i].flags & D3_STROKE_NEW_LAYER)) {}
+    return i;
+}
+uint32_t halo_core(const D3StrokeSeg *seg, uint32_t n, uint32_t i, uint32_t j) {
+    if ((seg[i].flags & (D3_STROKE_OPAQUE | D3_STROKE_OVERLAY | D3_STROKE_NEW_LAYER)) != D3_STROKE_NEW_LAYER || j == n ||
+        layer_end(seg, n, j) - j != j - i)
+        return n;
+    for (uint32_t m = 0; m < j - i; ++m) {
+        const D3StrokeSeg &h = seg[i + m], &c = seg[j + m];
+        if ((c.flags & (D3_STROKE_OPAQUE | D3_STROKE_OVERLAY)) != D3_STROKE_OPAQUE ||
+            ((c.flags ^ h.flags) & D3_STROKE_WORLD) || std::memcmp(c.p0, h.p0, sizeof(float) * 8) != 0)
+            return n;
+    }
+    return j;
+}
+
 // Dynamic buffers grow geometrically and never shrink, so a warm pass
 // allocates nothing. Every upload is one WRITE_DISCARD map.
 int32_t upload(ID3D11Device *device, ID3D11DeviceContext *ctx, Stream &b, const void *data, uint32_t bytes,
@@ -310,7 +330,8 @@ void draw_strokes(ID3D11DeviceContext *ctx, const PendingFrame &f, StrokeStep st
         ctx->DrawInstanced(kStrokeVertices, count, 0, start);
         count = 0;
     };
-    for (uint32_t i = 0; i < f.header->strokeSegs; ++i) {
+    const uint32_t n = f.header->strokeSegs;
+    for (uint32_t i = 0; i < n; ++i) {
         const uint8_t flags = f.strokes[i].flags;
         const bool opaque = flags & D3_STROKE_OPAQUE, overlay = flags & D3_STROKE_OVERLAY;
         const bool wanted = step == kOpaqueCores ? opaque && !overlay
@@ -322,6 +343,17 @@ void draw_strokes(ID3D11DeviceContext *ctx, const PendingFrame &f, StrokeStep st
         const bool advance = first || (flags & D3_STROKE_NEW_LAYER) || overlay != runOverlay;
         if (advance || !count) flush();
         if (advance) ref = stencil.next();
+        if (advance && step == kBlendedStrokes && (flags & D3_STROKE_NEW_LAYER)) {
+            // The halo of an opaque core never covers it: its core is replayed into the stencil only, with
+            // this layer's ref, where the replay meets the core's own depth; the halo's single coverage
+            // (stencil != ref) then skips those samples. One ref for both draws: no wrap clear between.
+            const uint32_t end = layer_end(f.strokes, n, i), core = halo_core(f.strokes, n, i, end);
+            if (core < n) {
+                ctx->OMSetDepthStencilState(p.coreMask, ref);
+                ctx->OMSetBlendState(p.noColour, nullptr, 0xffffffffu);
+                ctx->DrawInstanced(kStrokeVertices, end - i, 0, core);
+            }
+        }
         if (!count) start = i;
         ++count;
         runOverlay = overlay;

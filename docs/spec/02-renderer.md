@@ -144,13 +144,14 @@ clear overlay colour to (0,0,0,0), depth to 1, stencil to 0
 if the packet has world-layer records: bind the scene-depth view (PS slot t0) when it is valid
                                and in band; otherwise skip every world record (§ World layer)
 1. solid batch                 depth test LESS + write; opaque
-2. stroke cores (opaque only)  depth test LESS + write; stencil single-coverage per layer
+2. stroke cores (opaque only)  depth test LESS + write; no stencil
 2b. chevrons on opaque cores   depth test LESS_EQUAL, no write; own stencil layer
 3. translucent ranges          sorted back-to-front; depth test, no write; premultiplied source-over;
                                stencil single-coverage only on ranges marked singleCoverage
 4. stroke halos, then translucent cores, then their chevrons
                                depth test LESS (LESS_EQUAL for chevrons), no write;
-                               stencil single-coverage per layer
+                               stencil single-coverage per layer; before a halo of an
+                               opaque core, its core replayed into the stencil only
                                (in steps 1–4, world-layer fragments run the scene-depth test first)
 unbind the scene-depth view
 resolve overlay MSAA → resolved colour
@@ -165,18 +166,36 @@ continues with no marks: the composite draws only the depth view (full-screen), 
 with the inset drawn on it. Nothing is claimed twice, `framesDrawn` and `missedOpportunities` keep their
 meaning (they count marks), and a release DLL has no such view.
 
-Path layer depth: a path's halo, core and chevrons lie on one depth surface, so their order rests on
-depth ties against the opaque core. Rounding of a long, thin segment's depth near 1 (the game's near plane
-is 0.05 m) spans a few D24 steps, and exact ties broke both ways on long single-segment routes: the halo
-showed through the core and the core through its chevrons (tm-map-pack-presentations, 2026-11-27). So a
-blended non-overlay stroke (a halo, or a translucent core) is pushed away from the camera by 4 D24 steps,
-and a chevron is pulled toward it by the same 4 steps (below). At 200 m with the game's planes that is
-about 0.19 m of view depth, inside the world layer's 0.5 m slack there; it grows as `z²`, so at 1 km it is
-about 4.8 m. Cost: a solid nearer than a core by less than that margin can let a halo or chevron show
-through it; such a solid is touching the route at that distance.
+Path layer depth: a path's halo, core and chevrons lie on one depth surface, so depth alone cannot order them.
+Rounding of a long, thin segment's depth near 1 (the game's near plane is 0.05 m) spans a few D24 steps, so
+exact ties broke both ways on long single-segment routes: the halo showed through the core and the core through
+its chevrons (tm-map-pack-presentations, 2026-11-27). And a halo's discs and arrow overhangs are wider than its
+core's, so on a route seen nearly end-on they lay over the core of the spans behind, metres nearer than it.
+- **A halo never covers its own core: by stencil, not depth.** Immediately before a halo layer the pass replays
+  its core layer's records into the stencil only: colour write mask 0, depth `LESS_EQUAL` with no write,
+  stencil `ALWAYS` → replace with the halo's `ref`. The replay uses the same records, shaders, rasterizer and
+  depth target as the core's draw, so it reproduces the core's written depth codes exactly and stamps every
+  sample where the core is visible; dash and world-test discards run as in the core's draw. The halo then draws
+  with its usual single coverage (`stencil != ref`), so it skips those samples, per MSAA sample, whatever the
+  halo's width, caps, joins or depth precision. One `ref` serves both draws, so no wrap clear falls between.
+  Opaque chevrons (step 2b) and translucent ranges (step 3) between the core and the halo write no depth, so
+  the replay still meets the core's depth there. Cost: one extra instanced draw of the core per halo layer.
+  Where another opaque object ties the core's depth code exactly, the replay may stamp it too and trim the halo
+  there; it never lets a halo over its core.
+- **Which halo.** The renderer finds it in the packet, with no flag on the wire: a blended, non-overlay stroke
+  layer directly followed by an opaque, non-overlay core layer on exactly the same segments (the same count,
+  each record's ends and arc lengths bit-equal, the same scene layer). The producer emits a path's halo and core
+  layers so. A blended layer that matches an opaque layer this way without being its halo (two paths on
+  identical segments, a translucent one directly before an opaque one) is drawn as that core's halo.
+- **Chevrons win their ties by depth:** an opaque core's chevrons are pulled toward the camera by 4 D24 steps
+  beyond their slope pull (below), a blended core's by 1. At 200 m with the game's planes 4 steps are about
+  0.19 m of view depth; the cost grows as `z²` (about 4.8 m at 1 km): a solid less than that in front of a core
+  can let its chevrons show through. Such a solid is touching the route at that distance.
+- Translucent cores, rings and other blended strokes keep their own depth: they write none and tie with nothing.
 
 Chevron depth: an overlay segment's NDC depth is pulled toward the camera by its own depth slope across
-the stroke half-width (`|z1 − z0| / lengthPx × halfWidthPx`, plus the 4-step layer margin) before the
+the stroke half-width (`|z1 − z0| / lengthPx × halfWidthPx`, plus 4 D24 steps, or 1 step for a blended
+mark) before the
 `LESS_EQUAL` test. The mark's wings sit at different points along the line than the core pixels under them, so on a
 core that recedes from the camera an unpulled chevron fails the test across part of its width. For the
 45° arms the segment's own slope × half-width equals that mismatch exactly. Vertices beyond the far plane
@@ -239,7 +258,7 @@ pointer, so it stays `vector` until a rebind, and Status `warnings` says so.
 |---|---|---|---|---|
 | solid | `SolidVertex` | cull back, no bias | LESS, write; stencil off | none |
 | translucent | `TranslucentVertex`, drawn in `TranslucentRange` order | per range: cull back, or cull front when the camera is inside the object | LESS, no write; stencil single-coverage when the range sets it | ONE, INV_SRC_ALPHA |
-| stroke | `StrokeSeg`, expanded to quads in the vertex shader | none | LESS; write for opaque cores only; stencil single-coverage | none for opaque cores; ONE, INV_SRC_ALPHA otherwise |
+| stroke | `StrokeSeg`, expanded to quads in the vertex shader | none | LESS; write for opaque cores only; stencil single-coverage except for opaque cores | none for opaque cores; ONE, INV_SRC_ALPHA otherwise |
 | composite | fullscreen triangle, no vertex buffer | none | no depth-stencil view bound | ONE, INV_SRC_ALPHA, RGB write mask |
 
 Projection uses a standard `[0,1]` depth range with the snapshot's near and far planes (the recipe is in
@@ -250,17 +269,21 @@ first clips the segment to `w ≥ near` **before** dividing. Nothing is ever mir
 ### Single coverage (stencil)
 
 Joints, self-crossings and the overlapping walls of a tube would double the alpha of a translucent mark.
-Each **layer** that must not double up (a path's halo, a path's core, or one translucent tube range) is
+Each **layer** that must not double up (a path's halo, a translucent core, chevrons, or one translucent tube range) is
 drawn with `stencil != ref → replace with ref`, where `ref` is the next value of one 8-bit sequence that
 runs across the whole frame. The stencil is replaced only by samples that pass the depth test and are not
 discarded by the dash shader. When the sequence would wrap past 255, the stencil alone is cleared and the
-sequence restarts at 1. Ordinary translucent objects (box fills) draw with the stencil disabled.
+sequence restarts at 1. Ordinary translucent objects (box fills) draw with the stencil disabled, and so do
+opaque stroke cores: an opaque write cannot double, and single coverage let the first of a core's overlapping
+primitives (a farther span's join disc or arrow) block a nearer one, leaving the core's depth there too deep
+for its halo (a route seen end-on, 2026-11-27). An opaque core layer still advances `ref`, unused.
 
 ### Strokes and caps
 
 A screen-style path is a list of `StrokeSeg` records. Each segment becomes a screen-aligned quad with
 half-width `halfWidthPx × pxScale`. Joins are round: a disc of the same radius covers each joint. Edges are
-anti-aliased by the overlay's MSAA.
+anti-aliased by the overlay's MSAA. Discs and an arrow's overhang past its segment's other end are flat at
+their end's depth; a halo's never cover its own core (see "Path layer depth").
 
 Caps are expanded **after projection**, at the endpoint's depth, using the projected tangent and the
 reference-pixel scale. Path tessellation therefore stays camera-independent and cacheable.
@@ -269,7 +292,7 @@ reference-pixel scale. Path tessellation therefore stays camera-independent and 
 |---|---|---|
 | `round` | disc of the stroke's width | |
 | `dot` | disc of diameter `2 × widthPx` | |
-| `arrow` | isosceles triangle, base `3 × widthPx`, height `2.6 × widthPx`, tip on the path end | The core ends at the arrow's base. The halo layer outlines the arrow. The core's trimmed end and the arrow's base corners take the segment's own depth and arc length at the base (perspective-correct), not the tip's: on one long receding segment the tip is far behind the base. |
+| `arrow` | isosceles triangle, base `3 × widthPx`, height `2.6 × widthPx`, tip on the path end | The core ends at the arrow's base. The halo layer outlines the arrow. The core's trimmed end and the arrow's base corners take the segment's own depth and arc length at the base (perspective-correct), not the tip's: on one long receding segment the tip is far behind the base. An arrow longer than its segment on screen is cut where it passes the segment's other end: the part over the segment follows the segment's depth, and the overhang takes that end's depth (all of it, when the segment projects to a point). A halo's never covers its own core ("Path layer depth"). |
 | `none` | flat end | |
 
 - Caps sit on the **visible** end of the path. With `reveal`, the end cap rides the reveal front.
@@ -559,15 +582,16 @@ slack(z) = worldSlackM + worldSlackPerM × z       # header fields; producer def
     both. If the fitted planes relate to the camera's by a stable rule (a constant, or a fixed ratio, in
     every context), the producer applies that rule and records it. Otherwise the world layer is
     unavailable (`gate_failed:G8`). The shader never linearises with planes that P2 has not matched.
-- **Strokes are tested at their centreline.** A screen-style stroke is a line drawn wide, so a stroke
-  fragment uses the pixel and view depth of the centreline point it is drawn for (`p` and `zFrag` above
-  come from that point, not from the fragment). A chevron mark uses its tip. Otherwise a route seen
-  side-on just above a surface loses its lower edge: the rays through that edge meet the surface in
-  front of the line. At 200 m a 7 px core's half-width is about 0.75 m, a 10 px halo's about 1.1 m, and a
-  chevron's wings reach about 2 m, all well past the slack (tm-map-pack-presentations, 2026-11-27).
-  The cost: a stroke whose line is hidden is hidden across its whole width, and one whose line is
-  visible draws its whole width, even over a nearer edge less than one half-width away from the line.
-  Solids and translucent fills keep the per-fragment test.
+- **Strokes are tested per fragment**, as solids are: each stroke fragment, chevron wings included, uses its
+  own pixel and view depth (`1/w` interpolated without perspective, exact along the projected line; a chevron's
+  private depth pull leaves `w` alone). f10a2f0 tested a stroke at its centreline point instead, so that a route
+  just above a road kept its whole width side-on (the rays through its lower edge meet the road in front of the
+  line). It cut occluders in blocks across the stroke's width instead of along their silhouette (the School #01
+  start-block arch, user report, 2026-11-27), and no allowance based on the distance from the line is right at
+  every camera angle: at grazing angles the lower edge's ray meets the road many metres nearer than the line
+  (design review, 2026-11-27). So a route lifted less than about one half-width above a surface, seen side-on,
+  loses the part of its width that lies below that surface's silhouette, as a solid would. Lift routes by at
+  least their half-width at the filming distance, or accept the trimmed edge.
 - **`d = 0`** (cleared, the sky) is "infinitely far": nothing hides the fragment.
 - **MSAA.** The scene's sample count is independent of the overlay's. A fragment is hidden only when
   **every** scene sample of its texel is nearer (the smallest `d` is the farthest sample). So at a

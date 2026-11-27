@@ -241,9 +241,9 @@ const char kOccTestMs[] =
 const char *const kOccWorldDef[3] = {
     "void d3_world_test(SolidOut i) { if (i.world != 0u && worldMap.z < 0.5) discard; dbg_occlude(i.pos); }\n",
     "float4 ps_main(TransOut i) : SV_TARGET { dbg_occlude(i.pos); return ps_inner(i); }\n",
-    // A stroke is tested at its centreline point (a chevron mark at its tip), as the world test does.
+    // A stroke fragment is tested at its own pixel and view depth, as the world test does.
     "void d3_world_test(SegOut i) { if (i.world != 0u && worldMap.z < 0.5) discard; "
-    "dbg_occlude_at(i.testPt.xy, 1.0 / i.testPt.z); }\n"};
+    "dbg_occlude_at(i.pos.xy, 1.0 / i.invW); }\n"};
 
 // The composite's fullscreen variant (spec 09 § show): the whole image becomes the held depth and the
 // marks composite on top. The mapping is over the full backbuffer (no viewport offset).

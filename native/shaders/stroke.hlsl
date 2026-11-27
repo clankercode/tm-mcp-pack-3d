@@ -21,10 +21,9 @@ struct SegOut {
     float s : ARCLENGTH;          // perspective-correct, metres along the path
     nointerpolation uint dash : DASH;
     nointerpolation uint world : WORLD;  // the record's layer bit (flags & 16) >> 4
-    // The world test's point (spec 02 § The depth test): the pixel and 1/w of the centreline point this
-    // fragment is drawn for, or of a chevron mark's tip. Both are affine in screen space, so the
-    // noperspective interpolation is exact.
-    noperspective float3 testPt : TESTPT;
+    // 1/w, affine in screen space, so the noperspective interpolation gives each fragment its own view
+    // depth for the world test (spec 02 § The depth test). A chevron's private depth pull leaves w alone.
+    noperspective float invW : INVW;
 };
 
 // Body (6) + start disc (16 triangles) + end disc (16 triangles).
@@ -59,7 +58,7 @@ SegOut vs_main(SegIn v) {
     o.dash = v.dash;
     o.world = (v.layerFlags.y & 16u) >> 4;  // D3_STROKE_WORLD
     o.s = 0.0;
-    o.testPt = float3(0.0, 0.0, 1.0);
+    o.invW = 1.0;
     o.pos = float4(0.0, 0.0, -1.0, 1.0);  // degenerate: outside the depth range
 
     float n = depthMap.x;
@@ -110,33 +109,25 @@ SegOut vs_main(SegIn v) {
     float2 t = len > 1e-4 ? d / len : float2(1.0, 0.0);
     float2 side = float2(-t.y, t.x);
     float hw = v.halfWidth * depthMap.z;
-    // A path's own layers are ordered by depth ties against its opaque core: the halo (LESS, after the
-    // core) must lose them and the chevrons (LESS_EQUAL) must win them. Rounding of a long, thin
-    // segment's depth near 1 (the game's near plane is 0.05 m) spans a few D24 steps, so exact ties broke
-    // both ways and striped long routes. Each side therefore keeps kLayerSteps steps of margin
-    // (spec 02 "Path layer depth").
-    const float kLayerSteps = 4.0 / 16777216.0;
     if ((flags & 8u) != 0u) {
         // Spec 02 "Chevron depth": an overlay mark is pulled toward the camera
-        // by its own depth slope across the half-width, plus the layer margin, so
-        // the LESS_EQUAL test against a receding core passes across its width.
-        // A vertex on the far plane (after the far clip above) is not pulled,
-        // so the mark ends where its core is far-clipped (spec 02).
-        float pull = abs(zb - za) / max(len, 1e-4) * hw + kLayerSteps;
+        // by its own depth slope across the half-width, plus a margin of 4 D24 steps
+        // (1 for a blended mark, whose translucent core writes no depth), so the
+        // LESS_EQUAL test against a receding core passes across its width: rounding
+        // of a long, thin segment's depth near 1 (the game's near plane is 0.05 m)
+        // spans a few steps. A vertex on the far plane (after the far clip above) is
+        // not pulled, so the mark ends where its core is far-clipped (spec 02).
+        float pull = abs(zb - za) / max(len, 1e-4) * hw + ((flags & 1u) != 0u ? 4.0 : 1.0) / 16777216.0;
         if (c0.w < depthMap.w) za = max(za - pull, 0.0);
         if (c1.w < depthMap.w) zb = max(zb - pull, 0.0);
-    } else if ((flags & 1u) == 0u) {
-        // A blended stroke (a halo, or a translucent core over its own halo) is pushed away by the
-        // margin, so it never shows through the opaque core it was emitted around.
-        if (c0.w < depthMap.w) za = min(za + kLayerSteps, 1.0);
-        if (c1.w < depthMap.w) zb = min(zb + kLayerSteps, 1.0);
     }
     float width = 2.0 * hw;
     float arrowH = 2.6 * width;
     // The core ends at an arrow's base, and the arrow's base corners sit there too. Both take the
     // segment's own depth and arc length at that screen point (at_fraction), not the tip's: on one long
     // receding segment the tip can be tens of metres behind the base, and a world-layer core built at
-    // the tip's depth was hidden by the game's surface just under it. The fraction stays on the segment.
+    // the tip's depth was hidden by the game's surface just under it. The fraction stays on the segment
+    // (a longer arrow is cut at the other end, below).
     float arrowF = saturate(arrowH / max(len, 1e-4));
 
     uint id = v.id;
@@ -160,11 +151,29 @@ SegOut vs_main(SegIn v) {
         uint corner = local % 3u;
         f = atStart ? 0.0 : 1.0;
         if (cap == 2u) {
-            if (local >= 3u) return o;
+            // Tip on the end, base arrowH back. On a segment shorter on screen than its arrow, the triangle
+            // is cut where it passes the segment's other end: the part over the segment follows the
+            // segment's depth (triangle 0), and the overhang beyond takes that end's (triangles 1 and 2).
+            uint tri = local / 3u;
+            float reach = min(arrowH, len);
+            if (local >= 9u || (tri != 0u && reach >= arrowH)) return o;
             float2 out_ = atStart ? -t : t;
-            float2 base = centre - out_ * arrowH;
-            if (corner != 0u) f = atStart ? arrowF : 1.0 - arrowF;
-            px = corner == 0u ? centre : base + side * (1.5 * width * (corner == 1u ? 1.0 : -1.0));
+            float hb = 1.5 * width, hc = hb * reach / arrowH;  // half-widths at the base and at the cut
+            float back, across;  // pixels back from the tip, and across
+            if (tri == 0u) {     // tip, cut+, cut-
+                back = corner == 0u ? 0.0 : reach;
+                across = corner == 0u ? 0.0 : corner == 1u ? hc : -hc;
+            } else {             // cut+, base+, base- and cut+, base-, cut-
+                bool atBase = tri == 1u ? corner != 0u : corner == 1u;
+                float sgn = tri == 1u ? (corner == 2u ? -1.0 : 1.0) : (corner == 0u ? 1.0 : -1.0);
+                back = atBase ? arrowH : reach;
+                across = (atBase ? hb : hc) * sgn;
+            }
+            // The overhang (triangles 1 and 2) is all at the other end, even when the segment projects to
+            // a point (len 0, where back / len says nothing).
+            float r = tri != 0u ? 1.0 : saturate(back / max(len, 1e-4));
+            f = atStart ? r : 1.0 - r;
+            px = centre - out_ * back + side * across;
         } else if (cap == 1u || cap == 3u || (atStart && startJoin)) {
             float r = cap == 3u ? width : hw;  // dot: diameter 2 x widthPx
             float angle = float(local / 3u + corner - 1u) * (6.2831853 / DISC_TRIS);
@@ -177,18 +186,7 @@ SegOut vs_main(SegIn v) {
     at_fraction(f, za, zb, c0.w, c1.w, s0, s1, z, w, s);
     o.pos = from_pixel(px, z, w);
     o.s = s;
-    // A screen-width stroke is a line drawn wide: the world test reads the scene depth at the centreline
-    // point under the fragment (f's point; a disc and its centre share the endpoint), so a route just
-    // above a surface keeps its whole width wherever its line is visible. A chevron mark is tested at
-    // its tip: the producer emits each mark as wing → tip, then tip → wing with joinAtStart (spec 03).
-    float2 tp = f <= 0.0 ? a : f >= 1.0 ? b : lerp(a, b, f);
-    float tw = w;
-    if ((flags & 8u) != 0u) {
-        bool tipAtStart = (flags & 4u) != 0u;
-        tp = tipAtStart ? a : b;
-        tw = tipAtStart ? c0.w : c1.w;
-    }
-    o.testPt = float3(tp, 1.0 / tw);
+    o.invW = 1.0 / w;
     return o;
 }
 

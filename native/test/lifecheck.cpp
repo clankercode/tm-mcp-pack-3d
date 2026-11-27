@@ -124,9 +124,9 @@ void bind_creates_pipelines() {
     const unsigned dev = debugTexture ? 1u : 0u;
     const unsigned ps = 14 + dev * kDebugPs, raster = 5 + dev * kDebugRaster;
     CHECK(f.created[kFakeVS] == 4 && f.created[kFakePS] == ps && f.created[kFakeLayout] == 3);
-    CHECK(f.created[kFakeRaster] == raster && f.created[kFakeDepthState] == 6 && f.created[kFakeBlend] == 3);
+    CHECK(f.created[kFakeRaster] == raster && f.created[kFakeDepthState] == 7 && f.created[kFakeBlend] == 4);
     CHECK(f.created[kFakeBuffer] == 1);  // frame constants; vertex streams grow on demand at draw
-    CHECK(f.pipelineRefs() == 4 + ps + 3 + raster + 6 + 3 + 1);
+    CHECK(f.pipelineRefs() == 4 + ps + 3 + raster + 7 + 4 + 1);
     CHECK(a.Detach(token) == D3_OK && f.balanced() && f.pipelineRefs() == 0);
     idle(a);
 }
@@ -172,8 +172,8 @@ const char *const kBindCreations[] = {
     "CreateRasterizerState", "CreateRasterizerState", "CreateRasterizerState", "CreateRasterizerState",
     "CreateRasterizerState",
     "CreateDepthStencilState", "CreateDepthStencilState", "CreateDepthStencilState", "CreateDepthStencilState",
-    "CreateDepthStencilState", "CreateDepthStencilState",
-    "CreateBlendState", "CreateBlendState", "CreateBlendState",
+    "CreateDepthStencilState", "CreateDepthStencilState", "CreateDepthStencilState",
+    "CreateBlendState", "CreateBlendState", "CreateBlendState", "CreateBlendState",
     "CreateBuffer frame constants"};
 constexpr unsigned kBindCreationCount = sizeof(kBindCreations) / sizeof(kBindCreations[0]);
 // The full ordered list for this DLL: a DEV build's bind appends the debug pixel shaders and the inset

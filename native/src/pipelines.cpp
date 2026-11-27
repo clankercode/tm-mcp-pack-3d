@@ -108,9 +108,9 @@ char *ms_body(unsigned n) {
 }
 // The record's own layer bit gates the test in the base shaders.
 const char kSolidDef[] = "\nvoid d3_world_test(SolidOut i) { if (i.world != 0u && d3_world_hidden(i.pos.xy, i.viewZ)) discard; }\n";
-// A stroke is tested at its centreline point (a chevron mark at its tip), not at the fragment: testPt.
+// A stroke fragment is tested at its own pixel and view depth (1/w interpolated noperspective: exact).
 const char kStrokeDef[] =
-    "\nvoid d3_world_test(SegOut i) { if (i.world != 0u && d3_world_hidden(i.testPt.xy, 1.0 / i.testPt.z)) discard; }\n";
+    "\nvoid d3_world_test(SegOut i) { if (i.world != 0u && d3_world_hidden(i.pos.xy, 1.0 / i.invW)) discard; }\n";
 // A translucent range already chose its layer, so the world twin tests
 // unconditionally; a second entry point keeps the probe's ps_main wrapper
 // working underneath it.
@@ -138,6 +138,15 @@ D3D11_DEPTH_STENCIL_DESC depth_desc(bool test, D3D11_COMPARISON_FUNC func, bool 
     d.FrontFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
     d.FrontFace.StencilPassOp = D3D11_STENCIL_OP_REPLACE;
     d.FrontFace.StencilFunc = D3D11_COMPARISON_NOT_EQUAL;
+    d.BackFace = d.FrontFace;
+    return d;
+}
+// Spec 02 "Path layer depth": a halo's core replayed into the stencil only. Where the replay reproduces the
+// core's own written depth (LESS_EQUAL; same records, shaders and rasterizer, so the same D24 codes), the
+// stencil takes the halo's ref whatever it held; no depth write.
+D3D11_DEPTH_STENCIL_DESC core_mask_desc() {
+    D3D11_DEPTH_STENCIL_DESC d = depth_desc(true, D3D11_COMPARISON_LESS_EQUAL, false, true);
+    d.FrontFace.StencilFunc = D3D11_COMPARISON_ALWAYS;
     d.BackFace = d.FrontFace;
     return d;
 }
@@ -251,11 +260,15 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
 
     const struct { D3D11_DEPTH_STENCIL_DESC desc; ID3D11DepthStencilState **out; } depths[] = {
         {depth_desc(true, D3D11_COMPARISON_LESS, true, false), &p.solid},
-        {depth_desc(true, D3D11_COMPARISON_LESS, true, true), &p.core},
+        // Opaque stroke cores: no single coverage. An opaque write cannot double, and a stencil let the
+        // first of overlapping core primitives (a far span's join disc or arrow) block a nearer one, so the
+        // core's depth there was too deep and its halo showed over it (spec 02 § Single coverage).
+        {depth_desc(true, D3D11_COMPARISON_LESS, true, false), &p.core},
         {depth_desc(true, D3D11_COMPARISON_LESS, false, false), &p.blended},
         {depth_desc(true, D3D11_COMPARISON_LESS, false, true), &p.single},
         {depth_desc(true, D3D11_COMPARISON_LESS_EQUAL, false, true), &p.overlay},
-        {depth_desc(false, D3D11_COMPARISON_ALWAYS, false, false), &p.off}};
+        {depth_desc(false, D3D11_COMPARISON_ALWAYS, false, false), &p.off},
+        {core_mask_desc(), &p.coreMask}};
     for (const auto &d : depths) {
         const HRESULT hr = device->CreateDepthStencilState(&d.desc, d.out);
         if (FAILED(hr) || !*d.out) return resource_failure("CreateDepthStencilState", hr);
@@ -265,7 +278,8 @@ int32_t create_all(ID3D11Device *device, decltype(&D3DCompile) fn, Pipelines &p)
         {blend_desc(false, D3D11_COLOR_WRITE_ENABLE_ALL), &p.opaque},
         {blend_desc(true, D3D11_COLOR_WRITE_ENABLE_ALL), &p.premultiplied},
         // The backbuffer's alpha is never written.
-        {blend_desc(true, rgb), &p.composite}};
+        {blend_desc(true, rgb), &p.composite},
+        {blend_desc(false, 0), &p.noColour}};
     for (const auto &b : blends) {
         const HRESULT hr = device->CreateBlendState(&b.desc, b.out);
         if (FAILED(hr) || !*b.out) return resource_failure("CreateBlendState", hr);
@@ -336,8 +350,8 @@ void pipelines_release(Pipelines &p) {
     drop(p.solidLayout), drop(p.translucentLayout), drop(p.strokeLayout);
     for (int i = 0; i < 2; ++i) drop(p.cullBack[i]), drop(p.cullFront[i]);
     drop(p.noCull);
-    drop(p.solid), drop(p.core), drop(p.blended), drop(p.single), drop(p.overlay), drop(p.off);
-    drop(p.opaque), drop(p.premultiplied), drop(p.composite);
+    drop(p.solid), drop(p.core), drop(p.blended), drop(p.single), drop(p.overlay), drop(p.off), drop(p.coreMask);
+    drop(p.opaque), drop(p.premultiplied), drop(p.composite), drop(p.noColour);
     drop(p.frame);
 #ifdef DRAW3D_DEBUG_TEXTURES
     for (int i = 0; i < 4; ++i) {

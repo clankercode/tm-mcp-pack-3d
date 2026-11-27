@@ -1,0 +1,195 @@
+{
+ "t0": 1795754243.1959405,
+ "before": {
+  "build": {
+   "openplanet": "1.29.14",
+   "exe": "2026-02-02_17_51",
+   "profile": "2026-02-02_17_51"
+  },
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native",
+   "request": {
+    "finishedAtMs": 14331600.0,
+    "queuedAtMs": 14330600.0,
+    "kind": "rebind",
+    "state": "done"
+   }
+  },
+  "native": {
+   "state": 1,
+   "binds": 1,
+   "backbufferFormat": 91,
+   "overlayW": 1920,
+   "overlayH": 1058,
+   "msaa": 4,
+   "framesDrawn": 2132,
+   "drawOpportunities": 4333,
+   "missedOpportunities": 2194,
+   "packetsAccepted": 2139,
+   "packetsRejected": 0,
+   "gpuMsLast": 0,
+   "cpuUsLast": 59.9,
+   "wrongThreadCalls": 0
+  },
+  "camera": {
+   "farZ": 50000,
+   "fov": 60,
+   "vel": [
+    0,
+    0,
+    0
+   ],
+   "projection": [
+    -1.55497e-07,
+    0.648838,
+    -0.927186,
+    -0.927184,
+    -6.78165e-15,
+    1.60593,
+    0.374607,
+    0.374607,
+    -0.954432,
+    -1.05709e-07,
+    1.51058e-07,
+    1.51057e-07,
+    717.733,
+    -595.635,
+    538.888,
+    538.986
+   ],
+   "source": "GetCurrent",
+   "position": [
+    628.563,
+    116.941,
+    752
+   ],
+   "available": true,
+   "nearZ": 0.05,
+   "positionSource": "GetCurrentPosition (last RenderEarly cache)"
+  },
+  "scenes": {
+   "mcp": 1
+  }
+ },
+ "scenesBefore": {
+  "scenes": [
+   {
+    "ttlRemainingSec": 597.331,
+    "objectCount": 1,
+    "scene": "route-lift",
+    "layer": "world",
+    "revision": 1,
+    "scope": "map",
+    "visible": true
+   }
+  ]
+ },
+ "t1": 1795754245.8845584,
+ "after": {
+  "build": {
+   "openplanet": "1.29.14",
+   "exe": "2026-02-02_17_51",
+   "profile": "2026-02-02_17_51"
+  },
+  "renderer": {
+   "world": {
+    "depth": {
+     "format": 19,
+     "samples": 1,
+     "h": 1058,
+     "w": 1920
+    },
+    "available": true,
+    "overUi": true
+   },
+   "mode": "native",
+   "request": {
+    "finishedAtMs": 14331600.0,
+    "queuedAtMs": 14330600.0,
+    "kind": "rebind",
+    "state": "done"
+   }
+  },
+  "native": {
+   "state": 1,
+   "binds": 1,
+   "backbufferFormat": 91,
+   "overlayW": 1920,
+   "overlayH": 1058,
+   "msaa": 4,
+   "framesDrawn": 2214,
+   "drawOpportunities": 4415,
+   "missedOpportunities": 2194,
+   "packetsAccepted": 2221,
+   "packetsRejected": 0,
+   "gpuMsLast": 0,
+   "cpuUsLast": 38.7,
+   "wrongThreadCalls": 0
+  },
+  "camera": {
+   "farZ": 50000,
+   "fov": 60,
+   "vel": [
+    0,
+    0,
+    0
+   ],
+   "projection": [
+    -1.55497e-07,
+    0.648838,
+    -0.927186,
+    -0.927184,
+    -6.78165e-15,
+    1.60593,
+    0.374607,
+    0.374607,
+    -0.954432,
+    -1.05709e-07,
+    1.51058e-07,
+    1.51057e-07,
+    717.733,
+    -595.635,
+    538.888,
+    538.986
+   ],
+   "source": "GetCurrent",
+   "position": [
+    628.563,
+    116.941,
+    752
+   ],
+   "available": true,
+   "nearZ": 0.05,
+   "positionSource": "GetCurrentPosition (last RenderEarly cache)"
+  },
+  "scenes": {
+   "mcp": 1
+  }
+ },
+ "files": [
+  "/home/xertrov/src/openplanet/my-plugins/tm-mcp-pack-3d/docs/evidence/world-route-lift/final-lift1.5/side-22.png"
+ ],
+ "scenesAfter": {
+  "scenes": [
+   {
+    "ttlRemainingSec": 594.6,
+    "objectCount": 1,
+    "scene": "route-lift",
+    "layer": "world",
+    "revision": 1,
+    "scope": "map",
+    "visible": true
+   }
+  ]
+ }
+}

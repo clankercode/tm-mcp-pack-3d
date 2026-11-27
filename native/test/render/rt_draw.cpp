@@ -590,6 +590,53 @@ void world_slack_no_zfight() {
     EXPECT_RGB(f.out, 64, 78, 0.f, 0.f, 0.f, 1, "50 cm above the road: cut");
 }
 
+// A surface `offset` metres behind (> 0) or in front of (< 0) a straight core a→b on the screen's
+// centre row, per texel column: the view ray through the texel centre meets the core at view depth z.
+struct CoreSurface { V3 a, b; float offset; };
+float core_surface_at(unsigned x, unsigned, unsigned, void *user) {
+    const CoreSurface &c = *static_cast<const CoreSurface *>(user);
+    const float k = (float(x) + 0.5f) / 64.f - 1.f;
+    const float u = (k * c.a.z - c.a.x) / ((c.b.x - c.a.x) - k * (c.b.z - c.a.z));
+    if (!(u >= 0.f && u <= 1.f)) return 0.f;
+    return scene_d(c.a.z + (c.b.z - c.a.z) * u + c.offset);
+}
+
+// Spec 02 § Strokes and caps: the core ends at the arrow's base, so the trimmed end and the arrow's base
+// corners carry the depth of the segment at the base, not the tip's. On one long receding segment the
+// tip is far behind the base. With the tip's depth there, a world core read metres too far away and the
+// game's surface just behind the route hid it (tm-map-pack-presentations, 2026-11-27: the far half of a
+// two-point route vanished while its arrow tip stayed). The core runs 5 m → 60 m over pixels 16 → 112;
+// the arrow is 15.6 px long, so its base is at x 96.4, where the segment is about 21.5 m away.
+void world_arrow_core_depth_on_receding_segment() {
+    const float c = kCoreGrey[0] / 255.f;
+    for (int variant = 0; variant < 2; ++variant) {
+        const bool behind = variant == 0;
+        Frame f(DXGI_FORMAT_R16G16B16A16_FLOAT, 0.f);
+        Packet p;
+        CoreSurface surf{p.at(16, 64, 5.f), p.at(112, 64, 60.f), behind ? 1.f : -1.f};
+        SceneDepth depth;
+        REQUIRE_VOID(depth.create(kSize, kSize, 1, core_surface_at, &surf));
+        REQUIRE_VOID(depth.set() == D3_OK);
+        p.seg(surf.a, 0.f, surf.b, 73.5f, 3.f, kCoreGrey, D3_STROKE_OPAQUE | D3_STROKE_NEW_LAYER,
+              uint16_t(D3_CAP_ARROW << 2));
+        all_world(p);
+        REQUIRE_VOID(f.render(p));
+        unsigned core = 0, coreDrawn = 0;
+        for (unsigned y : {63u, 64u})
+            for (unsigned x = 20; x < 94; ++x) ++core, coreDrawn += f.out.value(x, y, 0) > 0.5f * c;
+        // Inside the arrow: near its base (6.6 px half-width at x 100.5) and near its tip.
+        const bool base = f.out.value(100, 61, 0) > 0.5f * c, tip = f.out.value(108, 64, 0) > 0.5f * c;
+        if (behind) {
+            CHECKF(coreDrawn == core, "surface 1 m behind the route: core drawn at %u of %u px", coreDrawn, core);
+            CHECKF(base && tip, "surface 1 m behind the route: arrow drawn at its base (%d) and tip (%d)", base, tip);
+            write_png("world_arrow_core_depth_on_receding_segment.png", f.out);
+        } else {
+            CHECKF(coreDrawn == 0, "surface 1 m in front of the route: core hidden, %u of %u px drawn", coreDrawn, core);
+            CHECKF(!base && !tip, "surface 1 m in front of the route: arrow hidden at its base (%d) and tip (%d)", base, tip);
+        }
+    }
+}
+
 // Multisampled scene depth (spec 02 § The depth test, MSAA). Content is
 // geometry (fix round 1): a full-screen triangle at the wall's z covers every
 // sample; the mixed case puts a full-screen floor at 20 m under a diagonal
@@ -885,6 +932,7 @@ void run_draw_tests() {
     rt::run("world_visible_in_front", world_visible_in_front);
     rt::run("overlay_ignores_scene_depth", overlay_ignores_scene_depth);
     rt::run("world_slack_no_zfight", world_slack_no_zfight);
+    rt::run("world_arrow_core_depth_on_receding_segment", world_arrow_core_depth_on_receding_segment);
     rt::run("world_msaa_all_samples_rule", world_msaa_all_samples_rule);
     rt::run("world_r32g8x24_one_x", world_r32g8x24_one_x);
     rt::run("world_skipped_without_view", world_skipped_without_view);

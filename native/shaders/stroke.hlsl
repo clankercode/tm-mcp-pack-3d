@@ -37,6 +37,18 @@ float4 from_pixel(float2 px, float ndcZ, float w) {
     float2 ndc = float2((px.x - viewport.x) / viewport.z * 2.0 - 1.0, 1.0 - (px.y - viewport.y) / viewport.w * 2.0);
     return float4(ndc * w, ndcZ * w, w);
 }
+// The segment's depth and arc length at screen fraction f of the way from its first end to its second
+// (ends: NDC depth za/zb, clip w w0/w1, arc length s0/s1). Along a projected line 1/w, NDC depth and s/w
+// are all affine in screen position. The ends themselves are returned exactly.
+void at_fraction(float f, float za, float zb, float w0, float w1, float s0, float s1,
+                 out float z, out float w, out float s) {
+    if (f <= 0.0) { z = za; w = w0; s = s0; return; }
+    if (f >= 1.0) { z = zb; w = w1; s = s1; return; }
+    float i0 = (1.0 - f) / w0, i1 = f / w1;
+    w = 1.0 / (i0 + i1);
+    z = lerp(za, zb, f);
+    s = (i0 * s0 + i1 * s1) * w;
+}
 
 SegOut vs_main(SegIn v) {
     SegOut o;
@@ -106,32 +118,37 @@ SegOut vs_main(SegIn v) {
     }
     float width = 2.0 * hw;
     float arrowH = 2.6 * width;
+    // The core ends at an arrow's base, and the arrow's base corners sit there too. Both take the
+    // segment's own depth and arc length at that screen point (at_fraction), not the tip's: on one long
+    // receding segment the tip can be tens of metres behind the base, and a world-layer core built at
+    // the tip's depth was hidden by the game's surface just under it. The fraction stays on the segment.
+    float arrowF = saturate(arrowH / max(len, 1e-4));
 
     uint id = v.id;
     float2 px;
-    bool atEnd;
+    float f;  // the vertex's screen fraction along the segment, for its depth and arc length
     if (id < BODY_VERTS) {
-        // The core ends at an arrow's base.
-        float2 a2 = a, b2 = b;
-        if (startCap == 2u) a2 = a + t * min(arrowH, len);
-        if (endCap == 2u) b2 = b - t * min(arrowH, len);
-        if (dot(b2 - a2, t) < 0.0) b2 = a2;
+        float fa = startCap == 2u ? arrowF : 0.0;
+        float fb = endCap == 2u ? 1.0 - arrowF : 1.0;
+        if (fb < fa) fb = fa;
         uint tri = id / 3u, corner = id % 3u;
         // Triangles (a-, b-, b+) and (a-, b+, a+).
-        atEnd = tri == 0u ? corner != 0u : corner == 1u;
+        bool atEnd = tri == 0u ? corner != 0u : corner == 1u;
         float k = tri == 0u ? (corner == 2u ? 1.0 : -1.0) : (corner == 0u ? -1.0 : 1.0);
-        px = (atEnd ? b2 : a2) + side * (hw * k);
+        f = atEnd ? fb : fa;
+        px = (f <= 0.0 ? a : f >= 1.0 ? b : lerp(a, b, f)) + side * (hw * k);  // capless ends exactly as before
     } else {
         bool atStart = id < BODY_VERTS + DISC_VERTS;
-        atEnd = !atStart;
         uint local = id - (atStart ? BODY_VERTS : BODY_VERTS + DISC_VERTS);
         uint cap = atStart ? startCap : endCap;
         float2 centre = atStart ? a : b;
         uint corner = local % 3u;
+        f = atStart ? 0.0 : 1.0;
         if (cap == 2u) {
             if (local >= 3u) return o;
             float2 out_ = atStart ? -t : t;
             float2 base = centre - out_ * arrowH;
+            if (corner != 0u) f = atStart ? arrowF : 1.0 - arrowF;
             px = corner == 0u ? centre : base + side * (1.5 * width * (corner == 1u ? 1.0 : -1.0));
         } else if (cap == 1u || cap == 3u || (atStart && startJoin)) {
             float r = cap == 3u ? width : hw;  // dot: diameter 2 x widthPx
@@ -141,9 +158,11 @@ SegOut vs_main(SegIn v) {
             return o;
         }
     }
-    o.pos = from_pixel(px, atEnd ? zb : za, atEnd ? c1.w : c0.w);
-    o.viewZ = atEnd ? c1.w : c0.w;  // the clamped w this vertex was built at
-    o.s = atEnd ? s1 : s0;
+    float z, w, s;
+    at_fraction(f, za, zb, c0.w, c1.w, s0, s1, z, w, s);
+    o.pos = from_pixel(px, z, w);
+    o.viewZ = w;  // the clamped w this vertex was built at
+    o.s = s;
     return o;
 }
 

@@ -259,7 +259,7 @@ reference-pixel scale. Path tessellation therefore stays camera-independent and 
 |---|---|---|
 | `round` | disc of the stroke's width | |
 | `dot` | disc of diameter `2 × widthPx` | |
-| `arrow` | isosceles triangle, base `3 × widthPx`, height `2.6 × widthPx`, tip on the path end | The core ends at the arrow's base. The halo layer outlines the arrow. |
+| `arrow` | isosceles triangle, base `3 × widthPx`, height `2.6 × widthPx`, tip on the path end | The core ends at the arrow's base. The halo layer outlines the arrow. The core's trimmed end and the arrow's base corners take the segment's own depth and arc length at the base (perspective-correct), not the tip's: on one long receding segment the tip is far behind the base. |
 | `none` | flat end | |
 
 - Caps sit on the **visible** end of the path. With `reveal`, the end cap rides the reveal front.

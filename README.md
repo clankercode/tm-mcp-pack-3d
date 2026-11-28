@@ -21,4 +21,4 @@ Requires Openplanet with `tm-control-mcp`, `Camera`, and `VehicleState`, plus `o
 
 Run `python3 -B -m unittest discover -s tools -p test_build_tools.py -v` for host-only staging and reload fixtures.
 
-See [the packaging and lifecycle spec](docs/spec/07-packaging-lifecycle.md) and [the progress log](docs/progress.md). The Unlicense applies to the first-party AngelScript scaffold; any later native code has separate provenance and licensing.
+See [the packaging and lifecycle spec](docs/spec/07-packaging-lifecycle.md) and [the progress log](docs/progress.md). Dual-licensed: [UNLICENSE](UNLICENSE) (public domain) or [CC0 1.0](LICENSE-CC0) — choose either. Both cover the AngelScript plugin and the native DLL sources; [native/PROVENANCE.md](native/PROVENANCE.md) records what the native lane adapted from `epp-3d@68a60a9`.

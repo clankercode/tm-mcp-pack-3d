@@ -28,4 +28,6 @@ The snapshot is used as source material only; no build-time or runtime
 
 No hooks, patching, Present detours, or reference scene/mesh registry code were copied. The
 reference checkout had no top-level license file; this record is attribution,
-not a license grant. Confirm native redistribution terms before publishing.
+not a license grant. The baseline is the same author's work (every `epp-3d`
+commit is by Max Kaye), so this repository's dual public-domain license
+(`UNLICENSE`, `LICENSE-CC0`) covers the adapted native code; see the README.

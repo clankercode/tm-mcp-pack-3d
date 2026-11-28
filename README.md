@@ -8,7 +8,7 @@ Marks draw natively through a bundled D3D11 DLL, or with a vector fallback. Cons
 
 ## Local development
 
-Requires Openplanet with `tm-control-mcp`, `Camera`, and `VehicleState`, plus `openplanet-lsp`, `rsync`, and Python 3 on the host. `release-check` also requires `zip`.
+Requires Openplanet with `tm-control-mcp`, `Camera`, and `VehicleState`, plus [`openplanet-lsp`](https://github.com/clankercode/lsp-openplanet), `rsync`, and Python 3 on the host. `release-check` also requires `zip`.
 
 ```sh
 ./build.sh dev               # stage, check, and reload through tm-control-mcp
